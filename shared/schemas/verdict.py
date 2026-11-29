@@ -132,12 +132,16 @@ class VerdictRequest(V1Contract):
             raise ValueError("evidence ids must be unique")
         if any(set(score.evidence_ids) - citations for score in self.scores):
             raise ValueError("score citations must resolve to submitted evidence")
-        url_sources = {str(item.url): item.independent_source_id for item in self.evidence}
-        origins = {item.independent_source_id: item.source for item in self.evidence}
+        document_origins: dict[str, str] = {}
+        origins: dict[str, str] = {}
         for item in self.evidence:
-            if url_sources[str(item.url)] != item.independent_source_id:
-                raise ValueError("the same URL cannot represent multiple independent sources")
-            if origins[item.independent_source_id] != item.source:
+            document_url = str(item.url).partition("#")[0]
+            origin = item.independent_source_id
+            if document_origins.setdefault(document_url, origin) != origin:
+                raise ValueError(
+                    "the same document URL cannot represent multiple independent sources"
+                )
+            if origins.setdefault(origin, item.source) != item.source:
                 raise ValueError("an independent source must have a single canonical platform")
         return self
 

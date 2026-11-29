@@ -3,9 +3,11 @@ from datetime import UTC, datetime
 import pytest
 from pydantic import ValidationError
 
+from services.verdict.engine import evaluate
+from services.verdict.rules import VerdictSettings
 from shared.schemas.ideas import EvidenceItem, IdeaCard, IdeaVersion, StudentProfile
 from shared.schemas.runs import ProgressEvent, RunStatus, TraceRecord
-from shared.schemas.verdict import DimensionScore, VerdictRequest
+from shared.schemas.verdict import DimensionScore, Verdict, VerdictRequest
 
 
 def test_wire_round_trip(request_data: VerdictRequest) -> None:
@@ -134,3 +136,83 @@ def test_trace_run_and_progress_validation() -> None:
     assert ProgressEvent.model_validate(event).action_id == "action_1"
     with pytest.raises(ValidationError):
         ProgressEvent.model_validate(event | {"sequence": 0})
+
+
+@pytest.fixture
+def completed_verdict(request_data: VerdictRequest, rules: VerdictSettings) -> Verdict:
+    return evaluate(request_data, rules)
+
+
+@pytest.fixture
+def run_status_payload(completed_verdict: Verdict) -> dict[str, object]:
+    return {
+        "run_id": completed_verdict.run_id,
+        "workflow": "validate",
+        "status": "succeeded",
+        "updated_at": "2026-11-29T12:00:00Z",
+    }
+
+
+def test_successful_validate_carries_its_own_verdict(
+    run_status_payload: dict[str, object], completed_verdict: Verdict
+) -> None:
+    run = RunStatus.model_validate(run_status_payload | {"verdict": completed_verdict})
+    assert RunStatus.model_validate_json(run.model_dump_json()).verdict == completed_verdict
+    with pytest.raises(ValidationError, match="must belong to the run"):
+        RunStatus.model_validate(
+            run_status_payload | {"run_id": "another_run", "verdict": completed_verdict}
+        )
+
+
+def test_successful_discover_can_be_empty_or_contain_child_verdicts(
+    run_status_payload: dict[str, object], completed_verdict: Verdict
+) -> None:
+    discover = run_status_payload | {"run_id": "discover_run", "workflow": "discover"}
+    assert RunStatus.model_validate(discover | {"ranked_ideas": []}).ranked_ideas == []
+    ranked = {
+        "idea_id": completed_verdict.idea_id,
+        "title": "Ranked example",
+        "reason": "Fits the profile",
+        "verdict": completed_verdict,
+    }
+    run = RunStatus.model_validate(discover | {"ranked_ideas": [ranked]})
+    assert run.ranked_ideas is not None
+    assert run.ranked_ideas[0].verdict.run_id == completed_verdict.run_id
+    with pytest.raises(ValidationError, match="must belong to the idea"):
+        RunStatus.model_validate(
+            discover | {"ranked_ideas": [ranked | {"idea_id": "another_idea"}]}
+        )
+
+
+@pytest.mark.parametrize(
+    "patch",
+    [
+        {},
+        {"ranked_ideas": []},
+        {"workflow": "discover"},
+        {"workflow": "discover", "verdict": True},
+        {"ranked_ideas": [], "verdict": True},
+        {"status": "running", "verdict": True},
+        {"status": "failed", "error": "Storage error", "verdict": True},
+        {"status": "failed"},
+        {"status": "cancelled", "ranked_ideas": []},
+        {"status": "succeeded", "error": "Unexpected error", "verdict": True},
+    ],
+)
+def test_run_status_rejects_incompatible_results_or_errors(
+    run_status_payload: dict[str, object], completed_verdict: Verdict, patch: dict[str, object]
+) -> None:
+    updates = {
+        key: completed_verdict if key == "verdict" else value for key, value in patch.items()
+    }
+    with pytest.raises(ValidationError):
+        RunStatus.model_validate(run_status_payload | updates)
+
+
+def test_failed_and_cancelled_run_statuses(run_status_payload: dict[str, object]) -> None:
+    failed = RunStatus.model_validate(
+        run_status_payload | {"status": "failed", "error": "Storage error"}
+    )
+    assert failed.error == "Storage error" and failed.verdict is None
+    cancelled = RunStatus.model_validate(run_status_payload | {"status": "cancelled"})
+    assert cancelled.error is None and cancelled.verdict is None

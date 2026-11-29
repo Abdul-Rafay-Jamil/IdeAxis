@@ -1,5 +1,8 @@
+import json
+from math import inf, nextafter
+
 import pytest
-from pydantic import ValidationError
+from pydantic import HttpUrl, ValidationError
 
 from services.verdict.engine import evaluate
 from services.verdict.rules import VerdictSettings
@@ -45,6 +48,47 @@ def test_evidence_gate_requires_two_platforms(
     result = evaluate(request_data, rules)
     assert result.verdict == Decision.INSUFFICIENT_EVIDENCE
     assert "Found 3 sources on 1 platforms" in result.reason
+
+
+def test_same_origin_fragment_links_do_not_inflate_the_gate(
+    request_data: VerdictRequest, rules: VerdictSettings
+) -> None:
+    request_data.evidence[1].url = HttpUrl("https://example.org/github/1#first")
+    request_data.evidence[2].url = HttpUrl("https://example.org/github/1#second")
+    request_data.evidence[2].independent_source_id = request_data.evidence[1].independent_source_id
+    validated = VerdictRequest.model_validate_json(request_data.model_dump_json())
+    assert str(validated.evidence[1].url).endswith("#first")
+    assert str(validated.evidence[2].url).endswith("#second")
+    result = evaluate(validated, rules)
+    assert result.verdict == Decision.INSUFFICIENT_EVIDENCE
+    assert result.gates.evidence == GateStatus.FAIL
+    assert result.confidence is None
+
+
+def test_independent_documents_pass_and_duplicate_links_do_not_raise_confidence(
+    request_data: VerdictRequest, rules: VerdictSettings
+) -> None:
+    original = request_data.evidence[1]
+    original.url = HttpUrl("https://example.org/doc?id=1#first")
+    request_data.evidence[2].url = HttpUrl("https://example.org/doc?id=2#first")
+    for index, url in enumerate(
+        ("https://example.org/doc?id=1#first", "https://example.org/doc?id=1#second"), start=1
+    ):
+        request_data.evidence.append(
+            EvidenceItem.model_validate(
+                original.model_dump()
+                | {
+                    "evidence_id": f"{original.card_id}#c{index}",
+                    "url": url,
+                }
+            )
+        )
+    validated = VerdictRequest.model_validate_json(request_data.model_dump_json())
+    assert str(validated.evidence[-1].url).endswith("?id=1#second")
+    result = evaluate(validated, rules)
+    assert result.verdict == Decision.GO
+    assert result.gates.evidence == GateStatus.PASS
+    assert result.confidence == 0.74
 
 
 def test_no_evidence_can_abstain(request_data: VerdictRequest, rules: VerdictSettings) -> None:
@@ -144,14 +188,21 @@ def test_required_floors(
     assert result.weakest_dimension == dimension
 
 
-def test_floor_edge_and_low_score_precedence(request_data: VerdictRequest) -> None:
+@pytest.mark.parametrize("risk", [nextafter(1.5, -inf), 1.5, nextafter(1.5, inf)])
+def test_floor_boundary(request_data: VerdictRequest, rules: VerdictSettings, risk: float) -> None:
     for score in request_data.scores:
-        score.score = 1.5 if score.dimension == Dimension.RISK else 5
-    assert evaluate(request_data, VerdictSettings()).verdict == Decision.GO
+        score.score = risk if score.dimension == Dimension.RISK else 5
+    expected = Decision.PIVOT if risk < 1.5 else Decision.GO
+    assert evaluate(request_data, rules).verdict == expected
     assert evaluate(request_data, VerdictSettings(floor=1.51)).verdict == Decision.PIVOT
+
+
+def test_low_score_takes_precedence_over_floor_breach(
+    request_data: VerdictRequest, rules: VerdictSettings
+) -> None:
     for score in request_data.scores:
         score.score = 1
-    assert evaluate(request_data, VerdictSettings()).verdict == Decision.NO_GO
+    assert evaluate(request_data, rules).verdict == Decision.NO_GO
 
 
 @pytest.mark.parametrize(
@@ -172,10 +223,60 @@ def test_default_confidence_boundary(
     assert evaluate(request_data, rules).verdict == expected
 
 
-def test_configured_confidence_boundary_is_inclusive(request_data: VerdictRequest) -> None:
-    assert evaluate(request_data, VerdictSettings(confidence_threshold=0.74)).verdict == Decision.GO
-    strict = VerdictSettings(confidence_threshold=0.740001)
-    assert evaluate(request_data, strict).verdict == Decision.INSUFFICIENT_EVIDENCE
+@pytest.mark.parametrize(
+    ("item_confidence", "expected"),
+    [
+        (nextafter(0.8, -inf), Decision.INSUFFICIENT_EVIDENCE),
+        (0.8, Decision.GO),
+        (nextafter(0.8, inf), Decision.GO),
+    ],
+)
+def test_configured_confidence_boundary_is_inclusive(
+    request_data: VerdictRequest, item_confidence: float, expected: Decision
+) -> None:
+    for item in request_data.scores:
+        item.confidence = item_confidence
+    result = evaluate(request_data, VerdictSettings(confidence_threshold=0.74))
+    wire = json.loads(result.model_dump_json())
+    assert result.verdict == expected
+    assert (wire["confidence"] >= 0.74) == (expected == Decision.GO)
+    if item_confidence == 0.8:
+        assert wire["confidence"] == 0.74
+
+
+def test_default_confidence_serializes_below_threshold(
+    request_data: VerdictRequest, rules: VerdictSettings
+) -> None:
+    for item in request_data.scores:
+        item.confidence = 0.45714285714285713
+    wire = json.loads(evaluate(request_data, rules).model_dump_json())
+    assert wire["verdict"] == Decision.INSUFFICIENT_EVIDENCE
+    assert wire["confidence"] < wire["thresholds"]["confidence"]
+
+
+@pytest.mark.parametrize(
+    ("base", "threshold", "below", "passing"),
+    [(2.5, 50, Decision.NO_GO, Decision.PIVOT), (3.5, 70, Decision.PIVOT, Decision.GO)],
+)
+@pytest.mark.parametrize("direction", [-inf, None, inf])
+def test_serialized_score_at_adjacent_boundaries(
+    request_data: VerdictRequest,
+    rules: VerdictSettings,
+    base: float,
+    threshold: int,
+    below: Decision,
+    passing: Decision,
+    direction: float | None,
+) -> None:
+    for item in request_data.scores:
+        item.score = base
+    if direction is not None:
+        request_data.scores[0].score = nextafter(base, direction)
+    wire = json.loads(evaluate(request_data, rules).model_dump_json())
+    assert wire["verdict"] == (below if direction == -inf else passing)
+    assert (wire["score"] < threshold) == (direction == -inf)
+    if direction is None:
+        assert wire["score"] == threshold
 
 
 def test_source_confidence_caps_at_five(

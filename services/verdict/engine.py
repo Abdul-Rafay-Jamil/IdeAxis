@@ -1,6 +1,7 @@
 """Pure deterministic verdict calculation for evidence and scorer outputs."""
 
-from decimal import Decimal
+from fractions import Fraction
+from math import nextafter
 
 from services.verdict.rules import VerdictSettings, decimal
 from shared.schemas.verdict import (
@@ -12,6 +13,14 @@ from shared.schemas.verdict import (
     VerdictRequest,
     Versions,
 )
+
+
+def wire_value(value: Fraction) -> float:
+    """Preserve inclusive threshold comparisons when emitting a JSON number."""
+    nearest = float(value)
+    if Fraction(str(nearest)) > value:
+        return nextafter(nearest, -float("inf"))
+    return nearest
 
 
 def evaluate(request: VerdictRequest, settings: VerdictSettings) -> Verdict:
@@ -87,16 +96,21 @@ def evaluate(request: VerdictRequest, settings: VerdictSettings) -> Verdict:
         verdict.reason = f"Missing evidence-backed scores for {', '.join(missing)}."
         return verdict
 
-    weighted_total = sum(decimal(score.score) * weights[score.dimension] for score in scores) / 5
-    # Equivalent to 0.7 * mean confidence + 0.3 * min(1, sources / 5).
-    confidence_sum = sum((decimal(score.confidence) for score in scores), Decimal(0))
-    confidence_numerator = 35 * confidence_sum + 18 * min(len(origins), 5)
-    verdict.score = float(weighted_total)
-    verdict.confidence = float(confidence_numerator / 300)
+    weighted_total = (
+        sum(
+            (Fraction(str(score.score)) * weights[score.dimension] for score in scores),
+            Fraction(0),
+        )
+        / 5
+    )
+    mean_confidence = sum((Fraction(str(score.confidence)) for score in scores), Fraction(0)) / 6
+    confidence = Fraction(7, 10) * mean_confidence + Fraction(3, 50) * min(len(origins), 5)
+    verdict.score = wire_value(weighted_total)
+    verdict.confidence = wire_value(confidence)
     verdict.weakest_dimension = min(scores, key=lambda score: score.score).dimension
 
-    if confidence_numerator < 300 * decimal(thresholds.confidence):
-        verdict.reason = f"Overall confidence is below {thresholds.confidence:g}."
+    if verdict.confidence < thresholds.confidence:
+        verdict.reason = f"Overall confidence is below {thresholds.confidence}."
         return verdict
 
     floor_breaches = [
@@ -104,10 +118,10 @@ def evaluate(request: VerdictRequest, settings: VerdictSettings) -> Verdict:
         for score in scores
         if score.dimension != Dimension.LEARNING and score.score < thresholds.floor
     ]
-    if weighted_total >= decimal(thresholds.T_go) and not floor_breaches:
+    if verdict.score >= thresholds.T_go and not floor_breaches:
         verdict.verdict = Decision.GO
         verdict.reason = "Score meets the GO threshold and all required floors."
-    elif weighted_total >= decimal(thresholds.T_no):
+    elif verdict.score >= thresholds.T_no:
         verdict.verdict = Decision.PIVOT
         verdict.reason = f"Weakest dimension: {verdict.weakest_dimension.value}."
         if floor_breaches:

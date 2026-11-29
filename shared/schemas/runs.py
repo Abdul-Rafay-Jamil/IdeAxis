@@ -1,8 +1,9 @@
 """Run lifecycle, live progress, and AgenticOps telemetry."""
 
 from enum import StrEnum
+from typing import Self
 
-from pydantic import AwareDatetime
+from pydantic import AwareDatetime, model_validator
 
 from shared.schemas.common import (
     Contract,
@@ -84,6 +85,24 @@ class RunStatus(V1Contract):
     verdict: Verdict | None = None
     ranked_ideas: list[RankedIdea] | None = None
     error: Text | None = None
+
+    @model_validator(mode="after")
+    def check_result(self) -> Self:
+        if (self.error is not None) != (self.status == RunState.FAILED):
+            raise ValueError("failed runs must report an error and other states cannot")
+        if self.status != RunState.SUCCEEDED:
+            if self.verdict is not None or self.ranked_ideas is not None:
+                raise ValueError("only successful runs can carry a result")
+        elif self.workflow == Workflow.VALIDATE:
+            if self.verdict is None or self.ranked_ideas is not None:
+                raise ValueError("successful Validate runs require a verdict only")
+            if self.verdict.run_id != self.run_id:
+                raise ValueError("Validate verdict must belong to the run")
+        elif self.ranked_ideas is None or self.verdict is not None:
+            raise ValueError("successful Discover runs require a ranked list only")
+        elif any(idea.idea_id != idea.verdict.idea_id for idea in self.ranked_ideas):
+            raise ValueError("ranked idea verdict must belong to the idea")
+        return self
 
 
 class ProgressEvent(V1Contract):

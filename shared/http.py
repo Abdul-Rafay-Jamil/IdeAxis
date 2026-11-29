@@ -14,9 +14,19 @@ from fastapi.responses import JSONResponse
 from pydantic_settings import BaseSettings
 from starlette.exceptions import HTTPException
 
+from shared.schemas.common import Contract
+
 
 class ServiceSettings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
+
+class ErrorDetail(Contract):
+    code: str
+
+
+class ErrorEnvelope(Contract):
+    error: ErrorDetail
 
 
 class JsonFormatter(logging.Formatter):
@@ -47,7 +57,12 @@ def create_service(name: str, settings: ServiceSettings) -> FastAPI:
             logger.removeHandler(handler)
             handler.close()
 
-    app = FastAPI(title=f"IdeAxis {name}", version="1.0.0", lifespan=lifespan)
+    app = FastAPI(
+        title=f"IdeAxis {name}",
+        version="1.0.0",
+        lifespan=lifespan,
+        responses={500: {"model": ErrorEnvelope}},
+    )
 
     @app.middleware("http")
     async def log_request(
@@ -98,4 +113,5 @@ def create_service(name: str, settings: ServiceSettings) -> FastAPI:
 def error_response(
     status: int, code: str, *, headers: Mapping[str, str] | None = None
 ) -> JSONResponse:
-    return JSONResponse({"error": {"code": code}}, status_code=status, headers=headers)
+    body = ErrorEnvelope(error=ErrorDetail(code=code))
+    return JSONResponse(body.model_dump(), status_code=status, headers=headers)

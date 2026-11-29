@@ -21,7 +21,7 @@
 
 | ID and source | Required capability and verification | Batch 1 |
 | --- | --- | --- |
-| M1 · P §4, G §3, §8 | Only entrance; web chat, progress, approvals, cards, history, auth, input validation, rate limits, runtime API location, metrics, component tests and service probes. | Partial · FastAPI factory, probes, JSON errors and logs, schema validation through M11; public user APIs and UI pending. |
+| M1 · P §4, G §3, §8 | Only entrance; web chat, progress, approvals, cards, history, auth, input validation, rate limits, runtime API location, metrics, component tests and service probes. | Partial · probe-only gateway with JSON errors and logs. The smoke test calls M11 directly for verdict validation. Public user APIs, workflow integration and UI are pending. |
 | M2 · P §4, G §2–3, §9 | Layered routes/services/repos; migrations; Postgres users, profile, ideas/versions, verdicts/scores, approvals, trace index, conversations, runs; Redis TTL retrieval/verdict cache, profile/rubric-aware keys and visible hits. | Pending · selected stores and profile/idea/run contracts. |
 | M3 · P §3–4, G §7 | Two testable state machines; explicit routing, parallel scorers, timeouts/retries, bounded spend and approval gates, selective reruns and trace every decision. | Pending · workflows and boundary design. |
 | M4 · P §4, G §5, §9 | ≥3 sources, CronJob and on-demand scouts, per-source limits and failure handling, M5 as only exit. | Pending. |

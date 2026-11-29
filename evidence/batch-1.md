@@ -1,5 +1,7 @@
 # Batch 1 verification · 2026-11-29
 
+The first sections record the original foundation verification. The final section records checks executed after the review corrections.
+
 ## Starting environment
 
 - `main` matched `origin/main` at `3c77ac3`. The tracked tree contained a README and Python ignore template. Both local requirements PDFs were untracked. Git was configured under Abdul Rafay Jamil's identity.
@@ -42,3 +44,17 @@ The same TCP/8000 HTTP probe was sent from the gateway pod to the verdict pod IP
 The same control passed again on the patched pods after the earlier pods finished terminating. This establishes pod-to-pod enforcement. The final non-M5-versus-M5 external egress demonstration is pending implementation of M5. Use the [platform runbook](../docs/architecture/platform.md) to repeat the checks.
 
 The `ideaxis` profile remains running for review. The local Compose containers and temporary port forwards have been stopped.
+
+## Final review corrections · 2026-11-29
+
+| Check rerun for the correction | Result |
+| --- | --- |
+| Offline quality | Ruff lint passed, format check found 34 formatted files, and mypy found no issues in 19 source files. Pytest passed all 86 cases in 3.84 seconds. Local actionlint passed. |
+| Regression coverage | Conflicting fragments are rejected. Repeated links with a consistent origin leave the source count and confidence unchanged. Tests exercise score, confidence and floor edges, the HTTP error envelope, and valid and invalid run result shapes. |
+| Compose | Both images rebuilt using cached dependency and Debian layers. Both reached healthy with UID/GID 10001 and read-only roots. The gateway also returned HTTP 200 on both probes through the host binding. |
+| Kubernetes | Reloaded both corrected images on the isolated `ideaxis` profile. Both deployments reached 1/1 ready with zero pod restarts. The running container config digests were `0630dc3ee571` for gateway and `382fe5f4a0e2` for verdict. A server dry run accepted all eight manifests. |
+| Revised HTTP behavior | Compose and Kubernetes returned HTTP 200 for both probes on both services, with the shared 500 schema present. M11 returned HTTP 200 and GO/70.5/0.74 for the worked example, HTTP 422 with the documented envelope for conflicting document origins, and PIVOT with a serialized score of 69.99999999999999 for the near-GO case. |
+| Final image scans | Trivy 0.75.0 scanned both corrected images with a freshly downloaded vulnerability database and the PR gate's settings. Both exited 0 with zero fixable HIGH or CRITICAL findings. |
+| Public-PR hygiene | Both PDFs, dotenv files, restored credential paths and representative local secrets, keys, databases and model files match ignore rules. The focused branch scan found no sensitive tracked paths or common credential signatures. |
+
+The previously verified Calico deny/allow control remains the network evidence. The NetworkPolicy and Kubernetes manifests had no changes in this correction, so the full connectivity experiment was skipped. The deployed namespace still shows only the default-deny policy. Hosted GitHub Actions remains pending the first public PR.

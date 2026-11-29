@@ -4,6 +4,8 @@
 
 **Where to start** · [README](../../README.md), [contracts](../architecture/contracts.md), [requirements](../academic/traceability.md), [verification](../../evidence/batch-1.md).
 
+The final review corrections cover evidence origin consistency, threshold precision, the OpenAPI error contract, run result validation, credential ignores and traceability. Review the correction commits and the latest evidence before publishing. The gateway still serves probes, and the smoke test calls M11 directly.
+
 ## Review and GitHub setup
 
 1. Rafay reviews the local diff with `git diff main...feat/project-foundation` and reruns the README checks. Review the effort interpretation, source independence and floor/threshold precedence with Momin.

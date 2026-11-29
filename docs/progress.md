@@ -15,3 +15,9 @@
 - M14 hosted CI runs, branch protection/PR evidence, Jenkins, full-system deployment and resource/load measurements.
 
 Next milestone is an offline Validate flow with stored profiles and versioned ideas, explicit run states and mocked evidence/scorers feeding the actual M11 API.
+
+## Batch 1 · Final review corrections · 2026-11-29
+
+- Added fragment-independent evidence origin checks, threshold-consistent JSON numbers, a shared documented HTTP error envelope, and workflow-specific run result validation.
+- Restored credential-file ignores, checked public-PR hygiene, and clarified that the gateway serves probes while the smoke test calls M11 directly.
+- Recorded the correction-specific regressions and runtime verification in the [evidence record](../evidence/batch-1.md).

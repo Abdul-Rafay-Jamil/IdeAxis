@@ -7,10 +7,10 @@ All modules exchange JSON. `shared/schemas/` is the canonical source. Top-level 
 | Types | Wire conventions |
 | --- | --- |
 | StudentProfile, Idea, IdeaVersion | Opaque IDs, per-user profile version, monotonically increasing idea versions, goals `startup`, `portfolio`, `course_project`; compute `laptop`, `free_gpu`, `paid`. Idea source is own or generated. |
-| IdeaCard, EvidenceItem | Cards hold public clean text, metadata and URL. Citation `card_8f21#c2` identifies a chunk and must match its parent card. `source` is the canonical platform, not a hostname or display label. One independent-source ID represents the same origin across chunks and copies. M6 assigns IDs and canonicalizes syndicated items before returning evidence. |
+| IdeaCard, EvidenceItem | Cards hold public clean text, metadata and URL. Citation `card_8f21#c2` identifies a chunk and must match its parent card. `source` is the canonical platform. One independent-source ID represents the same origin across chunks and copies. M6 assigns IDs and will canonicalize syndicated items before returning evidence. |
 | DimensionScore | One of the six dimensions, 0–5 score, 0–1 confidence, numeric features, reason, model and rubric version, plus at least one unique citation. Unknown citations and duplicate dimensions are rejected in the M11 request. A scorer abstains by omitting the dimension; M11 can still apply an earlier conclusive gate. |
 | Verdict, Gates, Stability | Four decisions, six goal weights, thresholds, gate states, evidence-backed scores, reason, and versions. Later gates report `not_evaluated` after an earlier failure. Score and confidence are null until calculation is possible. Stability, sensitivity and what-if use their reserved nullable fields in this batch. |
-| TraceRecord, RunStatus, ProgressEvent | Run-scoped IDs, trace parent/child linkage, model/tool/decision records, cache, spend, latency and retry counters. Terminal run result is a verdict or ranked ideas. SSE event ordering uses the run's event sequence. Raw private material must be removed before tracing. |
+| TraceRecord, RunStatus, ProgressEvent | Run-scoped IDs, trace parent/child linkage, model/tool/decision records, cache, spend, latency and retry counters. Successful Validate runs carry a verdict for the same run. Successful Discover runs carry a ranked list, which may be empty, with a matching verdict for each idea. Ranked entries may reference child runs. Other states have no result. Only failed runs carry an error, which is required. SSE event ordering uses the run's event sequence. Raw private material must be removed before tracing. |
 
 ## Current HTTP interfaces
 
@@ -19,11 +19,13 @@ All modules exchange JSON. `shared/schemas/` is the canonical source. Top-level 
 | M1 gateway | `GET /health`, `GET /ready`, OpenAPI at `/openapi.json`. |
 | M11 verdict | Same probes and OpenAPI. Internal `POST /verdict` takes a `VerdictRequest` and returns a `Verdict`. [Synthetic example](../../tests/fixtures/portfolio-verdict.json). |
 
-The probes are dependency-free in Batch 1. Invalid startup configuration prevents serving. Errors use `{"error":{"code":"..."}}` for validation (422), missing routes (404), wrong HTTP method (405), and unexpected server errors (500). Access logs record service, method, status and latency. Keep error details, supplied identifiers and payloads out of the request logs.
+The probes are dependency-free in Batch 1. Invalid startup configuration prevents serving. Errors use `{"error":{"code":"..."}}` for validation (422), missing routes (404), wrong HTTP method (405), and unexpected server errors (500). OpenAPI declares the shared envelope for M11 request validation and for server errors on both services. Access logs record service, method, status and latency. Keep error details, supplied identifiers and payloads out of the request logs.
 
 ### Verdict semantics
 
-The orchestrator will supply only relevant, provenance-checked evidence and derive a person-hour estimate, a named legal or safety blocker if present, and a named same-user/same-feature product if applicable. These are trusted internal inputs. The local fixture is synthetic. Canonical sources count once even when they have multiple chunks. Evaluate evidence (3+ independent sources, 2+ platforms), feasibility, risk, then duplicate. The duplicate exception accepts differentiation ≥3. Available person-hours are weekly hours per member × weeks × team size, assuming equal available hours in this profile contract. Evidence failure explains the observed counts; effort, risk and duplicate failures give the hours gap, blocker or product.
+The orchestrator will supply only relevant, provenance-checked evidence and derive a person-hour estimate, a named legal or safety blocker if present, and a named same-user/same-feature product if applicable. These are trusted internal inputs. The local fixture is synthetic. For origin consistency, M11 uses the validated URL with its fragment removed and its query retained. Each document URL must map to one independent-source ID across the request. The full citation URL retains its fragment. Each source ID counts once for both the gate and confidence. Broader cross-platform syndication remains the responsibility of M6 provenance.
+
+Evaluate evidence (3+ independent sources, 2+ platforms), feasibility, risk, then duplicate. The duplicate exception accepts differentiation ≥3. Available person-hours are weekly hours per member × weeks × team size, assuming equal available hours in this profile contract. Evidence failure explains the observed counts. Effort, risk and duplicate failures give the hours gap, blocker or product.
 
 | Goal | Demand | Competition | Differentiation | Feasibility | Risk | Learning |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -31,7 +33,9 @@ The orchestrator will supply only relevant, provenance-checked evidence and deri
 | Portfolio | 15 | 15 | 15 | 25 | 10 | 20 |
 | Course project | 10 | 10 | 15 | 35 | 10 | 20 |
 
-Weighted sum divided by five gives a 0–100 score. Confidence is 0.7 × mean dimension confidence + 0.3 × min(1, independent sources ÷ 5). Below 0.5 abstain. At 70 or above, GO requires the first five dimensions to meet a floor of 1.5. Otherwise scores of 50 or above PIVOT, naming the weakest dimension, and scores below 50 are NO-GO, following Project Figure 4. Ties choose the first dimension in table order. Fractional inputs are evaluated with decimal arithmetic from their JSON numeric values. The portfolio example returns 70.5 and 0.74. Sensitivity, challenge adjustments, what-if and human calibration are pending.
+Weighted sum divided by five gives a 0–100 score. Confidence is 0.7 × mean dimension confidence + 0.3 × min(1, independent sources ÷ 5). Below 0.5 abstain. At 70 or above, GO requires the first five dimensions to meet a floor of 1.5. Otherwise scores of 50 or above PIVOT, naming the weakest dimension, and scores below 50 are NO-GO, following Project Figure 4. Ties choose the first dimension in table order.
+
+Inputs and thresholds remain binary64 JSON numbers. The engine computes the exact rational result from the shortest decimal representation of each validated input. It emits the highest representable JSON number whose decimal value is at or below that result and uses the emitted number for inclusive threshold comparisons. This preserves the decision at representable thresholds, including exact equality, and prevents a computed value below a threshold from rounding up to it. An exact result just above a threshold may emit the threshold itself. The portfolio example returns 70.5 and 0.74. Sensitivity, challenge adjustments, what-if and human calibration are pending.
 
 ### Configuration
 

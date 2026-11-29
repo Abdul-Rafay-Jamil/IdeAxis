@@ -1,0 +1,14 @@
+**
+!requirements.txt
+!shared/
+!shared/*.py
+!shared/schemas/
+!shared/schemas/*.py
+!services/
+!services/__init__.py
+!services/gateway/
+!services/gateway/*.py
+!services/verdict/
+!services/verdict/*.py
+docs/requirements/Project.pdf
+docs/requirements/Project_Guide.pdf

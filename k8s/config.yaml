@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gateway-config
+data:
+  IDEAXIS_GATEWAY_LOG_LEVEL: "INFO"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: verdict-config
+data:
+  IDEAXIS_VERDICT_LOG_LEVEL: "INFO"
+  IDEAXIS_VERDICT_GO_THRESHOLD: "70"
+  IDEAXIS_VERDICT_NO_THRESHOLD: "50"
+  IDEAXIS_VERDICT_FLOOR: "1.5"
+  IDEAXIS_VERDICT_CONFIDENCE_THRESHOLD: "0.5"
+  IDEAXIS_VERDICT_WEIGHTS_VERSION: "w1"
+  IDEAXIS_VERDICT_WEIGHTS: >-
+    {"startup":{"demand_pain":25,"competition":20,"differentiation":20,"feasibility":15,"risk":15,"learning":5},
+    "portfolio":{"demand_pain":15,"competition":15,"differentiation":15,"feasibility":25,"risk":10,"learning":20},
+    "course_project":{"demand_pain":10,"competition":10,"differentiation":15,"feasibility":35,"risk":10,"learning":20}}

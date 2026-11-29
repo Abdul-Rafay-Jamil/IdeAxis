@@ -1,0 +1,34 @@
+name: ideaxis
+x-service: &service
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  healthcheck:
+    test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=2).close()"]
+    interval: 5s
+    timeout: 3s
+    retries: 6
+    start_period: 5s
+services:
+  gateway:
+    <<: *service
+    image: ideaxis/gateway:${IDEAXIS_IMAGE_TAG:-foundation}
+    build:
+      context: .
+      dockerfile: services/gateway/Dockerfile
+    environment:
+      IDEAXIS_GATEWAY_LOG_LEVEL: ${IDEAXIS_GATEWAY_LOG_LEVEL:-INFO}
+    ports:
+      - "127.0.0.1:${IDEAXIS_GATEWAY_PORT:-8000}:8000"
+  verdict:
+    <<: *service
+    image: ideaxis/verdict:${IDEAXIS_IMAGE_TAG:-foundation}
+    build:
+      context: .
+      dockerfile: services/verdict/Dockerfile
+    environment:
+      IDEAXIS_VERDICT_LOG_LEVEL: ${IDEAXIS_VERDICT_LOG_LEVEL:-INFO}
+      IDEAXIS_VERDICT_GO_THRESHOLD: ${IDEAXIS_VERDICT_GO_THRESHOLD:-70}
+      IDEAXIS_VERDICT_NO_THRESHOLD: ${IDEAXIS_VERDICT_NO_THRESHOLD:-50}
+      IDEAXIS_VERDICT_FLOOR: ${IDEAXIS_VERDICT_FLOOR:-1.5}
+      IDEAXIS_VERDICT_CONFIDENCE_THRESHOLD: ${IDEAXIS_VERDICT_CONFIDENCE_THRESHOLD:-0.5}

@@ -1,0 +1,9 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: ideaxis
+resources:
+  - namespace.yaml
+  - config.yaml
+  - gateway.yaml
+  - verdict.yaml
+  - network-policy.yaml

@@ -1,0 +1,137 @@
+{
+  "idea_id": "idea_demo",
+  "version": 2,
+  "run_id": "run_demo",
+  "profile": {
+    "user_id": "u_demo",
+    "skills": [
+      "Python",
+      "React"
+    ],
+    "hours_per_week": 10,
+    "weeks_available": 12,
+    "team_size": 2,
+    "compute": "laptop",
+    "goal": "portfolio",
+    "interests": [
+      "education"
+    ]
+  },
+  "scores": [
+    {
+      "dimension": "demand_pain",
+      "score": 3.5,
+      "confidence": 0.8,
+      "evidence_ids": [
+        "card_0#c0"
+      ],
+      "features": {
+        "n_sources": 3
+      },
+      "reason": "Synthetic worked-example input",
+      "rubric_version": "demand_pain@v1",
+      "model": "fixture@v1"
+    },
+    {
+      "dimension": "competition",
+      "score": 2,
+      "confidence": 0.8,
+      "evidence_ids": [
+        "card_1#c0"
+      ],
+      "features": {
+        "n_sources": 3
+      },
+      "reason": "Synthetic worked-example input",
+      "rubric_version": "competition@v1",
+      "model": "fixture@v1"
+    },
+    {
+      "dimension": "differentiation",
+      "score": 3,
+      "confidence": 0.8,
+      "evidence_ids": [
+        "card_2#c0"
+      ],
+      "features": {
+        "n_sources": 3
+      },
+      "reason": "Synthetic worked-example input",
+      "rubric_version": "differentiation@v1",
+      "model": "fixture@v1"
+    },
+    {
+      "dimension": "feasibility",
+      "score": 4,
+      "confidence": 0.8,
+      "evidence_ids": [
+        "card_0#c0"
+      ],
+      "features": {
+        "n_sources": 3
+      },
+      "reason": "Synthetic worked-example input",
+      "rubric_version": "feasibility@v1",
+      "model": "fixture@v1"
+    },
+    {
+      "dimension": "risk",
+      "score": 3.5,
+      "confidence": 0.8,
+      "evidence_ids": [
+        "card_1#c0"
+      ],
+      "features": {
+        "n_sources": 3
+      },
+      "reason": "Synthetic worked-example input",
+      "rubric_version": "risk@v1",
+      "model": "fixture@v1"
+    },
+    {
+      "dimension": "learning",
+      "score": 4.5,
+      "confidence": 0.8,
+      "evidence_ids": [
+        "card_2#c0"
+      ],
+      "features": {
+        "n_sources": 3
+      },
+      "reason": "Synthetic worked-example input",
+      "rubric_version": "learning@v1",
+      "model": "fixture@v1"
+    }
+  ],
+  "evidence": [
+    {
+      "evidence_id": "card_0#c0",
+      "card_id": "card_0",
+      "quote": "Synthetic finding 1",
+      "source": "hackernews",
+      "url": "https://example.org/hackernews/0",
+      "retrieved_at": "2026-11-29T00:00:00Z",
+      "independent_source_id": "origin_0"
+    },
+    {
+      "evidence_id": "card_1#c0",
+      "card_id": "card_1",
+      "quote": "Synthetic finding 2",
+      "source": "github",
+      "url": "https://example.org/github/1",
+      "retrieved_at": "2026-11-29T00:00:00Z",
+      "independent_source_id": "origin_1"
+    },
+    {
+      "evidence_id": "card_2#c0",
+      "card_id": "card_2",
+      "quote": "Synthetic finding 3",
+      "source": "github",
+      "url": "https://example.org/github/2",
+      "retrieved_at": "2026-11-29T00:00:00Z",
+      "independent_source_id": "origin_2"
+    }
+  ],
+  "estimated_build_hours": 200,
+  "rubrics_version": "r1"
+}

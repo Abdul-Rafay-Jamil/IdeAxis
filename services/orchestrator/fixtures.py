@@ -5,8 +5,14 @@ the reserved ``.invalid`` domain. None of it is market research, and M11 is the 
 that turns these scores into a decision. Real retrieval (M5/M6) and scoring (M9/M10) replace
 these adapters behind the same ports in later batches.
 
-Scenario selection: put ``[mock:<scenario>]`` anywhere in the idea text, otherwise the configured
-default applies.
+Scenario selection: the configured default applies. Only when markers are explicitly enabled
+(development and tests) may ``[mock:<scenario>]`` in the idea text choose another scenario.
+
+Agent layout follows Project section 4 (M9): four scorers in parallel. Demand and Pain,
+Competition and Differentiation, Feasibility for this student, and Risk. The sixth dimension,
+Learning and portfolio value, is "skills the student wants and what shows well on a CV". It
+depends on the student's profile, so the Feasibility-for-this-student agent also produces it
+from the profile and the idea. The Risk agent covers risk only.
 """
 
 import asyncio
@@ -29,7 +35,7 @@ from shared.schemas.scoring import (
 )
 from shared.schemas.verdict import Dimension, DimensionScore
 
-PROVIDER_NAME = "mock-fixtures@v1"
+PROVIDER_BASE = "mock-fixtures@v1"
 MODEL_NAME = "mock-scorer@v1"
 MOCK_RETRIEVED_AT = datetime(2026, 1, 1, tzinfo=UTC)
 _MARKER = re.compile(r"\[mock:([a-z_]+)\]")
@@ -65,20 +71,22 @@ SCENARIOS: dict[str, Scenario] = {
     "empty_evidence": Scenario({}, sources=0, platforms=0),
     "duplicate_evidence": Scenario(_GO, duplicate_evidence=True),
     "duplicate_product": Scenario(_GO, duplicate_product="Mock Existing Product"),
-    "invalid_scorer": Scenario(_GO, invalid_agent="market"),
-    "scorer_timeout": Scenario(_GO, hanging_agent="competitive"),
+    "invalid_scorer": Scenario(_GO, invalid_agent="demand_pain"),
+    "scorer_timeout": Scenario(_GO, hanging_agent="competition_differentiation"),
 }
 
 AGENT_DIMENSIONS: dict[str, tuple[Dimension, ...]] = {
-    "market": (D.DEMAND_PAIN,),
-    "competitive": (D.COMPETITION, D.DIFFERENTIATION),
-    "technical": (D.FEASIBILITY, D.RISK),
-    "learning": (D.LEARNING,),
+    "demand_pain": (D.DEMAND_PAIN,),
+    "competition_differentiation": (D.COMPETITION, D.DIFFERENTIATION),
+    "feasibility": (D.FEASIBILITY, D.LEARNING),
+    "risk": (D.RISK,),
 }
 
 
-def select_scenario(idea_text: str, default: str) -> tuple[str, Scenario]:
-    match = _MARKER.search(idea_text)
+def select_scenario(
+    idea_text: str, default: str, markers_enabled: bool = False
+) -> tuple[str, Scenario]:
+    match = _MARKER.search(idea_text) if markers_enabled else None
     name = match.group(1) if match else default
     scenario = SCENARIOS.get(name)
     if scenario is None:
@@ -116,16 +124,20 @@ def _items(name: str, scenario: Scenario) -> list[EvidenceItem]:
 
 
 class FixtureEvidenceProvider:
-    name = PROVIDER_NAME
     mode: EvidenceMode = "mock"
 
-    def __init__(self, default_scenario: str = "go") -> None:
+    def __init__(self, default_scenario: str = "go", markers_enabled: bool = False) -> None:
         if default_scenario not in SCENARIOS:
             raise ValueError(f"unknown mock scenario {default_scenario!r}")
         self._default = default_scenario
+        self._markers = markers_enabled
+        # The cache key includes the name, so behaviour changes never reuse stale entries.
+        self.name = (
+            f"{PROVIDER_BASE}:{default_scenario}:markers-{'on' if markers_enabled else 'off'}"
+        )
 
     async def retrieve(self, query: EvidenceQuery) -> EvidenceResult:
-        name, scenario = select_scenario(query.idea_text, self._default)
+        name, scenario = select_scenario(query.idea_text, self._default, self._markers)
         return EvidenceResult(
             provider=self.name,
             mode="mock",
@@ -135,13 +147,16 @@ class FixtureEvidenceProvider:
 
 
 class FixtureValidationAgent:
-    def __init__(self, name: str, default_scenario: str = "go") -> None:
+    def __init__(
+        self, name: str, default_scenario: str = "go", markers_enabled: bool = False
+    ) -> None:
         self.name = name
         self.dimensions = AGENT_DIMENSIONS[name]
         self._default = default_scenario
+        self._markers = markers_enabled
 
     async def score(self, request: ScoringRequest) -> Mapping[str, object]:
-        _, scenario = select_scenario(request.idea_text, self._default)
+        _, scenario = select_scenario(request.idea_text, self._default, self._markers)
         if scenario.hanging_agent == self.name:
             await asyncio.sleep(3600)
         if scenario.invalid_agent == self.name:
@@ -169,13 +184,15 @@ class FixtureValidationAgent:
                     model=MODEL_NAME,
                 )
             )
-        hours = _estimate_hours(request.profile, scenario) if self.name == "technical" else None
+        hours = _estimate_hours(request.profile, scenario) if self.name == "feasibility" else None
         return ScoringResponse(
             agent=self.name,
             scores=scores,
             abstentions=abstentions,
             estimated_build_hours=hours,
-            duplicate_product=scenario.duplicate_product if self.name == "competitive" else None,
+            duplicate_product=scenario.duplicate_product
+            if self.name == "competition_differentiation"
+            else None,
         ).model_dump(mode="json")
 
 
@@ -184,5 +201,9 @@ def _estimate_hours(profile: StudentProfile, scenario: Scenario) -> float:
     return round(available * scenario.hours_share + (1 if scenario.hours_share > 1 else 0), 2)
 
 
-def fixture_agents(default_scenario: str = "go") -> list[FixtureValidationAgent]:
-    return [FixtureValidationAgent(name, default_scenario) for name in AGENT_DIMENSIONS]
+def fixture_agents(
+    default_scenario: str = "go", markers_enabled: bool = False
+) -> list[FixtureValidationAgent]:
+    return [
+        FixtureValidationAgent(name, default_scenario, markers_enabled) for name in AGENT_DIMENSIONS
+    ]

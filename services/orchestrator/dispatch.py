@@ -24,6 +24,7 @@ class AsyncioDispatcher:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._slots: asyncio.Semaphore | None = None
         self._tasks: set[asyncio.Task[None]] = set()
+        self._inflight: set[str] = set()
 
     async def start(self) -> None:
         self._loop = asyncio.get_running_loop()
@@ -42,11 +43,17 @@ class AsyncioDispatcher:
         self._loop.call_soon_threadsafe(self._spawn, run_id)
 
     def _spawn(self, run_id: str) -> None:
+        if run_id in self._inflight:
+            return
+        self._inflight.add(run_id)
         task = asyncio.create_task(self._run(run_id))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
     async def _run(self, run_id: str) -> None:
         assert self._slots is not None
-        async with self._slots:
-            await self._workflow.execute(run_id)
+        try:
+            async with self._slots:
+                await self._workflow.execute(run_id)
+        finally:
+            self._inflight.discard(run_id)

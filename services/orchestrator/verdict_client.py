@@ -28,3 +28,9 @@ class HttpVerdictClient:
             return Verdict.model_validate_json(response.content)
         except ValidationError as exc:
             raise VerdictRejected("invalid verdict response") from exc
+
+    async def ready(self) -> bool:
+        try:
+            return (await self._client.get("/ready")).status_code == 200
+        except httpx2.HTTPError:
+            return False

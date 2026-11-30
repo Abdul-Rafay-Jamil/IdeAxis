@@ -4,6 +4,8 @@ from collections.abc import Mapping
 from typing import Protocol
 
 from shared.schemas.ideas import StudentProfile
+from shared.schemas.internal import RunRecord
+from shared.schemas.runs import ProgressKind, RunState, TraceRecord
 from shared.schemas.scoring import EvidenceMode, EvidenceQuery, EvidenceResult, ScoringRequest
 from shared.schemas.verdict import Dimension, Verdict, VerdictRequest
 
@@ -22,6 +24,32 @@ class VerdictRejected(Exception):
 
 class BudgetExceeded(Exception):
     pass
+
+
+class RunStore(Protocol):
+    """What M3 needs from the run store. Implemented over HTTP by M2's internal API."""
+
+    def get(self, run_id: str) -> RunRecord | None: ...
+    def idea_text(self, run_id: str) -> str | None: ...
+    def transition(self, run_id: str, target: RunState, message: str) -> bool: ...
+    def finish_succeeded(self, run_id: str, verdict: Verdict, message: str) -> bool: ...
+    def finish_failed(self, run_id: str, error: str, message: str) -> bool: ...
+    def append_event(
+        self,
+        run_id: str,
+        kind: ProgressKind,
+        message: str,
+        *,
+        agent: str | None = None,
+        tool: str | None = None,
+    ) -> object: ...
+    def append_trace(self, record: TraceRecord) -> object: ...
+    def stale(self, states: list[RunState], older_than_seconds: int) -> list[RunRecord]: ...
+
+
+class ScoringCache(Protocol):
+    def get(self, key: str) -> str | None: ...
+    def set(self, key: str, value: str, ttl_seconds: int) -> None: ...
 
 
 class EvidenceProvider(Protocol):
@@ -63,6 +91,10 @@ class BudgetGuard(Protocol):
         """Record a step and raise BudgetExceeded when a per-run limit would be crossed."""
         ...
 
+    def release(self, run_id: str) -> None:
+        """Forget a finished run's counters."""
+        ...
+
 
 class NoClarification:
     def questions(self, idea_text: str, profile: StudentProfile) -> list[str]:
@@ -90,3 +122,7 @@ class StepBudget:
             raise BudgetExceeded(step)
         self._steps[run_id] = steps
         self._cost[run_id] = cost
+
+    def release(self, run_id: str) -> None:
+        self._steps.pop(run_id, None)
+        self._cost.pop(run_id, None)

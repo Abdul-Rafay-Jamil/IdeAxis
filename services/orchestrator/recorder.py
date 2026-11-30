@@ -9,7 +9,7 @@ import hashlib
 from collections.abc import Callable
 from datetime import UTC, datetime
 
-from services.profile.repositories import RunRepository
+from services.orchestrator.ports import RunStore
 from shared.schemas.runs import ProgressKind, TraceKind, TraceRecord
 
 
@@ -20,7 +20,7 @@ def digest(text: str) -> str:
 class RunRecorder:
     def __init__(
         self,
-        runs: RunRepository,
+        runs: RunStore,
         run_id: str,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:

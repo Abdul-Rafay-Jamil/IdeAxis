@@ -25,6 +25,8 @@ from services.orchestrator.ports import (
     EvidenceUnavailable,
     NoApprovalRequired,
     NoClarification,
+    RunStore,
+    ScoringCache,
     StepBudget,
     TransientError,
     ValidationAgent,
@@ -33,9 +35,9 @@ from services.orchestrator.ports import (
 )
 from services.orchestrator.recorder import RunRecorder, digest
 from services.orchestrator.retry import RetryPolicy, call_bounded
-from services.profile.cache import Cache, scoring_cache_key
-from services.profile.repositories import IdeaRepository, RunRecord, RunRepository
+from shared.cache_keys import scoring_cache_key
 from shared.schemas.ideas import EvidenceItem
+from shared.schemas.internal import RunRecord
 from shared.schemas.runs import ProgressKind, RunState, TraceKind
 from shared.schemas.scoring import (
     EvidenceQuery,
@@ -114,12 +116,11 @@ def validate_agent_response(
 class ValidateWorkflow:
     def __init__(
         self,
-        runs: RunRepository,
-        ideas: IdeaRepository,
+        runs: RunStore,
         evidence: EvidenceProvider,
         agents: Sequence[ValidationAgent],
         verdicts: VerdictClient,
-        cache: Cache,
+        cache: ScoringCache,
         config: WorkflowConfig = WorkflowConfig(),
         *,
         clarification: ClarificationPolicy | None = None,
@@ -127,7 +128,6 @@ class ValidateWorkflow:
         budget: BudgetGuard | None = None,
     ) -> None:
         self._runs = runs
-        self._ideas = ideas
         self._evidence = evidence
         self._agents = list(agents)
         self._verdicts = verdicts
@@ -148,6 +148,10 @@ class ValidateWorkflow:
         if not started:
             return
         try:
+            if run.evidence_mode != self._evidence.mode:
+                raise WorkflowFailure(
+                    "evidence_mode_mismatch", "The run and evidence provider modes differ."
+                )
             await self._validate(run)
         except WorkflowFailure as failure:
             await self._fail(run_id, failure.code, failure.message)
@@ -160,13 +164,15 @@ class ValidateWorkflow:
                 extra={"fields": {"run_id": run_id, "exception_type": type(exc).__name__}},
             )
             await self._fail(run_id, "internal_error", "Run failed unexpectedly.")
+        finally:
+            self._budget.release(run_id)
 
     async def _fail(self, run_id: str, code: str, message: str) -> None:
         await asyncio.to_thread(self._runs.finish_failed, run_id, code, message)
 
     async def _validate(self, run: RunRecord) -> None:
         recorder = RunRecorder(self._runs, run.id)
-        text = await asyncio.to_thread(self._ideas.version_text, run.idea_id, run.idea_version)
+        text = await asyncio.to_thread(self._runs.idea_text, run.id)
         if text is None:
             raise WorkflowFailure("internal_error", "The idea version is missing.")
         await recorder.event(

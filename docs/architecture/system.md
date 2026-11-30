@@ -1,6 +1,6 @@
 # Target architecture
 
-The foundation implements the probe-only M1 gateway and the initial M11 decision service. The architecture below specifies the full product target.
+Batch 1 implemented the probe-only M1 gateway and the initial M11 decision service. Batch 2 adds account, profile, idea and run persistence (M2), an explicit Validate workflow (M3) and the public Validate APIs on M1, using mocked evidence and scorers (see [ADR 004](../decisions/004-core-application-composition.md)). The architecture below specifies the full product target.
 
 ```mermaid
 flowchart LR

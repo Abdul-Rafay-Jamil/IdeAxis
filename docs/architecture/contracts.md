@@ -16,10 +16,31 @@ All modules exchange JSON. `shared/schemas/` is the canonical source. Top-level 
 
 | Service | Routes |
 | --- | --- |
-| M1 gateway | `GET /health`, `GET /ready`, OpenAPI at `/openapi.json`. |
+| M1 gateway (probe-only unless `IDEAXIS_GATEWAY_DATABASE_URL` is set) | `GET /health`, `GET /ready`, OpenAPI at `/openapi.json`. |
+| M1 gateway (application mode) | `POST /auth/register` (201), `POST /auth/login`, `GET/PUT /profile`, `POST /validate` (202), `GET /runs/{id}`, `GET /runs/{id}/events` (SSE), `GET /ideas`, `GET /ideas/{id}/versions`. Contracts are in `shared/schemas/api.py`. |
 | M11 verdict | Same probes and OpenAPI. Internal `POST /verdict` takes a `VerdictRequest` and returns a `Verdict`. [Synthetic example](../../tests/fixtures/portfolio-verdict.json). |
 
-The probes are dependency-free in Batch 1. Invalid startup configuration prevents serving. Errors use `{"error":{"code":"..."}}` for validation (422), missing routes (404), wrong HTTP method (405), and unexpected server errors (500). OpenAPI declares the shared envelope for M11 request validation and for server errors on both services. Access logs record service, method, status and latency. Keep error details, supplied identifiers and payloads out of the request logs.
+Not implemented yet: `/discover`, `/runs/{id}/answer`, `/runs/{id}/approve`, `/ideas/{id}/challenge`, `/ideas/{id}/whatif`, `/compare`, `/metrics`. The guide's endpoint names are used unchanged. The only mapping is that the guide's `GET /ideas/{id}/versions` also returns each version's latest verdict.
+
+### Application API
+
+- **Auth** · Register with `{email, password}` (password 12–128 characters). Login returns `{access_token, token_type: "bearer", expires_in}`. Send `Authorization: Bearer <token>` on every other route. Failed login returns one `invalid_credentials` error whether or not the account exists.
+- **Profile** · `PUT /profile` takes the editable fields only. Identity and version are server-assigned. The version increases only when content changes. Validation requires a profile (`409 profile_required`).
+- **Validate** · `POST /validate {idea_text, title?, idea_id?}` returns `{run_id, idea_id, idea_version, status, evidence_mode}`. Omit `idea_id` for a new idea. With `idea_id`, a changed text creates the next version and identical text reuses the latest version. Optional `Idempotency-Key` (per user) returns the original run instead of creating another.
+- **Run** · `GET /runs/{id}` returns the `RunStatus` fields plus `idea_id`, `idea_version`, `profile_version`, `evidence_mode` and `notice`. A run is `queued`, `running`, `succeeded` or `failed` in this batch (waiting states exist but no endpoint resumes them). `error` is a stable code: `scorer_timeout`, `scorer_invalid_output`, `scorer_unavailable`, `evidence_unavailable`, `verdict_unavailable`, `verdict_rejected`, `verdict_mismatch`, `invalid_verdict_request`, `budget_exceeded`, `interrupted` or `internal_error`.
+- **Events** · `GET /runs/{id}/events` is `text/event-stream`. Each frame has `id: <sequence>`, `event: progress` and a `ProgressEvent` JSON body. Resume with `Last-Event-ID` or `?after=<sequence>`. The stream replays stored events, follows the run and closes after the terminal event. Idle streams send `: keepalive` comments.
+- **Mock labelling** · `evidence_mode: "mock"` and a `notice` mark runs whose evidence and scores come from deterministic fixtures. Put `[mock:<scenario>]` in the idea text to choose a scenario (`go`, `pivot`, `no_go`, `infeasible`, `insufficient`, `empty_evidence`, `duplicate_evidence`, `duplicate_product`, `invalid_scorer`, `scorer_timeout`). Without a marker, `IDEAXIS_GATEWAY_MOCK_DEFAULT_SCENARIO` applies.
+- **Rate limits** · Per client address on `/auth/*` and per user on `/validate`. Exceeding returns `429 rate_limited` with `Retry-After`. Counters live in Redis when configured, and fall back to process memory if Redis fails.
+
+Access to another user's run, idea or version is reported as `404 not_found`, identical to a missing resource.
+
+### Error codes
+
+All errors use `{"error":{"code":"..."}}`. Codes: `invalid_request` (422), `unauthenticated` and `invalid_credentials` (401, with `WWW-Authenticate: Bearer`), `not_found` (404), `method_not_allowed` (405), `email_taken` and `profile_required` (409), `rate_limited` (429), `internal_error` (500), `not_ready` (503 from `/ready` when the database is unreachable).
+
+### Persistence, cache and versions
+
+PostgreSQL tables are defined in `services/profile/models.py` and created by Alembic revision `0001` (`python -m alembic upgrade head`, URL from `IDEAXIS_GATEWAY_DATABASE_URL`). Each run stores the profile snapshot and versions it used. Cached evidence and scores are keyed by a hash of user, idea, idea version, profile version, rubrics version and evidence provider version, so a change to any of them misses, and users never share entries. Cache hits are recorded in run events and trace records (`cache_hit`) and counted by the gateway. Redis failures degrade to misses.
 
 ### Verdict semantics
 
@@ -40,6 +61,8 @@ Inputs and thresholds remain binary64 JSON numbers. The engine computes the exac
 ### Configuration
 
 `IDEAXIS_GATEWAY_LOG_LEVEL` and `IDEAXIS_VERDICT_LOG_LEVEL` accept DEBUG, INFO, WARNING or ERROR. M11 uses `IDEAXIS_VERDICT_GO_THRESHOLD`, `IDEAXIS_VERDICT_NO_THRESHOLD`, `IDEAXIS_VERDICT_FLOOR`, `IDEAXIS_VERDICT_CONFIDENCE_THRESHOLD`, `IDEAXIS_VERDICT_WEIGHTS` (JSON mapping of all goals and six integer weights each), and `IDEAXIS_VERDICT_WEIGHTS_VERSION`. Each preset must sum to 100. Kubernetes sets these via the [ConfigMaps](../../k8s/config.yaml). Native runs inherit the shell environment. Compose forwards scalar thresholds and log levels. Start a new process after changing configuration.
+
+Gateway application settings (all prefixed `IDEAXIS_GATEWAY_`, empty values count as unset): `DATABASE_URL` and `AUTH_SECRET` (both secrets; the secret needs 32+ characters; setting the URL enables the application routes), `REDIS_URL` (optional, in-memory fallback otherwise), `TOKEN_TTL_SECONDS`, `VERDICT_URL`, `VERDICT_TIMEOUT_SECONDS`, `SCORER_TIMEOUT_SECONDS`, `RETRY_ATTEMPTS`, `RETRY_BACKOFF_SECONDS`, `CACHE_TTL_SECONDS`, `RUBRICS_VERSION`, `MAX_CONCURRENT_RUNS`, `MOCK_DEFAULT_SCENARIO`, `AUTH_RATE_LIMIT_PER_MINUTE`, `VALIDATE_RATE_LIMIT_PER_MINUTE`, `SSE_POLL_SECONDS`, `SSE_MAX_SECONDS`, `PASSWORD_TIME_COST` and `PASSWORD_MEMORY_KIB`. Defaults are in `services/gateway/settings.py`. Secrets belong in the environment, Compose `.env` or Kubernetes Secrets, never in Git.
 
 ## Planned boundaries
 

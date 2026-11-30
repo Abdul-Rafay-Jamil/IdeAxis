@@ -21,6 +21,16 @@ class ServiceSettings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
 
+class ApiError(Exception):
+    """Raised by routes to return the shared error envelope with a stable code."""
+
+    def __init__(self, status: int, code: str, headers: Mapping[str, str] | None = None) -> None:
+        super().__init__(code)
+        self.status = status
+        self.code = code
+        self.headers = headers
+
+
 class ErrorDetail(Contract):
     code: str
 
@@ -40,7 +50,18 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(data, separators=(",", ":"))
 
 
-def create_service(name: str, settings: ServiceSettings) -> FastAPI:
+Lifecycle = Callable[[], Awaitable[None]]
+Readiness = Callable[[], Awaitable[bool]]
+
+
+def create_service(
+    name: str,
+    settings: ServiceSettings,
+    *,
+    readiness: Readiness | None = None,
+    on_startup: Lifecycle | None = None,
+    on_shutdown: Lifecycle | None = None,
+) -> FastAPI:
     logger = logging.getLogger(f"ideaxis.{name}")
 
     @asynccontextmanager
@@ -52,8 +73,12 @@ def create_service(name: str, settings: ServiceSettings) -> FastAPI:
         logger.addHandler(handler)
         logger.info("service_started", extra={"fields": {"service": name}})
         try:
+            if on_startup is not None:
+                await on_startup()
             yield
         finally:
+            if on_shutdown is not None:
+                await on_shutdown()
             logger.removeHandler(handler)
             handler.close()
 
@@ -95,6 +120,10 @@ def create_service(name: str, settings: ServiceSettings) -> FastAPI:
         code = {404: "not_found", 405: "method_not_allowed"}.get(exc.status_code, "http_error")
         return error_response(exc.status_code, code, headers=exc.headers)
 
+    @app.exception_handler(ApiError)
+    async def handle_api_error(_: Request, exc: ApiError) -> JSONResponse:
+        return error_response(exc.status, exc.code, headers=exc.headers)
+
     @app.exception_handler(RequestValidationError)
     async def handle_validation_error(_: Request, __: RequestValidationError) -> JSONResponse:
         return error_response(422, "invalid_request")
@@ -103,9 +132,11 @@ def create_service(name: str, settings: ServiceSettings) -> FastAPI:
     async def health() -> dict[str, str]:
         return {"status": "ok", "service": name}
 
-    @app.get("/ready")
-    async def ready() -> dict[str, str]:
-        return {"status": "ready", "service": name}
+    @app.get("/ready", responses={503: {"model": ErrorEnvelope}})
+    async def ready() -> Response:
+        if readiness is not None and not await readiness():
+            return error_response(503, "not_ready")
+        return JSONResponse({"status": "ready", "service": name})
 
     return app
 

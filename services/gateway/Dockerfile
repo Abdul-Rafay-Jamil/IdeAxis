@@ -22,6 +22,10 @@ COPY --from=build /install /usr/local
 COPY shared/ ./shared/
 COPY services/__init__.py ./services/__init__.py
 COPY services/gateway/ ./services/gateway/
+COPY services/profile/ ./services/profile/
+COPY services/orchestrator/ ./services/orchestrator/
+COPY migrations/ ./migrations/
+COPY alembic.ini ./alembic.ini
 USER 10001:10001
 EXPOSE 8000
 CMD ["python", "-m", "uvicorn", "services.gateway.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--no-proxy-headers"]

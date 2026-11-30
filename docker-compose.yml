@@ -18,6 +18,12 @@ services:
       dockerfile: services/gateway/Dockerfile
     environment:
       IDEAXIS_GATEWAY_LOG_LEVEL: ${IDEAXIS_GATEWAY_LOG_LEVEL:-INFO}
+      # Leave the next three unset for the probe-only foundation behaviour. Set them (and use
+      # the `app` profile services below) to enable accounts, profiles and Validate runs.
+      IDEAXIS_GATEWAY_DATABASE_URL: ${IDEAXIS_GATEWAY_DATABASE_URL:-}
+      IDEAXIS_GATEWAY_AUTH_SECRET: ${IDEAXIS_GATEWAY_AUTH_SECRET:-}
+      IDEAXIS_GATEWAY_REDIS_URL: ${IDEAXIS_GATEWAY_REDIS_URL:-}
+      IDEAXIS_GATEWAY_VERDICT_URL: http://verdict:8000
     ports:
       - "127.0.0.1:${IDEAXIS_GATEWAY_PORT:-8000}:8000"
   verdict:
@@ -32,3 +38,53 @@ services:
       IDEAXIS_VERDICT_NO_THRESHOLD: ${IDEAXIS_VERDICT_NO_THRESHOLD:-50}
       IDEAXIS_VERDICT_FLOOR: ${IDEAXIS_VERDICT_FLOOR:-1.5}
       IDEAXIS_VERDICT_CONFIDENCE_THRESHOLD: ${IDEAXIS_VERDICT_CONFIDENCE_THRESHOLD:-0.5}
+  # Application data stores and the migration step. Start with: docker compose --profile app up
+  postgres:
+    image: postgres:17-bookworm
+    profiles: [app]
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: [no-new-privileges:true]
+    environment:
+      POSTGRES_USER: ideaxis
+      POSTGRES_DB: ideaxis
+      POSTGRES_PASSWORD: ${IDEAXIS_POSTGRES_PASSWORD:?set IDEAXIS_POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    tmpfs:
+      - /var/run/postgresql
+      - /tmp
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ideaxis -d ideaxis"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  redis:
+    image: redis:7.4-alpine
+    profiles: [app]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    tmpfs:
+      - /data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  migrate:
+    <<: *service
+    image: ideaxis/gateway:${IDEAXIS_IMAGE_TAG:-foundation}
+    profiles: [app]
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+    healthcheck:
+      disable: true
+    environment:
+      IDEAXIS_GATEWAY_DATABASE_URL: ${IDEAXIS_GATEWAY_DATABASE_URL:?set IDEAXIS_GATEWAY_DATABASE_URL in .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+volumes:
+  postgres-data:

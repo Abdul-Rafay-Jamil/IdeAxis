@@ -4,6 +4,14 @@ metadata:
   name: gateway-config
 data:
   IDEAXIS_GATEWAY_LOG_LEVEL: "INFO"
+  IDEAXIS_GATEWAY_VERDICT_URL: "http://verdict:8000"
+  IDEAXIS_GATEWAY_REDIS_URL: "redis://redis:6379/0"
+  IDEAXIS_GATEWAY_TOKEN_TTL_SECONDS: "3600"
+  IDEAXIS_GATEWAY_MOCK_DEFAULT_SCENARIO: "go"
+  IDEAXIS_GATEWAY_MAX_CONCURRENT_RUNS: "2"
+  # Argon2id at the OWASP minimum (19 MiB, 2 iterations) to fit the pod memory limit.
+  IDEAXIS_GATEWAY_PASSWORD_MEMORY_KIB: "19456"
+  IDEAXIS_GATEWAY_PASSWORD_TIME_COST: "2"
 ---
 apiVersion: v1
 kind: ConfigMap

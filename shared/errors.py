@@ -29,6 +29,30 @@ class NotFound(DomainError):
     code = "not_found"
 
 
+class IdempotencyConflict(DomainError):
+    status = 409
+    code = "idempotency_conflict"
+
+
 class ProfileRequired(DomainError):
     status = 409
     code = "profile_required"
+
+
+class UpstreamUnavailable(DomainError):
+    status = 503
+    code = "upstream_unavailable"
+
+
+ERRORS_BY_CODE: dict[str, type[DomainError]] = {
+    cls.code: cls
+    for cls in (
+        EmailTaken,
+        InvalidCredentials,
+        Unauthenticated,
+        NotFound,
+        IdempotencyConflict,
+        ProfileRequired,
+        UpstreamUnavailable,
+    )
+}

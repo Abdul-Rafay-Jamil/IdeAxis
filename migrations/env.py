@@ -27,9 +27,9 @@ def run_migrations() -> None:
     if connection is not None:
         _run(connection)
         return
-    url = os.environ.get("IDEAXIS_GATEWAY_DATABASE_URL")
+    url = os.environ.get("IDEAXIS_PROFILE_DATABASE_URL")
     if not url:
-        raise SystemExit("Set IDEAXIS_GATEWAY_DATABASE_URL to run migrations.")
+        raise SystemExit("Set IDEAXIS_PROFILE_DATABASE_URL to run migrations.")
     engine = create_db_engine(url)
     with engine.connect() as connection:
         _run(connection)

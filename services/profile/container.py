@@ -1,0 +1,81 @@
+"""Composition root for the M2 service."""
+
+import asyncio
+from dataclasses import dataclass
+
+from sqlalchemy import Engine, text
+
+from services.profile.cache import Cache, InMemoryCache, ObservableCache, RateLimiter, RedisCache
+from services.profile.db import create_db_engine, create_session_factory
+from services.profile.repositories import (
+    SqlIdeaRepository,
+    SqlProfileRepository,
+    SqlRunRepository,
+    SqlUserRepository,
+)
+from services.profile.security import PasswordHasher, TokenService
+from services.profile.service import AccountService, ProfileService, ReadService, ValidationService
+from services.profile.settings import ProfileSettings
+
+
+@dataclass
+class ProfileContainer:
+    settings: ProfileSettings
+    engine: Engine
+    accounts: AccountService
+    profiles: ProfileService
+    validation: ValidationService
+    reads: ReadService
+    runs: SqlRunRepository
+    ideas: SqlIdeaRepository
+    cache: ObservableCache
+    limiter: RateLimiter
+
+    async def stop(self) -> None:
+        self.engine.dispose()
+
+    async def ready(self) -> bool:
+        """Ready when PostgreSQL answers. Redis is an optimisation and does not gate readiness."""
+
+        def probe() -> bool:
+            with self.engine.connect() as connection:
+                connection.execute(text("SELECT 1"))
+            return True
+
+        try:
+            return await asyncio.to_thread(probe)
+        except Exception:
+            return False
+
+
+def build_profile_container(
+    settings: ProfileSettings, *, engine: Engine | None = None, cache: Cache | None = None
+) -> ProfileContainer:
+    engine = engine or create_db_engine(settings.database_url.get_secret_value())
+    sessions = create_session_factory(engine)
+    profiles = SqlProfileRepository(sessions)
+    ideas = SqlIdeaRepository(sessions)
+    runs = SqlRunRepository(sessions)
+    if cache is None:
+        cache = (
+            RedisCache.from_url(settings.redis_url.get_secret_value())
+            if settings.redis_url is not None
+            else InMemoryCache()
+        )
+    observable = ObservableCache(cache)
+    hasher = PasswordHasher(
+        time_cost=settings.password_time_cost, memory_cost_kib=settings.password_memory_kib
+    )
+    tokens = TokenService(settings.auth_secret.get_secret_value(), settings.token_ttl_seconds)
+    return ProfileContainer(
+        settings=settings,
+        engine=engine,
+        accounts=AccountService(SqlUserRepository(sessions), hasher, tokens),
+        profiles=ProfileService(profiles),
+        validation=ValidationService(profiles, ideas, runs, settings.evidence_mode),
+        reads=ReadService(ideas, runs),
+        runs=runs,
+        ideas=ideas,
+        cache=observable,
+        limiter=RateLimiter(observable),
+    )

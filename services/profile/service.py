@@ -1,27 +1,28 @@
 """M2 service layer: accounts, profiles, idea submission and ownership-checked reads."""
 
+import hashlib
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
 
-from services.profile.errors import (
-    EmailTaken,
-    InvalidCredentials,
-    NotFound,
-    ProfileRequired,
-    Unauthenticated,
-)
 from services.profile.repositories import (
     DuplicateEmail,
     IdeaRepository,
     ProfileRepository,
-    RunRecord,
     RunRepository,
     UserRecord,
     UserRepository,
 )
 from services.profile.security import PasswordHasher, TokenService
+from shared.errors import (
+    EmailTaken,
+    IdempotencyConflict,
+    InvalidCredentials,
+    NotFound,
+    ProfileRequired,
+    Unauthenticated,
+)
 from shared.schemas.api import (
     IdeaList,
     IdeaSummary,
@@ -32,6 +33,7 @@ from shared.schemas.api import (
     ValidateRequest,
 )
 from shared.schemas.ideas import IdeaVersion, StudentProfile
+from shared.schemas.internal import RunRecord
 from shared.schemas.runs import ProgressEvent, RunState, RunStatus, Workflow
 
 MOCK_NOTICE = (
@@ -124,9 +126,14 @@ class ValidationService:
     def submit(
         self, user_id: str, request: ValidateRequest, idempotency_key: str | None
     ) -> Submission:
+        fingerprint = hashlib.sha256(
+            f"{request.idea_id or ''}{request.idea_text}".encode()
+        ).hexdigest()
         if idempotency_key is not None:
             existing = self._runs.find_by_key(user_id, idempotency_key)
             if existing is not None:
+                if existing.request_fingerprint != fingerprint:
+                    raise IdempotencyConflict
                 return Submission(existing, None, False)
         profile = self._profiles.get(user_id)
         if profile is None:
@@ -147,6 +154,7 @@ class ValidationService:
             profile,
             self._evidence_mode,
             idempotency_key,
+            fingerprint,
             "Run queued. " + (MOCK_NOTICE if self._evidence_mode == "mock" else ""),
         )
         return Submission(run, version, created)

@@ -81,6 +81,7 @@ class RunRow(Base):
     profile_snapshot: Mapped[dict[str, Any]] = mapped_column(JsonDocument, nullable=False)
     evidence_mode: Mapped[str] = mapped_column(String(16), nullable=False)
     idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    request_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
     cost_usd: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     event_seq: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

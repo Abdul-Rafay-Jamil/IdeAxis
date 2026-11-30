@@ -26,6 +26,7 @@ from services.profile.models import (
 from shared.run_states import sources_for
 from shared.schemas.api import ProfileInput
 from shared.schemas.ideas import Compute, Goal, Idea, IdeaOrigin, IdeaVersion, StudentProfile
+from shared.schemas.internal import RunRecord
 from shared.schemas.runs import ProgressEvent, ProgressKind, RunState, TraceRecord, Workflow
 from shared.schemas.verdict import Decision, Verdict
 
@@ -42,23 +43,6 @@ class UserRecord:
     email: str
     password_hash: str
     created_at: datetime
-
-
-@dataclass(frozen=True)
-class RunRecord:
-    id: str
-    user_id: str
-    idea_id: str
-    idea_version: int
-    workflow: Workflow
-    status: RunState
-    profile_version: int
-    profile: StudentProfile
-    evidence_mode: str
-    cost_usd: float
-    error: str | None
-    created_at: datetime
-    updated_at: datetime
 
 
 @dataclass(frozen=True)
@@ -111,10 +95,12 @@ class RunRepository(Protocol):
         profile: StudentProfile,
         evidence_mode: str,
         idempotency_key: str | None,
+        fingerprint: str | None,
         notice: str,
     ) -> tuple[RunRecord, bool]: ...
     def get(self, run_id: str, user_id: str | None = None) -> RunRecord | None: ...
     def find_by_key(self, user_id: str, key: str) -> RunRecord | None: ...
+    def stale(self, states: list[RunState], older_than: datetime) -> list[RunRecord]: ...
     def transition(self, run_id: str, target: RunState, message: str) -> bool: ...
     def finish_succeeded(self, run_id: str, verdict: Verdict, message: str) -> bool: ...
     def finish_failed(self, run_id: str, error: str, message: str) -> bool: ...
@@ -321,6 +307,7 @@ class SqlRunRepository:
         profile: StudentProfile,
         evidence_mode: str,
         idempotency_key: str | None,
+        fingerprint: str | None,
         notice: str,
     ) -> tuple[RunRecord, bool]:
         if idempotency_key is not None:
@@ -342,6 +329,7 @@ class SqlRunRepository:
                         profile_snapshot=profile.model_dump(mode="json"),
                         evidence_mode=evidence_mode,
                         idempotency_key=idempotency_key,
+                        request_fingerprint=fingerprint,
                         cost_usd=0.0,
                         event_seq=0,
                         trace_seq=0,
@@ -375,6 +363,20 @@ class SqlRunRepository:
                 query = query.where(RunRow.user_id == user_id)
             row = session.scalar(query)
             return _run(row) if row else None
+
+    def stale(self, states: list[RunState], older_than: datetime) -> list[RunRecord]:
+        """Runs last updated before ``older_than`` that are still in one of ``states``."""
+        with self._sessions() as session:
+            rows = session.scalars(
+                select(RunRow)
+                .where(
+                    RunRow.status.in_([state.value for state in states]),
+                    RunRow.updated_at < older_than,
+                )
+                .order_by(RunRow.updated_at)
+                .limit(100)
+            ).all()
+            return [_run(row) for row in rows]
 
     def transition(self, run_id: str, target: RunState, message: str) -> bool:
         with self._sessions.begin() as session:
@@ -567,9 +569,10 @@ def _run(row: RunRow) -> RunRecord:
         status=RunState(row.status),
         profile_version=row.profile_version,
         profile=StudentProfile.model_validate(row.profile_snapshot),
-        evidence_mode=row.evidence_mode,
+        evidence_mode="mock" if row.evidence_mode == "mock" else "live",
         cost_usd=row.cost_usd,
         error=row.error,
+        request_fingerprint=row.request_fingerprint,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )

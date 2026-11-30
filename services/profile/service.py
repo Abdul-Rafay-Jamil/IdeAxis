@@ -1,0 +1,224 @@
+"""M2 service layer: accounts, profiles, idea submission and ownership-checked reads."""
+
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Literal
+
+from services.profile.errors import (
+    EmailTaken,
+    InvalidCredentials,
+    NotFound,
+    ProfileRequired,
+    Unauthenticated,
+)
+from services.profile.repositories import (
+    DuplicateEmail,
+    IdeaRepository,
+    ProfileRepository,
+    RunRecord,
+    RunRepository,
+    UserRecord,
+    UserRepository,
+)
+from services.profile.security import PasswordHasher, TokenService
+from shared.schemas.api import (
+    IdeaList,
+    IdeaSummary,
+    IdeaVersionList,
+    IdeaVersionView,
+    ProfileInput,
+    RunView,
+    ValidateRequest,
+)
+from shared.schemas.ideas import IdeaVersion, StudentProfile
+from shared.schemas.runs import ProgressEvent, RunState, RunStatus, Workflow
+
+MOCK_NOTICE = (
+    "Evidence and scores for this run come from deterministic mock fixtures. "
+    "They are not real market research."
+)
+
+IdFactory = Callable[[str], str]
+
+
+def new_id(prefix: str) -> str:
+    return f"{prefix}_{uuid.uuid4().hex}"
+
+
+class AccountService:
+    def __init__(
+        self,
+        users: UserRepository,
+        hasher: PasswordHasher,
+        tokens: TokenService,
+        id_factory: IdFactory = new_id,
+    ) -> None:
+        self._users = users
+        self._hasher = hasher
+        self._tokens = tokens
+        self._new_id = id_factory
+
+    def register(self, email: str, password: str) -> UserRecord:
+        if self._users.get_by_email(email) is not None:
+            raise EmailTaken
+        try:
+            return self._users.create(self._new_id("u"), email, self._hasher.hash(password))
+        except DuplicateEmail as exc:
+            raise EmailTaken from exc
+
+    def login(self, email: str, password: str) -> tuple[str, int]:
+        user = self._users.get_by_email(email)
+        if user is None:
+            self._hasher.verify_missing(password)
+            raise InvalidCredentials
+        if not self._hasher.verify(user.password_hash, password):
+            raise InvalidCredentials
+        return self._tokens.issue(user.id), self._tokens.ttl_seconds
+
+    def authenticate(self, token: str) -> str:
+        user_id = self._tokens.verify(token)
+        if user_id is None or self._users.get(user_id) is None:
+            raise Unauthenticated
+        return user_id
+
+
+class ProfileService:
+    def __init__(self, profiles: ProfileRepository) -> None:
+        self._profiles = profiles
+
+    def get(self, user_id: str) -> StudentProfile:
+        profile = self._profiles.get(user_id)
+        if profile is None:
+            raise NotFound
+        return profile
+
+    def put(self, user_id: str, data: ProfileInput) -> StudentProfile:
+        return self._profiles.upsert(user_id, data)
+
+
+@dataclass(frozen=True)
+class Submission:
+    run: RunRecord
+    version: IdeaVersion | None
+    created: bool
+
+
+class ValidationService:
+    """Creates ideas, idea versions and queued runs on behalf of an authenticated user."""
+
+    def __init__(
+        self,
+        profiles: ProfileRepository,
+        ideas: IdeaRepository,
+        runs: RunRepository,
+        evidence_mode: str,
+        id_factory: IdFactory = new_id,
+    ) -> None:
+        self._profiles = profiles
+        self._ideas = ideas
+        self._runs = runs
+        self._evidence_mode = evidence_mode
+        self._new_id = id_factory
+
+    def submit(
+        self, user_id: str, request: ValidateRequest, idempotency_key: str | None
+    ) -> Submission:
+        if idempotency_key is not None:
+            existing = self._runs.find_by_key(user_id, idempotency_key)
+            if existing is not None:
+                return Submission(existing, None, False)
+        profile = self._profiles.get(user_id)
+        if profile is None:
+            raise ProfileRequired
+        if request.idea_id is None:
+            title = request.title or request.idea_text[:80]
+            _, version = self._ideas.create(user_id, self._new_id("idea"), title, request.idea_text)
+        else:
+            added = self._ideas.add_version(user_id, request.idea_id, request.idea_text)
+            if added is None:
+                raise NotFound
+            version = added
+        run, created = self._runs.create(
+            self._new_id("run"),
+            user_id,
+            version.idea_id,
+            version.version,
+            profile,
+            self._evidence_mode,
+            idempotency_key,
+            "Run queued. " + (MOCK_NOTICE if self._evidence_mode == "mock" else ""),
+        )
+        return Submission(run, version, created)
+
+
+class ReadService:
+    """Ownership-checked reads. Other users' resources are reported as not found."""
+
+    def __init__(self, ideas: IdeaRepository, runs: RunRepository) -> None:
+        self._ideas = ideas
+        self._runs = runs
+
+    def run_view(self, user_id: str, run_id: str) -> RunView:
+        record = self._runs.get(run_id, user_id)
+        if record is None:
+            raise NotFound
+        verdict = self._runs.verdict(run_id) if record.status == RunState.SUCCEEDED else None
+        status = RunStatus(
+            run_id=record.id,
+            workflow=Workflow.VALIDATE,
+            status=record.status,
+            updated_at=record.updated_at,
+            cost_usd=record.cost_usd,
+            verdict=verdict,
+            error=record.error,
+        )
+        mode: Literal["mock", "live"] = "mock" if record.evidence_mode == "mock" else "live"
+        return RunView(
+            **status.model_dump(exclude={"verdict"}),
+            verdict=verdict,
+            idea_id=record.idea_id,
+            idea_version=record.idea_version,
+            profile_version=record.profile_version,
+            evidence_mode=mode,
+            notice=MOCK_NOTICE if mode == "mock" else None,
+        )
+
+    def authorize_run(self, user_id: str, run_id: str) -> RunRecord:
+        record = self._runs.get(run_id, user_id)
+        if record is None:
+            raise NotFound
+        return record
+
+    def run_status(self, run_id: str) -> RunState | None:
+        record = self._runs.get(run_id)
+        return record.status if record else None
+
+    def events_after(self, run_id: str, after: int) -> list[ProgressEvent]:
+        return self._runs.events_after(run_id, after)
+
+    def ideas(self, user_id: str) -> IdeaList:
+        return IdeaList(
+            items=[
+                IdeaSummary(
+                    idea=item.idea,
+                    latest_version=item.latest_version,
+                    created_at=item.created_at,
+                    latest_decision=item.latest_decision,
+                )
+                for item in self._ideas.list_for_user(user_id)
+            ]
+        )
+
+    def versions(self, user_id: str, idea_id: str) -> IdeaVersionList:
+        found = self._ideas.versions(user_id, idea_id)
+        if found is None:
+            raise NotFound
+        idea, listings = found
+        return IdeaVersionList(
+            idea=idea,
+            versions=[
+                IdeaVersionView(version=item.version, run_id=item.run_id, verdict=item.verdict)
+                for item in listings
+            ],
+        )

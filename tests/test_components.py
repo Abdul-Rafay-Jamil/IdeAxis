@@ -14,18 +14,17 @@ from services.profile.cache import (
     ObservableCache,
     RateLimiter,
     RedisCache,
-    scoring_cache_key,
 )
 from services.profile.db import Base, create_db_engine, create_session_factory
 from services.profile.repositories import (
     DuplicateEmail,
-    RunRecord,
     SqlIdeaRepository,
     SqlProfileRepository,
     SqlRunRepository,
     SqlUserRepository,
 )
 from services.profile.security import PasswordHasher, TokenService
+from shared.cache_keys import scoring_cache_key
 from shared.run_states import (
     LEGAL_TRANSITIONS,
     IllegalTransition,
@@ -36,6 +35,7 @@ from shared.run_states import (
 )
 from shared.schemas.api import ProfileInput
 from shared.schemas.ideas import StudentProfile
+from shared.schemas.internal import RunRecord
 from shared.schemas.runs import ProgressKind, RunState, TraceKind, TraceRecord
 from shared.schemas.verdict import Decision, Verdict, VerdictRequest
 from tests.conftest import PROFILE
@@ -322,7 +322,7 @@ def _run_fixture(sessions: sessionmaker[Session]) -> tuple[SqlRunRepository, str
 def _create(
     runs: SqlRunRepository, uid: str, profile: StudentProfile, run_id: str, key: str | None = None
 ) -> tuple[RunRecord, bool]:
-    return runs.create(run_id, uid, "idea_1", 1, profile, "mock", key, "queued")
+    return runs.create(run_id, uid, "idea_1", 1, profile, "mock", key, "f" * 64, "queued")
 
 
 def test_run_repository_is_idempotent_and_owner_scoped(sessions: sessionmaker[Session]) -> None:

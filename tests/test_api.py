@@ -246,8 +246,7 @@ def test_probes_and_error_envelopes_survive_the_new_routes(harness: Harness) -> 
 
 
 def test_readiness_reports_an_unavailable_database(harness: Harness) -> None:
-    harness.engine.dispose()
-    harness.container.engine = _broken_engine()
+    harness.profile.engine = _broken_engine()
     response = harness.client.get("/ready")
     assert response.status_code == 503 and response.json() == {"error": {"code": "not_ready"}}
     assert harness.client.get("/health").status_code == 200
@@ -273,14 +272,18 @@ def test_openapi_documents_the_public_routes_and_error_envelope(harness: Harness
     assert "401" in schema["paths"]["/profile"]["get"]["responses"]
 
 
-def test_database_url_requires_a_strong_secret() -> None:
+def test_application_mode_requires_urls_and_a_strong_internal_token() -> None:
     with pytest.raises(ValueError):
-        GatewaySettings(database_url=SecretStr("sqlite://"), auth_secret=SecretStr("short"))
+        GatewaySettings(profile_url="http://profile")
     with pytest.raises(ValueError):
-        GatewaySettings(database_url=SecretStr("sqlite://"))
+        GatewaySettings(
+            profile_url="http://profile",
+            orchestrator_url="http://orchestrator",
+            internal_token=SecretStr("short"),
+        )
 
 
-def test_without_a_database_the_gateway_serves_only_probes() -> None:
+def test_without_a_profile_url_the_gateway_serves_only_probes() -> None:
     with TestClient(create_app(GatewaySettings())) as client:
         assert client.get("/ready").status_code == 200
         assert client.post("/auth/login", json={}).status_code == 404

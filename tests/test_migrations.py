@@ -38,4 +38,4 @@ def test_migration_matches_models_and_is_reversible(tmp_path: Path) -> None:
 
 def test_there_is_a_single_linear_history() -> None:
     script = ScriptDirectory.from_config(config())
-    assert script.get_heads() == ["0001"]
+    assert script.get_heads() == ["0002"]

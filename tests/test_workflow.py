@@ -32,7 +32,7 @@ from shared.schemas.ideas import EvidenceItem, StudentProfile
 from shared.schemas.runs import RunState
 from shared.schemas.scoring import EvidenceQuery, ScoringRequest
 from shared.schemas.verdict import Verdict, VerdictRequest
-from tests.conftest import Harness, real_verdict_client
+from tests.conftest import Harness, LocalRunStore, real_verdict_client
 
 Make = Callable[..., Harness]
 
@@ -89,7 +89,7 @@ def test_scorer_timeout_fails_the_run_after_bounded_attempts(make_harness: Make)
     harness = make_harness(scorer_timeout_seconds=0.05, retry_attempts=2)
     run = failed(harness, "Slow scorer [mock:scorer_timeout]")
     assert run["error"] == "scorer_timeout"
-    runs = harness.container.workflow._runs  # noqa: SLF001
+    runs = harness.runs
     messages = [e.message for e in runs.events_after(run["run_id"], 0)]
     assert any("Retrying after TimeoutError" in (m or "") for m in messages)
     assert any(t.error == "scorer_timeout" for t in runs.traces(run["run_id"]))
@@ -104,8 +104,8 @@ def test_invalid_scorer_output_is_rejected_and_never_reaches_m11(make_harness: M
 
 
 def test_transient_scorer_error_is_retried_then_succeeds(make_harness: Make) -> None:
-    flaky = FlakyAgent(FixtureValidationAgent("market"), failures=1)
-    others = [a for a in fixture_agents() if a.name != "market"]
+    flaky = FlakyAgent(FixtureValidationAgent("demand_pain"), failures=1)
+    others = [a for a in fixture_agents() if a.name != "demand_pain"]
     agents: list[ValidationAgent] = [flaky, *others]
     harness = make_harness(agents=agents, retry_attempts=2)
     headers = harness.with_profile()
@@ -115,8 +115,11 @@ def test_transient_scorer_error_is_retried_then_succeeds(make_harness: Make) -> 
 
 
 def test_persistent_transient_scorer_error_fails_with_unavailable(make_harness: Make) -> None:
-    flaky = FlakyAgent(FixtureValidationAgent("market"), failures=99)
-    agents: list[ValidationAgent] = [flaky, *[a for a in fixture_agents() if a.name != "market"]]
+    flaky = FlakyAgent(FixtureValidationAgent("demand_pain"), failures=99)
+    agents: list[ValidationAgent] = [
+        flaky,
+        *[a for a in fixture_agents() if a.name != "demand_pain"],
+    ]
     harness = make_harness(agents=agents, retry_attempts=3)
     run = failed(harness, "Always failing scorer")
     assert run["error"] == "scorer_unavailable"
@@ -137,7 +140,7 @@ def test_m11_outage_fails_the_run_without_inventing_a_verdict(make_harness: Make
     run = failed(harness, "m11 down")
     assert run["error"] == "verdict_unavailable"
     assert verdicts.calls == 2
-    assert harness.container.workflow._runs.verdict(run["run_id"]) is None  # noqa: SLF001
+    assert harness.runs.verdict(run["run_id"]) is None  # noqa: SLF001
 
 
 def test_m11_rejection_is_not_retried(make_harness: Make) -> None:
@@ -157,20 +160,18 @@ def test_unknown_mock_scenario_fails_as_evidence_unavailable(harness: Harness) -
 
 
 def test_exhausted_step_budget_fails_the_run(harness: Harness) -> None:
-    workflow = harness.container.workflow
-    workflow._budget = StepBudget(max_steps=2)  # noqa: SLF001
+    harness.orch.workflow._budget = StepBudget(max_steps=2)  # noqa: SLF001
     assert failed(harness, "Budget")["error"] == "budget_exceeded"
 
 
 def _direct_workflow(harness: Harness, **kwargs: Any) -> tuple[ValidateWorkflow, str]:
     sessions = create_session_factory(harness.engine)
-    runs, ideas = SqlRunRepository(sessions), SqlIdeaRepository(sessions)
+    store = LocalRunStore(SqlRunRepository(sessions), SqlIdeaRepository(sessions))
     headers = harness.with_profile()
-    user_id = harness.container.accounts.authenticate(headers["Authorization"].split()[1])
-    submission = harness.container.validation.submit(user_id, _request("Direct run"), None)
+    user_id = harness.profile.accounts.authenticate(headers["Authorization"].split()[1])
+    submission = harness.profile.validation.submit(user_id, _request("Direct run"), None)
     workflow = ValidateWorkflow(
-        runs,
-        ideas,
+        store,
         FixtureEvidenceProvider(),
         fixture_agents(),
         real_verdict_client(),
@@ -195,7 +196,7 @@ def test_duplicate_executions_produce_one_result(harness: Harness) -> None:
         await workflow.execute(run_id)
 
     asyncio.run(run_many())
-    runs = workflow._runs  # noqa: SLF001
+    runs = harness.runs
     record = runs.get(run_id)
     assert record is not None and record.status == RunState.SUCCEEDED
     events = runs.events_after(run_id, 0)
@@ -210,9 +211,9 @@ def test_clarification_policy_pauses_in_the_waiting_state(harness: Harness) -> N
 
     workflow, run_id = _direct_workflow(harness, clarification=Ask())
     asyncio.run(workflow.execute(run_id))
-    record = workflow._runs.get(run_id)  # noqa: SLF001
+    record = harness.runs.get(run_id)  # noqa: SLF001
     assert record is not None and record.status == RunState.WAITING_FOR_ANSWER
-    assert workflow._runs.verdict(run_id) is None  # noqa: SLF001
+    assert harness.runs.verdict(run_id) is None  # noqa: SLF001
 
 
 def test_approval_gate_pauses_before_any_evidence_call(harness: Harness) -> None:
@@ -222,7 +223,7 @@ def test_approval_gate_pauses_before_any_evidence_call(harness: Harness) -> None
 
     workflow, run_id = _direct_workflow(harness, approvals=Deny())
     asyncio.run(workflow.execute(run_id))
-    runs = workflow._runs  # noqa: SLF001
+    runs = harness.runs
     record = runs.get(run_id)
     assert record is not None and record.status == RunState.WAITING_FOR_APPROVAL
     assert not any(t.tool == "evidence" for t in runs.traces(run_id))
@@ -239,7 +240,7 @@ def test_unexpected_exception_fails_with_a_generic_code(harness: Harness) -> Non
     workflow, run_id = _direct_workflow(harness)
     workflow._evidence = Boom()  # type: ignore[assignment]  # noqa: SLF001
     asyncio.run(workflow.execute(run_id))
-    record = workflow._runs.get(run_id)  # noqa: SLF001
+    record = harness.runs.get(run_id)  # noqa: SLF001
     assert record is not None and record.status == RunState.FAILED
     assert record.error == "internal_error"
 
@@ -313,10 +314,10 @@ def test_sanitize_evidence_drops_duplicates_and_conflicts() -> None:
 
 
 def test_validate_agent_response_enforces_dimensions_and_citations() -> None:
-    agent = FixtureValidationAgent("market")
+    agent = FixtureValidationAgent("demand_pain")
     evidence = [_evidence(1)]
     good: dict[str, Any] = {
-        "agent": "market",
+        "agent": "demand_pain",
         "scores": [
             {
                 "dimension": "demand_pain",
@@ -330,11 +331,11 @@ def test_validate_agent_response_enforces_dimensions_and_citations() -> None:
             }
         ],
     }
-    assert validate_agent_response(agent, good, evidence).agent == "market"
+    assert validate_agent_response(agent, good, evidence).agent == "demand_pain"
     first_score: dict[str, Any] = good["scores"][0]
     bad_citation = {**good, "scores": [{**first_score, "evidence_ids": ["zz#c0"]}]}
-    wrong_agent = {**good, "agent": "technical"}
-    missing_dimension = {"agent": "market", "scores": []}
+    wrong_agent = {**good, "agent": "risk"}
+    missing_dimension = {"agent": "demand_pain", "scores": []}
     for raw in (bad_citation, wrong_agent, missing_dimension, "not json", {"scores": 3}):
         with pytest.raises(InvalidScorerOutput):
             validate_agent_response(agent, raw, evidence)

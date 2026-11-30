@@ -97,7 +97,7 @@ def test_idempotency_key_prevents_duplicate_runs(harness: Harness) -> None:
     assert second["run_id"] == first["run_id"]
     harness.wait(headers, first["run_id"])
     assert len(harness.client.get("/ideas", headers=headers).json()["items"]) == 1
-    events = harness.container.reads.events_after(first["run_id"], 0)
+    events = harness.runs.events_after(first["run_id"], 0)
     assert [e.message for e in events].count("Validation started.") == 1
     assert sum(e.kind.value == "result" for e in events) == 1
 
@@ -116,7 +116,7 @@ def test_progress_events_stream_in_order_and_include_the_result(harness: Harness
     assert events[0]["status"] == "queued"
     assert events[-1]["kind"] == "result" and events[-1]["status"] == "succeeded"
     agents = {e["agent"] for e in events if e["agent"]}
-    assert agents == {"market", "competitive", "technical", "learning"}
+    assert agents == {"demand_pain", "competition_differentiation", "feasibility", "risk"}
     assert "mock" in events[0]["message"].lower()
     # Resuming after the third event replays only what follows.
     with harness.client.stream(
@@ -131,7 +131,7 @@ def test_traces_use_one_run_id_and_exclude_idea_text_and_secrets(harness: Harnes
     text = "Confidential pitch about proprietary widgets"
     accepted = harness.submit(headers, text)
     harness.wait(headers, accepted["run_id"])
-    runs = harness.container.workflow._runs  # noqa: SLF001
+    runs = harness.runs
     traces = runs.traces(accepted["run_id"])
     assert traces and {t.run_id for t in traces} == {accepted["run_id"]}
     assert [t.step_id for t in traces] == list(range(1, len(traces) + 1))
@@ -148,12 +148,12 @@ def test_second_run_for_unchanged_inputs_hits_the_cache(harness: Harness) -> Non
     headers = harness.with_profile()
     first = harness.submit(headers, "Cacheable idea")
     harness.wait(headers, first["run_id"])
-    assert harness.container.cache.stats.hits == 0
+    assert harness.cache.stats.hits == 0
     second = harness.submit(headers, "Cacheable idea", idea_id=first["idea_id"])
     run = harness.wait(headers, second["run_id"])
-    assert harness.container.cache.stats.hits == 1
+    assert harness.cache.stats.hits == 1
     assert run["verdict"]["verdict"] == "GO"
-    runs = harness.container.workflow._runs  # noqa: SLF001
+    runs = harness.runs
     assert any(t.cache_hit for t in runs.traces(second["run_id"]))
     assert not any(t.cache_hit for t in runs.traces(first["run_id"]))
     messages = [e.message for e in runs.events_after(second["run_id"], 0)]
@@ -175,7 +175,7 @@ def test_profile_change_invalidates_the_cache(harness: Harness) -> None:
     second = harness.submit(headers, "Profile sensitive idea", idea_id=first["idea_id"])
     run = harness.wait(headers, second["run_id"])
     assert run["profile_version"] == 2
-    assert harness.container.cache.stats.hits == 0
+    assert harness.cache.stats.hits == 0
 
 
 def test_cache_is_not_shared_between_users(harness: Harness) -> None:
@@ -183,7 +183,7 @@ def test_cache_is_not_shared_between_users(harness: Harness) -> None:
     bob = harness.with_profile("bob@example.com")
     harness.validate(alice, "Same words")
     harness.validate(bob, "Same words")
-    assert harness.container.cache.stats.hits == 0
+    assert harness.cache.stats.hits == 0
 
 
 def test_concurrent_runs_all_complete_without_duplicates(harness: Harness) -> None:
@@ -193,7 +193,7 @@ def test_concurrent_runs_all_complete_without_duplicates(harness: Harness) -> No
     assert {r["status"] for r in runs} == {"succeeded"}
     assert len({r["run_id"] for r in runs}) == 6
     for run in runs:
-        events = harness.container.reads.events_after(run["run_id"], 0)
+        events = harness.runs.events_after(run["run_id"], 0)
         assert sum(e.kind.value == "result" for e in events) == 1
 
 

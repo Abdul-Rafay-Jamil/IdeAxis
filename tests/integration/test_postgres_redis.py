@@ -110,6 +110,6 @@ def test_validate_end_to_end_on_postgres_and_redis(
     harness.wait(headers, second["run_id"], timeout=30)
     third = harness.submit(headers, "PostgreSQL idea again", idea_id=first["idea_id"])
     harness.wait(headers, third["run_id"], timeout=30)
-    assert harness.container.cache.stats.hits == 1  # third run reused the second run's inputs
+    assert harness.cache.stats.hits == 1  # third run reused the second run's inputs
     versions = harness.client.get(f"/ideas/{first['idea_id']}/versions", headers=headers).json()
     assert [v["version"]["version"] for v in versions["versions"]] == [1, 2]

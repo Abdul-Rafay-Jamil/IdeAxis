@@ -38,3 +38,13 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 - Real M4/M5/M6 evidence, M9 agents, M10 model, M12 critic, M13 replay, drift and dashboards.
 - M11 sensitivity, challenge adjustments, what-if and calibration.
 - Durable run queue and crash recovery, token revocation, trusted proxy headers, container and cluster verification of the new deployment, resource measurements and Jenkins.
+
+## Batch 2 · Code review corrections · 2026-11-30
+
+- Split M2 and M3 out of the gateway into separate internal services with their own images, probes and token-guarded APIs ([ADR 005](decisions/005-separate-profile-and-orchestrator-services.md)). M1 now holds no data store and forwards to them. M11 is unchanged.
+- Aligned the four mock scorers with Project section 4 and produced Learning and portfolio value from the Feasibility agent, keeping Risk separate.
+- Gated `[mock:<scenario>]` markers behind an explicit development setting. Mock runs stay labelled, and a run whose mode differs from the evidence provider fails.
+- Security fixes: idempotency-key body binding, per-account login limit, event-stream limit, internal token on service routes, restricted terminal transitions and verdict identity checks in M2, malformed-cache handling, per-run budget cleanup.
+- Added stale-run recovery for lost hand-offs and abandoned runs.
+- Pinned PostgreSQL and Redis by digest, added images for the new services to the CI build and scan matrix, and made the integration job fail on skipped tests.
+- Verified locally: Ruff, format, mypy (68 files), 227 passing offline tests plus a native four-process smoke run. PostgreSQL, Redis, container and cluster checks remain with Rafay. See the [evidence record](../evidence/batch-2.md).

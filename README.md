@@ -45,16 +45,14 @@ In a third terminal, run the worked example and probe both services.
 
 ### Run the Validate workflow natively (no Docker)
 
-The application mode needs a database URL and a signing secret. SQLite is enough for local development. Production uses PostgreSQL and Redis.
+Four processes cooperate: M1 gateway, M2 profile, M3 orchestrator and M11 verdict. One command starts all of them with a throwaway SQLite file, fresh secrets, mock evidence and scenario markers enabled (development only).
 
 ```powershell
-$env:IDEAXIS_GATEWAY_DATABASE_URL = "sqlite:///./local.sqlite"
-$env:IDEAXIS_GATEWAY_AUTH_SECRET = (.\.venv\Scripts\python -c "import secrets; print(secrets.token_urlsafe(48))")
-$env:IDEAXIS_GATEWAY_VERDICT_URL = "http://127.0.0.1:8001"
-.\.venv\Scripts\python -m alembic upgrade head
+.\.venv\Scripts\python scripts/dev_stack.py
+.\.venv\Scripts\python scripts/smoke_validate.py --gateway http://127.0.0.1:8000
 ```
 
-Start M11 on port 8001 and the gateway on port 8000 as above, then run `.\.venv\Scripts\python scripts/smoke_validate.py --gateway http://127.0.0.1:8000`. Interactive API docs are at `http://127.0.0.1:8000/docs`. PostgreSQL and Redis integration tests run in CI, or locally with `IDEAXIS_TEST_DATABASE_URL` and `IDEAXIS_TEST_REDIS_URL` set and `pytest tests/integration`.
+Interactive API docs are at `http://127.0.0.1:8000/docs`. PostgreSQL and Redis integration tests run in CI, or locally with `IDEAXIS_TEST_DATABASE_URL` and `IDEAXIS_TEST_REDIS_URL` set and `pytest tests/integration`. Configuration is listed in the [contracts](docs/architecture/contracts.md#configuration).
 
 Both apps read environment variables. See [configuration and API details](docs/architecture/contracts.md). For Linux/macOS, use `python3.12` and `.venv/bin/python`. For Compose, Kubernetes and image checks, see the [platform runbook](docs/architecture/platform.md).
 
@@ -66,7 +64,7 @@ Both apps read environment variables. See [configuration and API details](docs/a
 | Data and AI | PostgreSQL, Redis, validated JSON contracts, deterministic scoring and mock evidence/scorers | PostgreSQL/Alembic, Redis, pgvector and full-text search, Hugging Face LoRA/QLoRA with hosted fallback |
 | Quality and delivery | Ruff, mypy, Pytest, Docker Compose, Kubernetes/Calico, PR workflow | Vitest, retrieval and evaluation gates, Jenkins delivery and nightly evaluation |
 
-- `services/` contains the gateway (M1), profile and persistence (M2), orchestrator (M3) and Verdict Engine (M11). `migrations/` holds the Alembic schema. `shared/schemas/` defines the wire contracts.
+- `services/` contains the gateway (M1), profile and persistence (M2), orchestrator (M3) and Verdict Engine (M11), each with its own Dockerfile. `migrations/` holds the Alembic schema. `shared/schemas/` defines the wire contracts.
 - `tests/` contains offline unit and HTTP contract tests. `scripts/` contains the live smoke test.
 - `k8s/` and `.github/workflows/` contain manifests and PR checks. `evidence/` records verification.
 - `docs/` contains architecture, decisions, progress, academic traceability and handoffs. Runtime rules ship in the Kubernetes ConfigMap and service settings. Planned `jobs/`, `rubrics/`, `prompts/`, `config/` and `eval/` directories will be added when they gain working content.

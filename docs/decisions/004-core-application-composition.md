@@ -1,6 +1,6 @@
 # ADR 004 · Host M2 and M3 in the gateway process for Batch 2
 
-**Status** · Proposed in Batch 2, pending review by Rafay.
+**Status** · Superseded by [ADR 005](005-separate-profile-and-orchestrator-services.md) after the Batch 2 review. Kept for history: hosting M2 and M3 in the gateway contradicted the one-container-per-module requirement.
 
 **Context** · AGENTS.md asks for one eventual deployable unit per module. Batch 2 must deliver a working Validate flow on a laptop without containers. M2 (profiles, sessions, persistence) and M3 (orchestration) both need the same database and run state, and neither has an independent consumer yet.
 

@@ -1,0 +1,169 @@
+"""Public M1 routes. Handlers authenticate, rate-limit and delegate to the M2/M3 services."""
+
+import asyncio
+from collections.abc import AsyncIterator
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, Header, Query, Request
+from fastapi.responses import StreamingResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from services.gateway.container import Container
+from shared.http import ApiError, ErrorEnvelope
+from shared.run_states import is_terminal
+from shared.schemas.api import (
+    Credentials,
+    IdeaList,
+    IdeaVersionList,
+    LoginRequest,
+    ProfileInput,
+    RegisterResponse,
+    RunView,
+    TokenResponse,
+    ValidateAccepted,
+    ValidateRequest,
+)
+from shared.schemas.common import Identifier
+from shared.schemas.ideas import StudentProfile
+from shared.schemas.runs import RunState
+
+KEEPALIVE_SECONDS = 15.0
+IdempotencyKey = Annotated[
+    str | None,
+    Header(alias="Idempotency-Key", pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$"),
+]
+
+_ERRORS: dict[int | str, dict[str, Any]] = {
+    code: {"model": ErrorEnvelope} for code in (401, 404, 409, 422, 429)
+}
+
+
+def build_router(container: Container) -> APIRouter:
+    router = APIRouter(responses=_ERRORS)
+    settings = container.settings
+    bearer = HTTPBearer(auto_error=False)
+
+    def limit(bucket: str, subject: str, per_minute: int) -> None:
+        if not container.limiter.allow(bucket, subject, per_minute, 60):
+            raise ApiError(429, "rate_limited", {"Retry-After": "60"})
+
+    def limit_by_client(request: Request) -> None:
+        host = request.client.host if request.client else "unknown"
+        limit("auth", host, settings.auth_rate_limit_per_minute)
+
+    def current_user(
+        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+    ) -> str:
+        if credentials is None:
+            raise ApiError(401, "unauthenticated", {"WWW-Authenticate": "Bearer"})
+        return container.accounts.authenticate(credentials.credentials)
+
+    User = Annotated[str, Depends(current_user)]
+
+    @router.post(
+        "/auth/register",
+        status_code=201,
+        response_model=RegisterResponse,
+        dependencies=[Depends(limit_by_client)],
+    )
+    def register(body: Credentials) -> RegisterResponse:
+        user = container.accounts.register(body.email, body.password)
+        return RegisterResponse(user_id=user.id, email=user.email)
+
+    @router.post(
+        "/auth/login", response_model=TokenResponse, dependencies=[Depends(limit_by_client)]
+    )
+    def login(body: LoginRequest) -> TokenResponse:
+        token, expires_in = container.accounts.login(body.email, body.password)
+        return TokenResponse(access_token=token, expires_in=expires_in)
+
+    @router.get("/profile", response_model=StudentProfile)
+    def get_profile(user_id: User) -> StudentProfile:
+        return container.profiles.get(user_id)
+
+    @router.put("/profile", response_model=StudentProfile)
+    def put_profile(body: ProfileInput, user_id: User) -> StudentProfile:
+        return container.profiles.put(user_id, body)
+
+    @router.post("/validate", status_code=202, response_model=ValidateAccepted)
+    def validate(
+        body: ValidateRequest, user_id: User, idempotency_key: IdempotencyKey = None
+    ) -> ValidateAccepted:
+        limit("validate", user_id, settings.validate_rate_limit_per_minute)
+        submission = container.validation.submit(user_id, body, idempotency_key)
+        if submission.created:
+            container.dispatcher.submit(submission.run.id)
+        run = submission.run
+        return ValidateAccepted(
+            run_id=run.id,
+            idea_id=run.idea_id,
+            idea_version=run.idea_version,
+            status=run.status,
+            evidence_mode="mock" if run.evidence_mode == "mock" else "live",
+        )
+
+    @router.get("/runs/{run_id}", response_model=RunView)
+    def get_run(run_id: Identifier, user_id: User) -> RunView:
+        return container.reads.run_view(user_id, run_id)
+
+    @router.get(
+        "/runs/{run_id}/events",
+        response_class=StreamingResponse,
+        responses={200: {"content": {"text/event-stream": {}}}},
+    )
+    def run_events(
+        run_id: Identifier,
+        user_id: User,
+        after: Annotated[int, Query(ge=0)] = 0,
+        last_event_id: Annotated[int | None, Header(alias="Last-Event-ID", ge=0)] = None,
+    ) -> StreamingResponse:
+        container.reads.authorize_run(user_id, run_id)
+        start = max(after, last_event_id or 0)
+        return StreamingResponse(
+            _stream(container, run_id, start),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    @router.get("/ideas", response_model=IdeaList)
+    def list_ideas(user_id: User) -> IdeaList:
+        return container.reads.ideas(user_id)
+
+    @router.get("/ideas/{idea_id}/versions", response_model=IdeaVersionList)
+    def idea_versions(idea_id: Identifier, user_id: User) -> IdeaVersionList:
+        return container.reads.versions(user_id, idea_id)
+
+    return router
+
+
+async def _stream(container: Container, run_id: str, after: int) -> AsyncIterator[str]:
+    """Replay stored events, then follow the run until it is terminal and drained.
+
+    The terminal event is committed in the same transaction as the terminal status, so a
+    status read before the event read can never miss it.
+    """
+    settings = container.settings
+    reads = container.reads
+    last = after
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + settings.sse_max_seconds
+    quiet_since = loop.time()
+    while loop.time() < deadline:
+        status = await asyncio.to_thread(_status, container, run_id)
+        events = await asyncio.to_thread(reads.events_after, run_id, last)
+        for event in events:
+            last = event.sequence
+            yield f"id: {event.sequence}\nevent: progress\ndata: {event.model_dump_json()}\n\n"
+        if events:
+            quiet_since = loop.time()
+            continue
+        if status is None or is_terminal(status):
+            return
+        if loop.time() - quiet_since >= KEEPALIVE_SECONDS:
+            quiet_since = loop.time()
+            yield ": keepalive\n\n"
+        await asyncio.sleep(settings.sse_poll_seconds)
+
+
+def _status(container: Container, run_id: str) -> RunState | None:
+    return container.reads.run_status(run_id)

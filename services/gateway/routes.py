@@ -1,4 +1,4 @@
-"""Public M1 routes. Handlers authenticate, rate-limit and delegate to the M2/M3 services."""
+"""Public M1 routes. Handlers authenticate, rate-limit and forward to M2 and M3."""
 
 import asyncio
 from collections.abc import AsyncIterator
@@ -25,7 +25,6 @@ from shared.schemas.api import (
 )
 from shared.schemas.common import Identifier
 from shared.schemas.ideas import StudentProfile
-from shared.schemas.runs import RunState
 
 KEEPALIVE_SECONDS = 15.0
 IdempotencyKey = Annotated[
@@ -34,20 +33,22 @@ IdempotencyKey = Annotated[
 ]
 
 _ERRORS: dict[int | str, dict[str, Any]] = {
-    code: {"model": ErrorEnvelope} for code in (401, 404, 409, 422, 429)
+    code: {"model": ErrorEnvelope} for code in (401, 404, 409, 422, 429, 503)
 }
 
 
 def build_router(container: Container) -> APIRouter:
     router = APIRouter(responses=_ERRORS)
     settings = container.settings
+    profile = container.profile
     bearer = HTTPBearer(auto_error=False)
 
     def limit(bucket: str, subject: str, per_minute: int) -> None:
-        if not container.limiter.allow(bucket, subject, per_minute, 60):
+        if not profile.allow(bucket, subject, per_minute, 60):
             raise ApiError(429, "rate_limited", {"Retry-After": "60"})
 
     def limit_by_client(request: Request) -> None:
+        # Socket peer address. Behind a proxy this needs trusted forwarded headers (pending).
         host = request.client.host if request.client else "unknown"
         limit("auth", host, settings.auth_rate_limit_per_minute)
 
@@ -56,7 +57,7 @@ def build_router(container: Container) -> APIRouter:
     ) -> str:
         if credentials is None:
             raise ApiError(401, "unauthenticated", {"WWW-Authenticate": "Bearer"})
-        return container.accounts.authenticate(credentials.credentials)
+        return profile.authenticate(credentials.credentials)
 
     User = Annotated[str, Depends(current_user)]
 
@@ -67,44 +68,43 @@ def build_router(container: Container) -> APIRouter:
         dependencies=[Depends(limit_by_client)],
     )
     def register(body: Credentials) -> RegisterResponse:
-        user = container.accounts.register(body.email, body.password)
-        return RegisterResponse(user_id=user.id, email=user.email)
+        return profile.register(body)
 
     @router.post(
         "/auth/login", response_model=TokenResponse, dependencies=[Depends(limit_by_client)]
     )
     def login(body: LoginRequest) -> TokenResponse:
-        token, expires_in = container.accounts.login(body.email, body.password)
-        return TokenResponse(access_token=token, expires_in=expires_in)
+        # A second, per-account limit slows credential guessing from many addresses.
+        limit("login_account", body.email, settings.login_rate_limit_per_minute)
+        return profile.login(body)
 
     @router.get("/profile", response_model=StudentProfile)
     def get_profile(user_id: User) -> StudentProfile:
-        return container.profiles.get(user_id)
+        return profile.get_profile(user_id)
 
     @router.put("/profile", response_model=StudentProfile)
     def put_profile(body: ProfileInput, user_id: User) -> StudentProfile:
-        return container.profiles.put(user_id, body)
+        return profile.put_profile(user_id, body)
 
     @router.post("/validate", status_code=202, response_model=ValidateAccepted)
     def validate(
         body: ValidateRequest, user_id: User, idempotency_key: IdempotencyKey = None
     ) -> ValidateAccepted:
         limit("validate", user_id, settings.validate_rate_limit_per_minute)
-        submission = container.validation.submit(user_id, body, idempotency_key)
+        submission = profile.submit(user_id, body, idempotency_key)
         if submission.created:
-            container.dispatcher.submit(submission.run.id)
-        run = submission.run
+            container.orchestrator.submit(submission.run_id)
         return ValidateAccepted(
-            run_id=run.id,
-            idea_id=run.idea_id,
-            idea_version=run.idea_version,
-            status=run.status,
-            evidence_mode="mock" if run.evidence_mode == "mock" else "live",
+            run_id=submission.run_id,
+            idea_id=submission.idea_id,
+            idea_version=submission.idea_version,
+            status=submission.status,
+            evidence_mode=submission.evidence_mode,
         )
 
     @router.get("/runs/{run_id}", response_model=RunView)
     def get_run(run_id: Identifier, user_id: User) -> RunView:
-        return container.reads.run_view(user_id, run_id)
+        return profile.run_view(user_id, run_id)
 
     @router.get(
         "/runs/{run_id}/events",
@@ -117,40 +117,47 @@ def build_router(container: Container) -> APIRouter:
         after: Annotated[int, Query(ge=0)] = 0,
         last_event_id: Annotated[int | None, Header(alias="Last-Event-ID", ge=0)] = None,
     ) -> StreamingResponse:
-        container.reads.authorize_run(user_id, run_id)
+        limit("events", user_id, settings.events_rate_limit_per_minute)
+        profile.run_status(user_id, run_id)  # 404 unless the run belongs to the caller
         start = max(after, last_event_id or 0)
         return StreamingResponse(
-            _stream(container, run_id, start),
+            _stream(container, user_id, run_id, start),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
 
     @router.get("/ideas", response_model=IdeaList)
     def list_ideas(user_id: User) -> IdeaList:
-        return container.reads.ideas(user_id)
+        return profile.ideas(user_id)
 
     @router.get("/ideas/{idea_id}/versions", response_model=IdeaVersionList)
     def idea_versions(idea_id: Identifier, user_id: User) -> IdeaVersionList:
-        return container.reads.versions(user_id, idea_id)
+        return profile.versions(user_id, idea_id)
 
     return router
 
 
-async def _stream(container: Container, run_id: str, after: int) -> AsyncIterator[str]:
+async def _stream(
+    container: Container, user_id: str, run_id: str, after: int
+) -> AsyncIterator[str]:
     """Replay stored events, then follow the run until it is terminal and drained.
 
-    The terminal event is committed in the same transaction as the terminal status, so a
-    status read before the event read can never miss it.
+    The terminal event is committed with the terminal status, so reading the status before the
+    events can never miss it. Upstream errors end the stream; clients reconnect with
+    ``Last-Event-ID``.
     """
     settings = container.settings
-    reads = container.reads
+    profile = container.profile
     last = after
     loop = asyncio.get_running_loop()
     deadline = loop.time() + settings.sse_max_seconds
     quiet_since = loop.time()
     while loop.time() < deadline:
-        status = await asyncio.to_thread(_status, container, run_id)
-        events = await asyncio.to_thread(reads.events_after, run_id, last)
+        try:
+            status = await asyncio.to_thread(profile.run_status, user_id, run_id)
+            events = await asyncio.to_thread(profile.events_after, user_id, run_id, last)
+        except Exception:
+            return
         for event in events:
             last = event.sequence
             yield f"id: {event.sequence}\nevent: progress\ndata: {event.model_dump_json()}\n\n"
@@ -163,7 +170,3 @@ async def _stream(container: Container, run_id: str, after: int) -> AsyncIterato
             quiet_since = loop.time()
             yield ": keepalive\n\n"
         await asyncio.sleep(settings.sse_poll_seconds)
-
-
-def _status(container: Container, run_id: str) -> RunState | None:
-    return container.reads.run_status(run_id)

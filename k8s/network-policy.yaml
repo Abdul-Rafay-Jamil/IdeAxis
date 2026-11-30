@@ -41,10 +41,28 @@ spec:
     - to:
         - podSelector:
             matchLabels:
-              app: verdict
+              app: profile
       ports:
         - protocol: TCP
           port: 8000
+    - to:
+        - podSelector:
+            matchLabels:
+              app: orchestrator
+      ports:
+        - protocol: TCP
+          port: 8000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: profile-egress
+spec:
+  podSelector:
+    matchLabels:
+      app: profile
+  policyTypes: [Egress]
+  egress:
     - to:
         - podSelector:
             matchLabels:
@@ -59,6 +77,31 @@ spec:
       ports:
         - protocol: TCP
           port: 6379
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: orchestrator-egress
+spec:
+  podSelector:
+    matchLabels:
+      app: orchestrator
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: profile
+      ports:
+        - protocol: TCP
+          port: 8000
+    - to:
+        - podSelector:
+            matchLabels:
+              app: verdict
+      ports:
+        - protocol: TCP
+          port: 8000
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -81,7 +124,46 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: verdict-ingress-from-gateway
+  name: profile-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app: profile
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: gateway
+        - podSelector:
+            matchLabels:
+              app: orchestrator
+      ports:
+        - protocol: TCP
+          port: 8000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: orchestrator-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app: orchestrator
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: gateway
+      ports:
+        - protocol: TCP
+          port: 8000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: verdict-ingress-from-orchestrator
 spec:
   podSelector:
     matchLabels:
@@ -91,7 +173,7 @@ spec:
     - from:
         - podSelector:
             matchLabels:
-              app: gateway
+              app: orchestrator
       ports:
         - protocol: TCP
           port: 8000
@@ -109,7 +191,7 @@ spec:
     - from:
         - podSelector:
             matchLabels:
-              app: gateway
+              app: profile
         - podSelector:
             matchLabels:
               app: migrate
@@ -120,7 +202,7 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: redis-ingress-from-gateway
+  name: redis-ingress-from-profile
 spec:
   podSelector:
     matchLabels:
@@ -130,7 +212,7 @@ spec:
     - from:
         - podSelector:
             matchLabels:
-              app: gateway
+              app: profile
       ports:
         - protocol: TCP
           port: 6379

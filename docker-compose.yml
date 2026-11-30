@@ -18,12 +18,11 @@ services:
       dockerfile: services/gateway/Dockerfile
     environment:
       IDEAXIS_GATEWAY_LOG_LEVEL: ${IDEAXIS_GATEWAY_LOG_LEVEL:-INFO}
-      # Leave the next three unset for the probe-only foundation behaviour. Set them (and use
-      # the `app` profile services below) to enable accounts, profiles and Validate runs.
-      IDEAXIS_GATEWAY_DATABASE_URL: ${IDEAXIS_GATEWAY_DATABASE_URL:-}
-      IDEAXIS_GATEWAY_AUTH_SECRET: ${IDEAXIS_GATEWAY_AUTH_SECRET:-}
-      IDEAXIS_GATEWAY_REDIS_URL: ${IDEAXIS_GATEWAY_REDIS_URL:-}
-      IDEAXIS_GATEWAY_VERDICT_URL: http://verdict:8000
+      # Leave the profile URL unset for the probe-only foundation behaviour. With the `app`
+      # profile, set IDEAXIS_GATEWAY_PROFILE_URL=http://profile:8000 in .env to enable the APIs.
+      IDEAXIS_GATEWAY_PROFILE_URL: ${IDEAXIS_GATEWAY_PROFILE_URL:-}
+      IDEAXIS_GATEWAY_ORCHESTRATOR_URL: ${IDEAXIS_GATEWAY_ORCHESTRATOR_URL:-http://orchestrator:8000}
+      IDEAXIS_GATEWAY_INTERNAL_TOKEN: ${IDEAXIS_INTERNAL_TOKEN:-}
     ports:
       - "127.0.0.1:${IDEAXIS_GATEWAY_PORT:-8000}:8000"
   verdict:
@@ -38,9 +37,47 @@ services:
       IDEAXIS_VERDICT_NO_THRESHOLD: ${IDEAXIS_VERDICT_NO_THRESHOLD:-50}
       IDEAXIS_VERDICT_FLOOR: ${IDEAXIS_VERDICT_FLOOR:-1.5}
       IDEAXIS_VERDICT_CONFIDENCE_THRESHOLD: ${IDEAXIS_VERDICT_CONFIDENCE_THRESHOLD:-0.5}
-  # Application data stores and the migration step. Start with: docker compose --profile app up
+  # Internal services and data stores. Start with: docker compose --profile app up
+  # None of these publish a port: only the gateway is reachable from the host.
+  profile:
+    <<: *service
+    image: ideaxis/profile:${IDEAXIS_IMAGE_TAG:-foundation}
+    profiles: [app]
+    build:
+      context: .
+      dockerfile: services/profile/Dockerfile
+    environment:
+      IDEAXIS_PROFILE_LOG_LEVEL: ${IDEAXIS_PROFILE_LOG_LEVEL:-INFO}
+      IDEAXIS_PROFILE_DATABASE_URL: ${IDEAXIS_PROFILE_DATABASE_URL:?set IDEAXIS_PROFILE_DATABASE_URL in .env}
+      IDEAXIS_PROFILE_AUTH_SECRET: ${IDEAXIS_AUTH_SECRET:?set IDEAXIS_AUTH_SECRET in .env}
+      IDEAXIS_PROFILE_INTERNAL_TOKEN: ${IDEAXIS_INTERNAL_TOKEN:?set IDEAXIS_INTERNAL_TOKEN in .env}
+      IDEAXIS_PROFILE_REDIS_URL: redis://redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+  orchestrator:
+    <<: *service
+    image: ideaxis/orchestrator:${IDEAXIS_IMAGE_TAG:-foundation}
+    profiles: [app]
+    build:
+      context: .
+      dockerfile: services/orchestrator/Dockerfile
+    environment:
+      IDEAXIS_ORCHESTRATOR_LOG_LEVEL: ${IDEAXIS_ORCHESTRATOR_LOG_LEVEL:-INFO}
+      IDEAXIS_ORCHESTRATOR_INTERNAL_TOKEN: ${IDEAXIS_INTERNAL_TOKEN:?set IDEAXIS_INTERNAL_TOKEN in .env}
+      IDEAXIS_ORCHESTRATOR_PROFILE_URL: http://profile:8000
+      IDEAXIS_ORCHESTRATOR_VERDICT_URL: http://verdict:8000
+      # Development only: lets idea text carry [mock:<scenario>] markers. Keep false elsewhere.
+      IDEAXIS_ORCHESTRATOR_MOCK_MARKERS_ENABLED: ${IDEAXIS_MOCK_MARKERS_ENABLED:-false}
+    depends_on:
+      profile:
+        condition: service_healthy
+      verdict:
+        condition: service_healthy
   postgres:
-    image: postgres:17-bookworm
+    image: postgres:17-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
     profiles: [app]
     read_only: true
     cap_drop: [ALL]
@@ -61,12 +98,12 @@ services:
       timeout: 3s
       retries: 10
   redis:
-    image: redis:7.4-alpine
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     profiles: [app]
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
     tmpfs:
       - /data
     healthcheck:
@@ -74,15 +111,17 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+  # Schema migration (owned by M2). Run before starting the profile service the first time:
+  #   docker compose --profile app run --rm migrate
   migrate:
     <<: *service
-    image: ideaxis/gateway:${IDEAXIS_IMAGE_TAG:-foundation}
+    image: ideaxis/profile:${IDEAXIS_IMAGE_TAG:-foundation}
     profiles: [app]
     command: ["python", "-m", "alembic", "upgrade", "head"]
     healthcheck:
       disable: true
     environment:
-      IDEAXIS_GATEWAY_DATABASE_URL: ${IDEAXIS_GATEWAY_DATABASE_URL:?set IDEAXIS_GATEWAY_DATABASE_URL in .env}
+      IDEAXIS_PROFILE_DATABASE_URL: ${IDEAXIS_PROFILE_DATABASE_URL:?set IDEAXIS_PROFILE_DATABASE_URL in .env}
     depends_on:
       postgres:
         condition: service_healthy

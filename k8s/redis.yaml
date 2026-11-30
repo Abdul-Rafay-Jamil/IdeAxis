@@ -21,8 +21,8 @@ spec:
           type: RuntimeDefault
       containers:
         - name: redis
-          # TODO(platform): pin by digest like the application images.
-          image: redis:7.4-alpine
+          # Pinned by digest; resolved from the registry index without pulling the image.
+          image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
           imagePullPolicy: IfNotPresent
           # Cache and rate-limit counters only: nothing here is a source of truth.
           args:

@@ -38,18 +38,18 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:17-bookworm
+        image: postgres:17-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
         env:
           POSTGRES_USER: ideaxis
           POSTGRES_DB: ideaxis_test
-          # Throwaway credential for this job's ephemeral service container only.
+          # Non-secret throwaway value for this job's ephemeral container, which is not exposed.
           POSTGRES_PASSWORD: ci-only-ephemeral
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U ideaxis -d ideaxis_test"
           --health-interval 5s --health-timeout 3s --health-retries 10
       redis:
-        image: redis:7.4-alpine
+        image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
         ports: ["6379:6379"]
         options: >-
           --health-cmd "redis-cli ping"
@@ -70,7 +70,13 @@ jobs:
       - run: |
           python -m pip install --only-binary=:all: --require-hashes -r requirements-dev.txt
       - name: Alembic upgrade on PostgreSQL, repositories, Redis and the Validate flow
-        run: python -m pytest tests/integration -q
+        run: |
+          python -m pytest tests/integration -q -rs | tee integration.log
+          # A skipped test means a service was not exercised, which must not pass.
+          if grep -qiE "skipped|no tests ran" integration.log; then
+            echo "integration tests were skipped" >&2
+            exit 1
+          fi
 
   images:
     name: Image build and scan (${{ matrix.service }})
@@ -79,7 +85,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [gateway, verdict]
+        service: [gateway, profile, orchestrator, verdict]
     env:
       IMAGE: ideaxis/${{ matrix.service }}:${{ github.sha }}
     steps:

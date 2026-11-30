@@ -21,14 +21,14 @@ spec:
           type: RuntimeDefault
       containers:
         - name: migrate
-          image: ideaxis/gateway:foundation
+          image: ideaxis/profile:foundation
           imagePullPolicy: IfNotPresent
           command: ["python", "-m", "alembic", "upgrade", "head"]
           env:
-            - name: IDEAXIS_GATEWAY_DATABASE_URL
+            - name: IDEAXIS_PROFILE_DATABASE_URL
               valueFrom:
                 secretKeyRef:
-                  name: gateway-secrets
+                  name: profile-secrets
                   key: database-url
           securityContext:
             allowPrivilegeEscalation: false

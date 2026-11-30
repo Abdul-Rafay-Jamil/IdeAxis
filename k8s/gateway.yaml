@@ -32,17 +32,12 @@ spec:
             - configMapRef:
                 name: gateway-config
           env:
-            # Create these Secrets out of band; see docs/architecture/platform.md.
-            - name: IDEAXIS_GATEWAY_DATABASE_URL
+            # Created out of band; see docs/architecture/platform.md.
+            - name: IDEAXIS_GATEWAY_INTERNAL_TOKEN
               valueFrom:
                 secretKeyRef:
-                  name: gateway-secrets
-                  key: database-url
-            - name: IDEAXIS_GATEWAY_AUTH_SECRET
-              valueFrom:
-                secretKeyRef:
-                  name: gateway-secrets
-                  key: auth-secret
+                  name: internal-auth
+                  key: token
           ports:
             - name: http
               containerPort: 8000
@@ -63,11 +58,11 @@ spec:
             periodSeconds: 5
           resources:
             requests:
-              cpu: 100m
-              memory: 192Mi
+              cpu: 50m
+              memory: 96Mi
             limits:
-              cpu: 500m
-              memory: 384Mi
+              cpu: 250m
+              memory: 192Mi
 ---
 apiVersion: v1
 kind: Service

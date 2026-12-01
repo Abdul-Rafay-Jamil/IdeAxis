@@ -35,7 +35,7 @@ One defect was found by a test and fixed during the batch: concurrent `add_versi
 | --- | --- | --- |
 | PostgreSQL repository, Alembic-on-PostgreSQL and full-flow tests | No PostgreSQL available. `tests/integration/` is written, skips locally and is set to fail if services are missing in CI (`IDEAXIS_REQUIRE_INTEGRATION=1`). | CI, then Rafay |
 | Redis adapter against a real server | Same. The adapter is only tested with a stub offline. | CI, then Rafay |
-| New CI `integration` job and the existing jobs | Branch not pushed. No GitHub Actions run exists. | Rafay on PR |
+| New CI `integration` job and the existing jobs | All seven jobs passed on the final PR #4 head. | Verified in [hosted run 46706486898](https://github.com/Abdul-Rafay-Jamil/IdeAxis/actions/runs/46706486898) |
 | `docker build` of the gateway image with the added packages, Compose `app` profile | No Docker on this laptop. | Rafay |
 | Kustomize render, kubeconform, server dry run, pod startup and NetworkPolicy tests for PostgreSQL, Redis, the migration Job and the new allow rules | No Kubernetes. Manifests unverified beyond YAML syntax. PostgreSQL and Redis images are tagged, not digest-pinned. | Rafay |
 | Trivy scan of the new gateway image and dependency set | No Docker. | Rafay |
@@ -104,4 +104,4 @@ Reviewed and found sound, with no change: Argon2id hashing and no plaintext in s
 - **Failure (confirmed from the job logs):** the first hosted run passed Python quality, PostgreSQL and Redis integration and Kubernetes manifests. All four `Image build and scan` jobs built their images but failed the Trivy gate on the same fixable HIGH finding: `zlib1g` 1:1.2.13.dfsg-1, CVE-2026-85091 (heap buffer overflow in `gz_vacate()`), fixed in 1:1.2.13.dfsg-1+deb12u1.
 - **Correction:** added `zlib1g=1:1.2.13.dfsg-1+deb12u1` to the existing pinned `apt-get --only-upgrade` list in the gateway, profile, orchestrator and verdict Dockerfiles. The base image digest, the earlier libpam and libzstd pins, non-root `USER 10001:10001` and the hash-locked dependencies are unchanged. Trivy settings were not touched.
 - **Verified locally:** static inspection only. Each Dockerfile contains the zlib pin once, the digest-pinned base in both stages, the non-root user and the earlier pins. No image was built here.
-- **Pending:** the rerun of the four `Image build and scan` jobs on the pushed commit. The fix is not confirmed until they pass.
+- **Final PR result:** all four image jobs and the other three checks passed at `835038e`. PR #4 merged at `32ea97c`. Local runtime verification is recorded in [Batch 3A evidence](batch-3a.md). [Hosted run](https://github.com/Abdul-Rafay-Jamil/IdeAxis/actions/runs/46706486898)

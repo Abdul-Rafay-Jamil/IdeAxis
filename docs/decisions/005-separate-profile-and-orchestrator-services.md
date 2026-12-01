@@ -1,6 +1,6 @@
 # ADR 005 · Run M2 and M3 as separate internal services
 
-**Status** · Accepted after the Batch 2 code review. Supersedes [ADR 004](004-core-application-composition.md). Pending review by Rafay.
+**Status** · Accepted after the Batch 2 code review and merged in PR #4. Supersedes [ADR 004](004-core-application-composition.md). [Merged PR](https://github.com/Abdul-Rafay-Jamil/IdeAxis/pull/4)
 
 **Context** · Project section 4 says each module runs in its own container and is reachable from the rest of the system. ADR 004 hosted M2 and M3 inside the gateway to save time. That departed from the requirement and AGENTS.md without a blocker that justified it.
 

@@ -14,6 +14,7 @@ RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.l
         libpam-runtime=1.5.2-6+deb12u3 \
         libpam0g=1.5.2-6+deb12u3 \
         libzstd1=1.5.4+dfsg2-5+deb12u1 \
+        zlib1g=1:1.2.13.dfsg-1+deb12u1 \
     && rm -rf /var/lib/apt/lists/*
 RUN groupadd --gid 10001 ideaxis && useradd --uid 10001 --gid 10001 --no-create-home ideaxis
 WORKDIR /app

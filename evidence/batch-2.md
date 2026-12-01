@@ -98,3 +98,10 @@ Reviewed and found sound, with no change: Argon2id hashing and no plaintext in s
 - Every authenticated request calls M2. The extra hop is untested under load.
 - The CI database password is a non-secret throwaway for an ephemeral service container.
 - Registration reveals whether an email is already registered.
+
+## CI image scan fix (run 46705449208)
+
+- **Failure (confirmed from the job logs):** the first hosted run passed Python quality, PostgreSQL and Redis integration and Kubernetes manifests. All four `Image build and scan` jobs built their images but failed the Trivy gate on the same fixable HIGH finding: `zlib1g` 1:1.2.13.dfsg-1, CVE-2026-85091 (heap buffer overflow in `gz_vacate()`), fixed in 1:1.2.13.dfsg-1+deb12u1.
+- **Correction:** added `zlib1g=1:1.2.13.dfsg-1+deb12u1` to the existing pinned `apt-get --only-upgrade` list in the gateway, profile, orchestrator and verdict Dockerfiles. The base image digest, the earlier libpam and libzstd pins, non-root `USER 10001:10001` and the hash-locked dependencies are unchanged. Trivy settings were not touched.
+- **Verified locally:** static inspection only. Each Dockerfile contains the zlib pin once, the digest-pinned base in both stages, the non-root user and the earlier pins. No image was built here.
+- **Pending:** the rerun of the four `Image build and scan` jobs on the pushed commit. The fix is not confirmed until they pass.

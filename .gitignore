@@ -48,3 +48,5 @@ build/
 /local-data/
 /eval/results/
 /evidence/local/
+*.sqlite
+*.sqlite-journal

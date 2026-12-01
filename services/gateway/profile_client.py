@@ -1,0 +1,120 @@
+"""Clients used by M1 for M2 (accounts, data, shared limits) and M3 (run execution)."""
+
+import logging
+
+from shared.errors import DomainError
+from shared.internal_client import InternalClient
+from shared.schemas.api import (
+    Credentials,
+    IdeaList,
+    IdeaVersionList,
+    LoginRequest,
+    ProfileInput,
+    RegisterResponse,
+    RunView,
+    TokenResponse,
+    ValidateRequest,
+)
+from shared.schemas.ideas import StudentProfile
+from shared.schemas.internal import (
+    Ack,
+    EventList,
+    RateLimitRequest,
+    RunStatusView,
+    SubmissionView,
+    SubmitRequest,
+    TokenCheck,
+    UserRef,
+)
+from shared.schemas.runs import ProgressEvent, RunState
+
+logger = logging.getLogger("ideaxis.gateway")
+
+
+class ProfileClient:
+    """Typed calls to the internal API of M2. Errors surface as shared domain errors."""
+
+    def __init__(self, client: InternalClient) -> None:
+        self._client = client
+
+    def register(self, body: Credentials) -> RegisterResponse:
+        return RegisterResponse.model_validate(
+            self._client.call("POST", "/internal/auth/register", body=body)
+        )
+
+    def login(self, body: LoginRequest) -> TokenResponse:
+        return TokenResponse.model_validate(
+            self._client.call("POST", "/internal/auth/login", body=body)
+        )
+
+    def authenticate(self, token: str) -> str:
+        data = self._client.call(
+            "POST", "/internal/auth/authenticate", body=TokenCheck(token=token)
+        )
+        return UserRef.model_validate(data).user_id
+
+    def get_profile(self, user_id: str) -> StudentProfile:
+        return StudentProfile.model_validate(
+            self._client.call("GET", f"/internal/users/{user_id}/profile")
+        )
+
+    def put_profile(self, user_id: str, body: ProfileInput) -> StudentProfile:
+        return StudentProfile.model_validate(
+            self._client.call("PUT", f"/internal/users/{user_id}/profile", body=body)
+        )
+
+    def submit(
+        self, user_id: str, request: ValidateRequest, idempotency_key: str | None
+    ) -> SubmissionView:
+        body = SubmitRequest(request=request, idempotency_key=idempotency_key)
+        return SubmissionView.model_validate(
+            self._client.call("POST", f"/internal/users/{user_id}/submissions", body=body)
+        )
+
+    def run_view(self, user_id: str, run_id: str) -> RunView:
+        return RunView.model_validate(
+            self._client.call("GET", f"/internal/users/{user_id}/runs/{run_id}")
+        )
+
+    def run_status(self, user_id: str, run_id: str) -> RunState | None:
+        data = self._client.call("GET", f"/internal/users/{user_id}/runs/{run_id}/status")
+        return RunStatusView.model_validate(data).status
+
+    def events_after(self, user_id: str, run_id: str, after: int) -> list[ProgressEvent]:
+        data = self._client.call(
+            "GET", f"/internal/users/{user_id}/runs/{run_id}/events", params={"after": after}
+        )
+        return EventList.model_validate(data).events
+
+    def ideas(self, user_id: str) -> IdeaList:
+        return IdeaList.model_validate(self._client.call("GET", f"/internal/users/{user_id}/ideas"))
+
+    def versions(self, user_id: str, idea_id: str) -> IdeaVersionList:
+        return IdeaVersionList.model_validate(
+            self._client.call("GET", f"/internal/users/{user_id}/ideas/{idea_id}/versions")
+        )
+
+    def allow(self, bucket: str, subject: str, limit: int, window_seconds: int) -> bool:
+        body = RateLimitRequest(
+            bucket=bucket, subject=subject, limit=limit, window_seconds=window_seconds
+        )
+        return Ack.model_validate(self._client.call("POST", "/internal/ratelimit", body=body)).ok
+
+    def ready(self) -> bool:
+        return self._client.ready()
+
+
+class OrchestratorClient:
+    """Starts execution of a stored run. A failed hand-off is recovered by the M3 sweep."""
+
+    def __init__(self, client: InternalClient) -> None:
+        self._client = client
+
+    def submit(self, run_id: str) -> None:
+        try:
+            self._client.call("POST", f"/internal/runs/{run_id}/execute")
+        except DomainError:
+            logger.warning("orchestrator_handoff_failed", extra={"fields": {"run_id": run_id}})
+
+    def ready(self) -> bool:
+        return self._client.ready()

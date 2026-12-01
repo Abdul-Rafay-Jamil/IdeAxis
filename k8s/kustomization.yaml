@@ -6,4 +6,9 @@ resources:
   - config.yaml
   - gateway.yaml
   - verdict.yaml
+  - profile.yaml
+  - orchestrator.yaml
+  - postgres.yaml
+  - redis.yaml
+  - migrate-job.yaml
   - network-policy.yaml

@@ -2,3 +2,10 @@ fastapi
 pydantic
 pydantic-settings
 uvicorn
+httpx2
+sqlalchemy
+alembic
+psycopg[binary]
+redis
+argon2-cffi
+pyjwt

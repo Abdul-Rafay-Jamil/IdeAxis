@@ -6,7 +6,9 @@ IdeAxis helps students pick a software project that fits their goals and capacit
 
 ## Current release
 
-The foundation ships a FastAPI gateway with health, readiness, structured request logs and JSON errors. A separate internal Verdict Engine accepts synthetic or upstream evidence and dimension scores and computes decisions with fixed rules. Shared Pydantic 2 models define version 1 of the wire contracts for profiles, ideas, evidence, verdicts and run telemetry. This release has no browser UI, account storage, agent workflow, retrieval or model inference.
+**Validate works end to end on mocked evidence.** A student can register, log in, keep a versioned profile, submit an idea, watch a live progress stream and receive a GO, PIVOT, NO-GO or INSUFFICIENT EVIDENCE verdict computed by the deterministic Verdict Engine (M11). Ideas, versions, runs and verdicts are stored in PostgreSQL, results are cached in Redis with version-aware keys, and every run is traced.
+
+**Evidence and scoring are deterministic fixtures in this release.** Runs are labelled `evidence_mode: "mock"` and must not be read as market research. Real public-source retrieval, the knowledge base, the fine-tuned scoring model, Discover, the browser UI and the remaining M11 features (sensitivity, what-if, challenge, calibration) are still to come. See the [requirement matrix](docs/academic/traceability.md).
 
 ## How the product will work
 
@@ -41,17 +43,28 @@ In a third terminal, run the worked example and probe both services.
 .\.venv\Scripts\python scripts/smoke.py --gateway http://127.0.0.1:8000 --verdict http://127.0.0.1:8001
 ```
 
+### Run the Validate workflow natively (no Docker)
+
+Four processes cooperate: M1 gateway, M2 profile, M3 orchestrator and M11 verdict. One command starts all of them with a throwaway SQLite file, fresh secrets, mock evidence and scenario markers enabled (development only).
+
+```powershell
+.\.venv\Scripts\python scripts/dev_stack.py
+.\.venv\Scripts\python scripts/smoke_validate.py --gateway http://127.0.0.1:8000
+```
+
+Interactive API docs are at `http://127.0.0.1:8000/docs`. PostgreSQL and Redis integration tests run in CI, or locally with `IDEAXIS_TEST_DATABASE_URL` and `IDEAXIS_TEST_REDIS_URL` set and `pytest tests/integration`. Configuration is listed in the [contracts](docs/architecture/contracts.md#configuration).
+
 Both apps read environment variables. See [configuration and API details](docs/architecture/contracts.md). For Linux/macOS, use `python3.12` and `.venv/bin/python`. For Compose, Kubernetes and image checks, see the [platform runbook](docs/architecture/platform.md).
 
 ## Stack and repository
 
 | Layer | Foundation | Target |
 | --- | --- | --- |
-| Application | Python 3.12, FastAPI, Pydantic | React, TypeScript, Vite, Python state machines |
-| Data and AI | Validated JSON contracts and deterministic scoring | PostgreSQL/Alembic, Redis, pgvector and full-text search, Hugging Face LoRA/QLoRA with hosted fallback |
+| Application | Python 3.12, FastAPI, Pydantic, SQLAlchemy, Alembic, Python state machines | React, TypeScript, Vite |
+| Data and AI | PostgreSQL, Redis, validated JSON contracts, deterministic scoring and mock evidence/scorers | PostgreSQL/Alembic, Redis, pgvector and full-text search, Hugging Face LoRA/QLoRA with hosted fallback |
 | Quality and delivery | Ruff, mypy, Pytest, Docker Compose, Kubernetes/Calico, PR workflow | Vitest, retrieval and evaluation gates, Jenkins delivery and nightly evaluation |
 
-- `services/` contains the gateway and Verdict Engine. `shared/schemas/` defines the wire contracts.
+- `services/` contains the gateway (M1), profile and persistence (M2), orchestrator (M3) and Verdict Engine (M11), each with its own Dockerfile. `migrations/` holds the Alembic schema. `shared/schemas/` defines the wire contracts.
 - `tests/` contains offline unit and HTTP contract tests. `scripts/` contains the live smoke test.
 - `k8s/` and `.github/workflows/` contain manifests and PR checks. `evidence/` records verification.
 - `docs/` contains architecture, decisions, progress, academic traceability and handoffs. Runtime rules ship in the Kubernetes ConfigMap and service settings. Planned `jobs/`, `rubrics/`, `prompts/`, `config/` and `eval/` directories will be added when they gain working content.

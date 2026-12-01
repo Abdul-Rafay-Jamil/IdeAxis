@@ -10,5 +10,15 @@
 !services/gateway/*.py
 !services/verdict/
 !services/verdict/*.py
+!services/profile/
+!services/profile/*.py
+!services/orchestrator/
+!services/orchestrator/*.py
+!migrations/
+!migrations/env.py
+!migrations/script.py.mako
+!migrations/versions/
+!migrations/versions/*.py
+!alembic.ini
 docs/requirements/Project.pdf
 docs/requirements/Project_Guide.pdf

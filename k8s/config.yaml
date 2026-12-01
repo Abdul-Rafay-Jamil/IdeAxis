@@ -4,6 +4,34 @@ metadata:
   name: gateway-config
 data:
   IDEAXIS_GATEWAY_LOG_LEVEL: "INFO"
+  IDEAXIS_GATEWAY_PROFILE_URL: "http://profile:8000"
+  IDEAXIS_GATEWAY_ORCHESTRATOR_URL: "http://orchestrator:8000"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: profile-config
+data:
+  IDEAXIS_PROFILE_LOG_LEVEL: "INFO"
+  IDEAXIS_PROFILE_REDIS_URL: "redis://redis:6379/0"
+  IDEAXIS_PROFILE_TOKEN_TTL_SECONDS: "3600"
+  IDEAXIS_PROFILE_EVIDENCE_MODE: "mock"
+  # Argon2id at the OWASP minimum (19 MiB, 2 iterations) to fit the pod memory limit.
+  IDEAXIS_PROFILE_PASSWORD_MEMORY_KIB: "19456"
+  IDEAXIS_PROFILE_PASSWORD_TIME_COST: "2"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: orchestrator-config
+data:
+  IDEAXIS_ORCHESTRATOR_LOG_LEVEL: "INFO"
+  IDEAXIS_ORCHESTRATOR_PROFILE_URL: "http://profile:8000"
+  IDEAXIS_ORCHESTRATOR_VERDICT_URL: "http://verdict:8000"
+  IDEAXIS_ORCHESTRATOR_MAX_CONCURRENT_RUNS: "2"
+  IDEAXIS_ORCHESTRATOR_MOCK_DEFAULT_SCENARIO: "go"
+  # Scenario markers in idea text are a development aid. Never enable them in a shared cluster.
+  IDEAXIS_ORCHESTRATOR_MOCK_MARKERS_ENABLED: "false"
 ---
 apiVersion: v1
 kind: ConfigMap

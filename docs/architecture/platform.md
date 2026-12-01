@@ -65,3 +65,26 @@ If reusing the local image tag after a rebuild, load the replacement and roll ou
 3. On a separate nightly trigger, launch the full evaluation Job against an isolated candidate/test deployment. Compare quality, behavior and cost to a stored baseline, record results and fail the run on regression. Keep gating and promotion separate so a failed eval cannot promote a candidate.
 4. Add single ingress, gateway HPA, PVC-backed Postgres with pgvector, Redis, JSONL trace storage, module deployments, scout and ingestion CronJobs, evaluation and artifact-import Jobs. Use Secrets for passwords/API keys and ConfigMaps for budgets, weights and rubric versions. Deployments use probes, measured resources and RollingUpdate with zero unavailable. Capture `kubectl top` measurements when load and metrics-server are available.
 5. Deny namespace ingress and egress by default. Allow narrowly scoped DNS and service flows, UI→API only, and external egress only for M5 with connector domain checks. Test allowed and denied paths before considering network isolation complete.
+
+## Batch 2 application deployment (not yet verified)
+
+Batch 2 deploys four application images (gateway, profile, orchestrator, verdict), PostgreSQL, Redis, a migration Job and explicit NetworkPolicies. None of it has been run on a container runtime or cluster. It was written on a machine without Docker or Kubernetes, so treat it as unverified until the checks below pass.
+
+1. Build `ideaxis/gateway`, `ideaxis/profile`, `ideaxis/orchestrator` and `ideaxis/verdict` with tag `foundation` and load them into the `ideaxis` profile. The migration Job reuses the profile image.
+2. Create the Secrets in the `ideaxis` namespace. Do not commit them.
+
+```powershell
+kubectl --context=ideaxis -n ideaxis create secret generic postgres-credentials --from-literal=password=<generated>
+kubectl --context=ideaxis -n ideaxis create secret generic profile-secrets `
+  --from-literal=database-url="postgresql+psycopg://ideaxis:<generated>@postgres:5432/ideaxis" `
+  --from-literal=auth-secret=<token_urlsafe(48)>
+kubectl --context=ideaxis -n ideaxis create secret generic internal-auth --from-literal=token=<token_urlsafe(48)>
+```
+
+3. `kubectl --context=ideaxis apply -k k8s`, wait for `statefulset/postgres` and `deploy/redis`, then confirm `job/migrate` completes (delete the finished Job before re-applying it for a later image). Then wait for `deploy/profile`, `deploy/orchestrator` and `deploy/gateway`. The gateway is ready only when profile and orchestrator are ready, and the orchestrator only when profile and verdict are ready.
+4. Port-forward only the gateway and run `scripts/smoke_validate.py`. It uses `[mock:...]` markers, which the ConfigMap disables. In a private cluster, enable `IDEAXIS_ORCHESTRATOR_MOCK_MARKERS_ENABLED` temporarily, or check only the default scenario. Never leave markers on.
+5. Repeat the Calico exercise for the allowed paths: gateway to profile and orchestrator, orchestrator to profile and verdict, profile to PostgreSQL and Redis. Confirm these stay blocked: gateway to PostgreSQL, Redis or verdict, orchestrator to PostgreSQL, verdict to anything, and any pod to the internet. Confirm an internal route answers 401 without `X-Internal-Token`.
+6. Measure memory during logins and parallel runs. Argon2id at 19 MiB per hash is set in the profile ConfigMap, with a 384 MiB profile limit. Limits are estimates.
+7. PostgreSQL and Redis are pinned by index digest, resolved from the registry without pulling. Confirm the digests pull on the cluster architecture.
+
+Compose uses the `app` profile for the same services. Put `IDEAXIS_GATEWAY_PROFILE_URL=http://profile:8000`, `IDEAXIS_INTERNAL_TOKEN`, `IDEAXIS_AUTH_SECRET`, `IDEAXIS_POSTGRES_PASSWORD` and `IDEAXIS_PROFILE_DATABASE_URL` in a local `.env`, run `docker compose --profile app run --rm migrate`, then `docker compose --profile app up`. Only the gateway publishes a port.

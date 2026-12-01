@@ -23,8 +23,15 @@ class OrchestratorSettings(ServiceSettings):
     rubrics_version: str = "rubrics@v1"
     max_concurrent_runs: int = Field(default=2, ge=1, le=16)
 
-    # Only the deterministic mock provider exists in this release.
-    evidence_provider: Literal["mock"] = "mock"
+    # "mock": deterministic fixtures. "m6": real retrieval from the knowledge base (scores stay
+    # mock). M2's IDEAXIS_PROFILE_EVIDENCE_MODE must be "live" when this is "m6".
+    evidence_provider: Literal["mock", "m6"] = "mock"
+    kb_url: str = "http://kb:8000"
+    kb_timeout_seconds: float = Field(default=15.0, gt=0, le=60)
+    # Empty disables on-demand scouting when the knowledge base returns too little evidence.
+    scouts_url: str | None = None
+    scouts_timeout_seconds: float = Field(default=90.0, gt=0, le=300)
+    evidence_min_items: int = Field(default=3, ge=0, le=50)
     mock_default_scenario: str = "go"
     # Off by default. Enables [mock:<scenario>] markers in idea text for development and tests.
     mock_markers_enabled: bool = False

@@ -381,3 +381,11 @@ def test_build_cache_survives_a_restart_and_is_model_scoped(tmp_path: Path) -> N
     assert second.reused == 2
     other_model = ReusingEmbedder(HashingEmbedder(dimension=32), None, cache)
     assert other_model.embed_documents(["gamma"])[0] != vectors[1]
+
+
+def test_stemming_matches_word_forms() -> None:
+    from services.kb.store import stem
+
+    assert stem("procrastinating") == stem("procrastination") == "procrastinat"
+    assert stem("tracking") == stem("tracker") == stem("tracks") == "track"
+    assert stem("chess") == "chess" and stem("app") == "app"

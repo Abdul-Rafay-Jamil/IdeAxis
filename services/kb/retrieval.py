@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from services.kb.embedding import Embedder, EmbeddingMismatch, cosine
-from services.kb.store import ChunkView, KnowledgeStore, Ranked, terms
+from services.kb.store import ChunkView, KnowledgeStore, Ranked, stems
 from shared.schemas.kb import SearchHit, SearchRequest, SearchResponse
 
 QUOTE_CHARS = 500
@@ -23,7 +23,13 @@ class RetrievalConfig:
     pool: int = 50  # candidates taken from each index
     rrf_k: int = 60  # standard RRF constant
     rerank_depth: int = 30  # fused candidates the reranker re-scores
-    min_similarity: float = 0.55  # cosine below this needs a keyword match to count
+    # Calibrated on development queries (not the benchmark) with BGE base: off-topic top hits
+    # scored 0.45-0.58, on-topic 0.66+, conversational on-topic phrasing about 0.56.
+    min_similarity: float = 0.55
+    # A keyword match rescues a result below the floor only if it covers this share of the
+    # query's content words and its cosine is within ``keyword_margin`` of the floor.
+    keyword_coverage: float = 0.5
+    keyword_margin: float = 0.1
     w_cosine: float = 0.6
     w_coverage: float = 0.2
     w_title: float = 0.1
@@ -78,7 +84,7 @@ class Retriever:
         if mode == "hybrid_rerank":
             ranked = ranked[: cfg.rerank_depth]
         views = {v.chunk.id: v for v in self._store.chunks([cid for cid, _ in ranked])}
-        query_terms = set(terms(request.query))
+        query_terms = set(stems(request.query))
         keyword_ids = {cid for cid, _ in keyword}
         signals: dict[str, dict[str, float]] = {}
         for chunk_id, base in ranked:
@@ -94,11 +100,16 @@ class Retriever:
             signals[chunk_id] = signal
         if mode == "hybrid_rerank":
             top = max((s for _, s in ranked), default=1.0) or 1.0
+            # BGE cosines sit in a narrow band, so scale them within the shortlist; otherwise
+            # term coverage (0-1) would dominate the weighted sum.
+            cosines = [signals[c]["cosine"] for c, _ in ranked if c in signals]
+            low, high = (min(cosines), max(cosines)) if cosines else (0.0, 1.0)
+            spread = (high - low) or 1.0
             for chunk_id, base in ranked:
                 if chunk_id in signals:
                     s = signals[chunk_id]
                     s["rerank"] = round(
-                        cfg.w_cosine * s.get("cosine", 0.0)
+                        cfg.w_cosine * (s.get("cosine", low) - low) / spread
                         + cfg.w_coverage * s["coverage"]
                         + cfg.w_title * s["title"]
                         + cfg.w_fusion * base / top,
@@ -119,7 +130,11 @@ class Retriever:
             if (
                 mode != "keyword"
                 and signal.get("cosine", 1.0) < cfg.min_similarity
-                and not signal["keyword_match"]
+                and not (
+                    signal["keyword_match"]
+                    and signal["coverage"] >= cfg.keyword_coverage
+                    and signal.get("cosine", 1.0) >= cfg.min_similarity - cfg.keyword_margin
+                )
             ):
                 floor_dropped += 1
                 continue
@@ -148,7 +163,7 @@ class Retriever:
 def _overlap(query_terms: set[str], text: str) -> float:
     if not query_terms:
         return 0.0
-    return round(len(query_terms & set(terms(text))) / len(query_terms), 4)
+    return round(len(query_terms & set(stems(text))) / len(query_terms), 4)
 
 
 def to_hit(view: ChunkView, score: float, signal: dict[str, float]) -> SearchHit:

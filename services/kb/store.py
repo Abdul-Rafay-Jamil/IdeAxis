@@ -90,7 +90,9 @@ class KnowledgeStore(Protocol):
 STOPWORDS = frozenset(
     "a an and are as at be by for from has have i in is it its of on or that the this to was "
     "were will with my our your you we they app apps tool tools using use built build show "
-    "simple new open source".split()
+    "simple new open source me help want need looking find like make way thing things get "
+    "do does can how what which who about into just so more best good really very all one some "
+    "any there their them it's im i'm".split()
 )
 _TOKEN = re.compile(r"[a-z0-9][a-z0-9+#]*")
 
@@ -98,6 +100,27 @@ _TOKEN = re.compile(r"[a-z0-9][a-z0-9+#]*")
 def terms(text: str) -> list[str]:
     """Lower-cased content words, used by BM25, the reranker and the Postgres tsquery."""
     return [t for t in _TOKEN.findall(text.lower()) if t not in STOPWORDS and len(t) > 1]
+
+
+_SUFFIXES = ("ings", "ing", "ions", "ion", "ers", "er", "ies", "ed", "ly", "s")
+
+
+def stem(word: str) -> str:
+    """A small deterministic suffix stripper so "tracking", "tracker" and "tracks" meet.
+
+    PostgreSQL stems with Snowball itself; this keeps the in-memory store and the reranker's
+    term coverage close to that behaviour without another dependency.
+    """
+    if word.endswith("ss"):
+        return word
+    for suffix in _SUFFIXES:
+        if word.endswith(suffix) and len(word) - len(suffix) >= 4:
+            return word[: -len(suffix)]
+    return word
+
+
+def stems(text: str) -> list[str]:
+    return [stem(t) for t in terms(text)]
 
 
 def matches(card: CardRow, filters: SearchFilters) -> bool:
@@ -174,11 +197,11 @@ class MemoryKnowledgeStore:
         return [c for c in self.chunk_rows.values() if matches(self.cards[c.card_id], filters)]
 
     def keyword_search(self, query: str, filters: SearchFilters, k: int) -> Ranked:
-        query_terms = set(terms(query))
+        query_terms = set(stems(query))
         rows = self._candidates(filters)
         if not query_terms or not rows:
             return []
-        docs = {row.id: Counter(terms(row.text)) for row in rows}
+        docs = {row.id: Counter(stems(row.text)) for row in rows}
         average = sum(sum(d.values()) for d in docs.values()) / len(docs) or 1.0
         frequency = Counter(t for d in docs.values() for t in set(d) & query_terms)
         scored = []
@@ -194,7 +217,19 @@ class MemoryKnowledgeStore:
         return sorted(scored, key=lambda item: (-item[1], item[0]))[:k]
 
     def semantic_search(self, vector: Vector, filters: SearchFilters, k: int) -> Ranked:
-        scored = [(row.id, cosine(vector, row.embedding)) for row in self._candidates(filters)]
+        rows = self._candidates(filters)
+        try:  # numpy ships with the embedding runtime; plain Python keeps tests dependency-free
+            import numpy as np
+        except ImportError:
+            scored = [(row.id, cosine(vector, row.embedding)) for row in rows]
+        else:
+            if not rows:
+                return []
+            matrix = np.asarray([row.embedding for row in rows], dtype=np.float32)
+            query = np.asarray(vector, dtype=np.float32)
+            norms = np.linalg.norm(matrix, axis=1) * (np.linalg.norm(query) or 1.0)
+            values = (matrix @ query) / np.where(norms == 0, 1.0, norms)
+            scored = [(row.id, float(v)) for row, v in zip(rows, values, strict=True)]
         return sorted(scored, key=lambda item: (-item[1], item[0]))[:k]
 
     def chunks(self, ids: Sequence[str]) -> list[ChunkView]:

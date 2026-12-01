@@ -1,6 +1,6 @@
 # Target architecture
 
-Batch 1 implemented the probe-only M1 gateway and the initial M11 decision service. Batch 2 adds account, profile, idea and run persistence (M2), an explicit Validate workflow (M3) and the public Validate APIs on M1, using mocked evidence and scorers as separate internal services (see [ADR 005](../decisions/005-separate-profile-and-orchestrator-services.md)). The architecture below specifies the full product target.
+Batch 1 implemented the probe-only M1 gateway and the initial M11 decision service. Batch 2 adds account, profile, idea and run persistence (M2), an explicit Validate workflow (M3) and the public Validate APIs on M1, using mocked evidence and scorers as separate internal services (see [ADR 005](../decisions/005-separate-profile-and-orchestrator-services.md)). Batch 3B adds M11 stability, sensitivity, accepted challenge adjustments and internal what-if proposals. The architecture below specifies the full product target. [M11 rules and interfaces](verdict.md)
 
 ```mermaid
 flowchart LR

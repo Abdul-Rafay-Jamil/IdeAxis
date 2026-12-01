@@ -9,7 +9,7 @@ All modules exchange JSON. `shared/schemas/` is the canonical source. Top-level 
 | StudentProfile, Idea, IdeaVersion | Opaque IDs, per-user profile version, monotonically increasing idea versions, goals `startup`, `portfolio`, `course_project`; compute `laptop`, `free_gpu`, `paid`. Idea source is own or generated. |
 | IdeaCard, EvidenceItem | Cards hold public clean text, metadata and URL. Citation `card_8f21#c2` identifies a chunk and must match its parent card. `source` is the canonical platform. One independent-source ID represents the same origin across chunks and copies. M6 assigns IDs and will canonicalize syndicated items before returning evidence. |
 | DimensionScore | One of the six dimensions, 0–5 score, 0–1 confidence, numeric features, reason, model and rubric version, plus at least one unique citation. Unknown citations and duplicate dimensions are rejected in the M11 request. A scorer abstains by omitting the dimension; M11 can still apply an earlier conclusive gate. |
-| Verdict, Gates, Stability | Four decisions, six goal weights, thresholds, gate states, evidence-backed scores, reason, and versions. Later gates report `not_evaluated` after an earlier failure. Score and confidence are null until calculation is possible. Stability, sensitivity and what-if use their reserved nullable fields in this batch. |
+| Verdict, Gates, Stability | Four decisions, six goal weights, thresholds, gate states, evidence-backed scores, reason, and versions. Later gates report `not_evaluated` after an earlier failure. Score and confidence are null until calculation is possible. The existing nullable fields report stability, a sensitivity summary and hypothetical GO suggestions when applicable. |
 | TraceRecord, RunStatus, ProgressEvent | Run-scoped IDs, trace parent/child linkage, model/tool/decision records, cache, spend, latency and retry counters. Successful Validate runs carry a verdict for the same run. Successful Discover runs carry a ranked list, which may be empty, with a matching verdict for each idea. Ranked entries may reference child runs. Other states have no result. Only failed runs carry an error, which is required. SSE event ordering uses the run's event sequence. Raw private material must be removed before tracing. |
 
 ## Current HTTP interfaces
@@ -20,7 +20,7 @@ All modules exchange JSON. `shared/schemas/` is the canonical source. Top-level 
 | M1 gateway (application mode) | `POST /auth/register` (201), `POST /auth/login`, `GET/PUT /profile`, `POST /validate` (202), `GET /runs/{id}`, `GET /runs/{id}/events` (SSE), `GET /ideas`, `GET /ideas/{id}/versions`. Contracts are in `shared/schemas/api.py`. The only public entrance. |
 | M2 profile (internal) | Probes plus `/internal/*`: auth (register, login, authenticate), per-user profile, submissions, run views, events, ideas and versions, the run store used by M3, `/internal/cache/{key}` and `/internal/ratelimit`. Contracts in `shared/schemas/internal.py`. |
 | M3 orchestrator (internal) | Probes plus `POST /internal/runs/{id}/execute` (202, idempotent). |
-| M11 verdict | Same probes and OpenAPI. Internal `POST /verdict` takes a `VerdictRequest` and returns a `Verdict`. Full-stack clients send `X-Internal-Token`. [Synthetic example](../../tests/fixtures/portfolio-verdict.json). |
+| M11 verdict (internal) | Probes and OpenAPI. `POST /verdict` takes a `VerdictRequest` and returns the existing `Verdict` shape. The authenticated `?analysis=true` form adds scenario details. Token-protected `POST /whatif` accepts the same request and returns a score proposal or blocker. Token-protected `POST /challenge` accepts a baseline and critic-reviewed objections. [Examples and algorithms](verdict.md). |
 
 Not implemented yet: `/discover`, `/runs/{id}/answer`, `/runs/{id}/approve`, `/ideas/{id}/challenge`, `/ideas/{id}/whatif`, `/compare`, `/metrics`. The guide's endpoint names are used unchanged. The only mapping is that the guide's `GET /ideas/{id}/versions` also returns each version's latest verdict.
 
@@ -58,7 +58,9 @@ Evaluate evidence (3+ independent sources, 2+ platforms), feasibility, risk, the
 
 Weighted sum divided by five gives a 0–100 score. Confidence is 0.7 × mean dimension confidence + 0.3 × min(1, independent sources ÷ 5). Below 0.5 abstain. At 70 or above, GO requires the first five dimensions to meet a floor of 1.5. Otherwise scores of 50 or above PIVOT, naming the weakest dimension, and scores below 50 are NO-GO, following Project Figure 4. Ties choose the first dimension in table order.
 
-Inputs and thresholds remain binary64 JSON numbers. The engine computes the exact rational result from the shortest decimal representation of each validated input. It emits the highest representable JSON number whose decimal value is at or below that result and uses the emitted number for inclusive threshold comparisons. This preserves the decision at representable thresholds, including exact equality, and prevents a computed value below a threshold from rounding up to it. An exact result just above a threshold may emit the threshold itself. The portfolio example returns 70.5 and 0.74. Sensitivity, challenge adjustments, what-if and human calibration are pending.
+#### Verdict numeric precision
+
+Inputs and thresholds remain binary64 JSON numbers. The engine computes the exact rational result from the shortest decimal representation of each validated input. It emits the highest representable JSON number whose decimal value is at or below that result and uses the emitted number for inclusive threshold comparisons. This preserves the decision at representable thresholds, including exact equality, and prevents a computed value below a threshold from rounding up to it. An exact result just above a threshold may emit the threshold itself. The portfolio example returns 70.5 and 0.74.
 
 ### Configuration
 
@@ -81,7 +83,7 @@ Application settings. Empty values count as unset. Secrets belong in the environ
 | M5 | Internal `POST /fetch` accepts a connector request and budget context; returns sanitized data and fetch provenance. |
 | M6 | Internal `POST /search` with date, source and niche filters returns ranked EvidenceItems. |
 | M10 | Internal `POST /score` takes rubric, idea and evidence. Returns a validated DimensionScore or a typed abstention. |
-| M11 | Internal `POST /whatif` finds candidate changes and reports projected verdicts. The orchestrator persists and reruns an explicitly applied change. |
+| M3 and M11 | When a user applies a what-if proposal, M3 will create a version, rerun affected scorers and call M11 with the fresh inputs. |
 | M12 | Internal `POST /check` takes claims with citations and returns supported/unsupported plus reasons per claim. |
 | M13 | Internal `POST /trace`, `GET /runs/{id}/trace`; writes and reads trace records with authorization through M1 for display. |
 

@@ -3,10 +3,11 @@
 import asyncio
 from dataclasses import dataclass
 
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, select
 
 from services.profile.cache import Cache, InMemoryCache, ObservableCache, RateLimiter, RedisCache
 from services.profile.db import create_db_engine, create_session_factory
+from services.profile.models import RunRow
 from services.profile.repositories import (
     SqlIdeaRepository,
     SqlProfileRepository,
@@ -35,11 +36,11 @@ class ProfileContainer:
         self.engine.dispose()
 
     async def ready(self) -> bool:
-        """Ready when PostgreSQL answers. Redis is an optimisation and does not gate readiness."""
+        """Require the migrated run schema. Redis is optional for readiness."""
 
         def probe() -> bool:
             with self.engine.connect() as connection:
-                connection.execute(text("SELECT 1"))
+                connection.execute(select(RunRow.request_fingerprint).limit(0))
             return True
 
         try:

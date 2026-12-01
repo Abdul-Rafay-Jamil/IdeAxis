@@ -126,7 +126,9 @@ def build_orchestrator_container(
     verdicts: HttpVerdictClient | None = None
     if verdict_client is None:
         verdict_http = httpx2.AsyncClient(
-            base_url=settings.verdict_url, timeout=settings.verdict_timeout_seconds
+            base_url=settings.verdict_url,
+            timeout=settings.verdict_timeout_seconds,
+            headers={HEADER: token},
         )
         closers.append(verdict_http)
         verdicts = HttpVerdictClient(verdict_http)

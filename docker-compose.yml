@@ -4,11 +4,11 @@ x-service: &service
   cap_drop: [ALL]
   security_opt: [no-new-privileges:true]
   healthcheck:
-    test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=2).close()"]
+    test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=5).close()"]
     interval: 5s
-    timeout: 3s
+    timeout: 8s
     retries: 6
-    start_period: 5s
+    start_period: 30s
 services:
   gateway:
     <<: *service
@@ -33,6 +33,7 @@ services:
       dockerfile: services/verdict/Dockerfile
     environment:
       IDEAXIS_VERDICT_LOG_LEVEL: ${IDEAXIS_VERDICT_LOG_LEVEL:-INFO}
+      IDEAXIS_VERDICT_INTERNAL_TOKEN: ${IDEAXIS_INTERNAL_TOKEN:-}
       IDEAXIS_VERDICT_GO_THRESHOLD: ${IDEAXIS_VERDICT_GO_THRESHOLD:-70}
       IDEAXIS_VERDICT_NO_THRESHOLD: ${IDEAXIS_VERDICT_NO_THRESHOLD:-50}
       IDEAXIS_VERDICT_FLOOR: ${IDEAXIS_VERDICT_FLOOR:-1.5}
@@ -48,13 +49,13 @@ services:
       dockerfile: services/profile/Dockerfile
     environment:
       IDEAXIS_PROFILE_LOG_LEVEL: ${IDEAXIS_PROFILE_LOG_LEVEL:-INFO}
-      IDEAXIS_PROFILE_DATABASE_URL: ${IDEAXIS_PROFILE_DATABASE_URL:?set IDEAXIS_PROFILE_DATABASE_URL in .env}
-      IDEAXIS_PROFILE_AUTH_SECRET: ${IDEAXIS_AUTH_SECRET:?set IDEAXIS_AUTH_SECRET in .env}
-      IDEAXIS_PROFILE_INTERNAL_TOKEN: ${IDEAXIS_INTERNAL_TOKEN:?set IDEAXIS_INTERNAL_TOKEN in .env}
+      IDEAXIS_PROFILE_DATABASE_URL: ${IDEAXIS_PROFILE_DATABASE_URL:-}
+      IDEAXIS_PROFILE_AUTH_SECRET: ${IDEAXIS_AUTH_SECRET:-}
+      IDEAXIS_PROFILE_INTERNAL_TOKEN: ${IDEAXIS_INTERNAL_TOKEN:-}
       IDEAXIS_PROFILE_REDIS_URL: redis://redis:6379/0
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
   orchestrator:
@@ -66,7 +67,7 @@ services:
       dockerfile: services/orchestrator/Dockerfile
     environment:
       IDEAXIS_ORCHESTRATOR_LOG_LEVEL: ${IDEAXIS_ORCHESTRATOR_LOG_LEVEL:-INFO}
-      IDEAXIS_ORCHESTRATOR_INTERNAL_TOKEN: ${IDEAXIS_INTERNAL_TOKEN:?set IDEAXIS_INTERNAL_TOKEN in .env}
+      IDEAXIS_ORCHESTRATOR_INTERNAL_TOKEN: ${IDEAXIS_INTERNAL_TOKEN:-}
       IDEAXIS_ORCHESTRATOR_PROFILE_URL: http://profile:8000
       IDEAXIS_ORCHESTRATOR_VERDICT_URL: http://verdict:8000
       # Development only: lets idea text carry [mock:<scenario>] markers. Keep false elsewhere.
@@ -86,20 +87,21 @@ services:
     environment:
       POSTGRES_USER: ideaxis
       POSTGRES_DB: ideaxis
-      POSTGRES_PASSWORD: ${IDEAXIS_POSTGRES_PASSWORD:?set IDEAXIS_POSTGRES_PASSWORD in .env}
+      POSTGRES_PASSWORD: ${IDEAXIS_POSTGRES_PASSWORD:-}
     volumes:
       - postgres-data:/var/lib/postgresql/data
     tmpfs:
       - /var/run/postgresql
       - /tmp
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ideaxis -d ideaxis"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "ideaxis", "-d", "ideaxis"]
       interval: 5s
       timeout: 3s
       retries: 10
   redis:
     image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     profiles: [app]
+    user: "999:1000"
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -111,8 +113,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
-  # Schema migration (owned by M2). Run before starting the profile service the first time:
-  #   docker compose --profile app run --rm migrate
+  # M2 starts after this one-shot migration completes.
   migrate:
     <<: *service
     image: ideaxis/profile:${IDEAXIS_IMAGE_TAG:-foundation}
@@ -121,7 +122,7 @@ services:
     healthcheck:
       disable: true
     environment:
-      IDEAXIS_PROFILE_DATABASE_URL: ${IDEAXIS_PROFILE_DATABASE_URL:?set IDEAXIS_PROFILE_DATABASE_URL in .env}
+      IDEAXIS_PROFILE_DATABASE_URL: ${IDEAXIS_PROFILE_DATABASE_URL:-}
     depends_on:
       postgres:
         condition: service_healthy

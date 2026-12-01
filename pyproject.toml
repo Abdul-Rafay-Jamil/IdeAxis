@@ -14,3 +14,8 @@ files = ["services", "shared", "scripts", "tests", "migrations"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "--strict-config --strict-markers"
+
+[[tool.mypy.overrides]]
+# Installed only in the M6 image (requirements-kb.txt) and the provisioning step.
+module = ["fastembed", "fastembed.*", "huggingface_hub", "huggingface_hub.*", "yaml"]
+ignore_missing_imports = true

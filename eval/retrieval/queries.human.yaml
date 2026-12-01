@@ -1,0 +1,11 @@
+# HUMAN-AUTHORED queries only. Do not add tool-generated queries here.
+# Fill in `query` and `author`; leave `judgments` empty until candidates are generated.
+version: 1
+queries:
+  - id: q01
+    author: momin            # momin | rafay
+    type: keyword            # keyword | semantic | domain | filtered | hard
+    query: ""                # written by the human author
+    filters: {}              # optional: {sources: [hackernews], published_after: "2026-01-01", niches: [devtools]}
+    expect_empty: false      # true when no card should be relevant
+    judgments: {}            # filled after review, per card id: {card_0123abcd4567ef89: 2}

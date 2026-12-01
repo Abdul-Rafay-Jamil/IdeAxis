@@ -54,3 +54,18 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 - Corrected Compose startup, Redis non-root initialization, migration readiness, M3-to-M11 token authentication and integration test exit propagation.
 - Verified the merged baseline and reran lint, format, strict mypy and the full offline suite after the fixes. The four-service Compose stack passed all four mock outcomes, SSE and history. The default mock-marker setting was restored before stopping Compose and preserving its volume.
 - Rolled the full stack onto the isolated Calico profile. Verified migration, PostgreSQL and Redis, the default-mock public flow, two concurrent runs, idea versioning, internal auth, network denials and readiness recovery. Startup probes fixed cold-start liveness restarts. Local datastore tests and updated image scans passed. [Evidence](../evidence/batch-3a.md) · [Handoff](handoff/batch-3a.md)
+
+## Batch 3C · Knowledge base, data collection and RAG · 2026-12-02
+
+- Added M5 (`services/tools`), the only internet exit. It uses fixed connectors for three official keyless APIs and enforces robots.txt, private-address and redirect blocking, size caps, spacing, quotas, Retry-After, bounded retries, a cache, an honest User-Agent, redacted traces and an injection sanitiser.
+- Added M4 (`services/scouts`): Show HN, GitHub and DEV.to adapters, budgeted incremental paging, rate-limit stops, CronJobs and an on-demand API.
+- Added M6i/M6 (`services/kb`, `migrations_kb`): canonical-URL dedupe into cards with per-platform sources, stable `card#cN` ids, chunking, pinned BGE base embeddings (CPU ONNX), a `kb` schema with full-text + pgvector HNSW, RRF hybrid, a feature reranker with a relevance floor, source/date/niche filters, citations, coverage and a reproducible snapshot. [ADR 006](decisions/006-knowledge-base-implementation.md)
+- Collected 4,973 genuine records and built 3,541 deduplicated cards. See the [manifest](data/dataset-manifest.json) and [sources](data/sources.md).
+- M3 can now retrieve real evidence from M6. Scorers remain mocks, and those runs are labelled. M11 is unchanged.
+- Platform artifacts: three images, the Compose `kb` profile, the `k8s-knowledge` overlay and CI changes. They are not yet built or deployed. [Evidence](../evidence/batch-3c.md) · [Handoff](handoff/batch-3c.md) · [Demo](demo/demo-guide.md)
+
+### Pending
+
+- ≥20 handwritten retrieval queries (≥10 each) with human relevance judgments, measured metrics and a baseline gate.
+- Hosted CI run (pgvector tests, image scans), Rafay's live Compose/Kubernetes/Calico verification and resource measurement.
+- M7 niches (current niche tags are a provisional keyword taxonomy), M8, M9/M10 real scoring, M12, Discover and UI.

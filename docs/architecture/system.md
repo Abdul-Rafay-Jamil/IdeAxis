@@ -50,7 +50,7 @@ Internal communication uses versioned JSON over HTTP and Kubernetes Service DNS.
 | M4 | `services/scouts`. Scheduled and on-demand per-source work with rate limits and failure recovery. | M5, M6i |
 | M5 | `services/tools`. Connector policies, domain allowlist, redirect/IP validation, rate limits, robots, caching, size limits, sanitization, budget checks and hosted inference egress. | Permitted public sources and hosted model endpoint |
 | M6 | `services/kb`. Data and search API, hybrid retrieval with filters and reranking, provenance, freshness and coverage. | PostgreSQL and pgvector |
-| M6i | `jobs/ingestion`. Dedupe canonical URLs and equivalent sources, chunk, embed and upsert by stable IDs, keep run counts and freshness. | M4, M6 |
+| M6i | `services/kb/ingest.py` (runs inside M6, which holds the one embedding model; bulk loads via `services/kb/snapshot.py`). Dedupe canonical URLs and equivalent sources, chunk, embed and upsert by stable IDs, keep run counts and freshness. | M4, M6 |
 | M7 | `services/analyst`. Cluster, name and track monthly niches, classify rising/flat/saturated trends, derive gaps. | M6 snapshots and metadata |
 | M8 | `services/ideation`. Ideator, Gap Analyst and Skeptic with bounded rounds and cited objections. | M6, M7, M12; model access via M5 |
 | M9 | `services/validators`. Four parallel scorer agents with individual tools, rubrics and output schemas; six dimension outputs. | M6, M7, M10 |
@@ -65,7 +65,7 @@ Internal communication uses versioned JSON over HTTP and Kubernetes Service DNS.
 
 PostgreSQL is authoritative. M2 owns users with password hashes, profiles, ideas and versions, verdicts and dimension scores, runs, approvals, conversations and trace indexes. M6 owns cards, source URLs and dates, chunk-to-card mappings, niches, monthly statistics and ingestion runs. Use Alembic with separate schemas and database roles. Redis is a TTL cache for retrieval and verdicts. Cache keys include normalized queries/filters or idea version, profile, rubric/weight/engine revisions and data snapshot revision. Surface cache hits in the trace and UI.
 
-Use the Hacker News Firebase and GitHub REST APIs plus an approved third source (YC directory if its terms/robots permit, otherwise an approved official API). Review source terms before enabling collection. M5 applies per-domain quotas, honest User-Agent, backoff, cache and sanitization. Store public content needed for cards, with source credit and a reproducible snapshot. Fetched text is data and cannot issue model instructions.
+Batch 3C uses Show HN (official Algolia HN API), GitHub repository search (REST API) and DEV.to (official Forem API); see [sources](../data/sources.md) and [ADR 006](../decisions/006-knowledge-base-implementation.md). M5 applies per-domain quotas, honest User-Agent, backoff, cache and sanitization. Store public content needed for cards, with source credit and a reproducible snapshot. Fetched text is data and cannot issue model instructions.
 
 Use PostgreSQL full-text search for lexical matches and pgvector for embeddings. Filter by date, source and niche, combine keyword/vector ranks with reciprocal rank fusion, then rerank a small candidate set using lexical relevance and embedding similarity. Evaluate the reranker on a labelled set before considering a separate model. Preserve chunk IDs, parent card, quotes and original URL end-to-end. Maintain freshness and niche coverage. Treat copied/syndicated material as one independent origin.
 

@@ -1,0 +1,105 @@
+{
+  "built_at": "2026-12-01T21:49:19.470501+00:00",
+  "raw": {
+    "files": {
+      "devto-20261201T210359Z.jsonl": "5ada81ad6b460a8a567786ccb9ae0834be21399d25819215a6ce9a8ecb625a35",
+      "devto-20261201T210755Z.jsonl": "c483a561561aa76655d08e128542a688d92b5f74efffd39b60892dd3164a6328",
+      "github-20261201T210359Z.jsonl": "dd6a5b4822595655a8375050a0bd26941d0a382e3541d8962683064e21a24e1c",
+      "github-20261201T210609Z.jsonl": "8c636567d78839ae7d4bf0ea4a484fc991c68d971db62f235c1d2dcbdd580da8",
+      "hackernews-20261201T210359Z.jsonl": "90b712dd3f9b9ebfc67225c92520229ce156c3021b54d49dc0494f9abc64d801"
+    },
+    "unparseable_lines": 0
+  },
+  "raw_records": 4973,
+  "raw_by_source": {
+    "devto": 2154,
+    "github": 1819,
+    "hackernews": 1000
+  },
+  "unique_source_records": 3571,
+  "ingestion": {
+    "schema_version": 1,
+    "run_id": "ing_13740817987947b9",
+    "received": 4973,
+    "rejected": 0,
+    "duplicates": 1432,
+    "cards_added": 3541,
+    "cards_updated": 0,
+    "sources_added": 30,
+    "chunks_written": 3811,
+    "embedding_model": "BAAI:bge-base-en-v1.5@199291fdd1aa"
+  },
+  "cards": 3541,
+  "cards_by_primary_source": {
+    "devto": 1357,
+    "github": 1197,
+    "hackernews": 987
+  },
+  "cards_mentioning_source": {
+    "devto": 1357,
+    "github": 1197,
+    "hackernews": 988
+  },
+  "cards_on_multiple_platforms": 1,
+  "chunks": 3811,
+  "niches": {
+    "ai_ml": 1155,
+    "devtools": 801,
+    "other": 647,
+    "productivity": 566,
+    "self_hosted": 414,
+    "media": 399,
+    "data": 309,
+    "games": 269,
+    "finance": 248,
+    "education": 214,
+    "social": 205,
+    "ecommerce": 158,
+    "security": 143,
+    "health": 126,
+    "sustainability": 123,
+    "iot_hardware": 110,
+    "accessibility": 107
+  },
+  "published_years": {
+    "2008": 1,
+    "2009": 1,
+    "2010": 16,
+    "2011": 7,
+    "2012": 23,
+    "2013": 53,
+    "2014": 42,
+    "2015": 67,
+    "2016": 79,
+    "2017": 75,
+    "2018": 85,
+    "2019": 77,
+    "2020": 119,
+    "2021": 85,
+    "2022": 84,
+    "2023": 89,
+    "2024": 62,
+    "2025": 81,
+    "2026": 2495
+  },
+  "coverage": {
+    "cards": 3541,
+    "chunks": 3811,
+    "cards_by_source": {
+      "devto": 1357,
+      "github": 1197,
+      "hackernews": 988
+    },
+    "newest_published": "2026-12-01",
+    "oldest_published": "2008-03-10",
+    "last_fetched": "2026-12-01T21:08:07.988836Z",
+    "stale_cards": 0,
+    "stale_after_days": 30,
+    "embedding_model": "BAAI:bge-base-en-v1.5@199291fdd1aa"
+  },
+  "embedding_model": "BAAI:bge-base-en-v1.5@199291fdd1aa",
+  "embedding_dimension": 768,
+  "snapshot_file": "cards.jsonl.gz",
+  "snapshot_sha256": "f8a13c5ed1c7c2e2ef53a2b8a2518bae924cd947e720702718dc63d9f49953f1",
+  "snapshot_bytes": 13206842
+}

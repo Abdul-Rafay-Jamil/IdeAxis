@@ -1,0 +1,249 @@
+# M4 Scouts: an on-demand service for M3, and one scheduled CronJob per source.
+# Every scout request goes to M5 (tools); records go to M6 (kb) for ingestion.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scouts
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: scouts
+  template:
+    metadata:
+      labels:
+        app: scouts
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: scouts
+          image: ideaxis/scouts:foundation
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: scouts-config
+          env:
+            - name: IDEAXIS_SCOUTS_INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: internal-auth
+                  key: token
+          ports:
+            - name: http
+              containerPort: 8000
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 24
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            timeoutSeconds: 5
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 192Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: scouts
+spec:
+  selector:
+    app: scouts
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: scout-hackernews
+spec:
+  schedule: "15 */6 * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1800
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app: scouts
+            scout: hackernews
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: scout
+              image: ideaxis/scouts:foundation
+              imagePullPolicy: IfNotPresent
+              command: ["python", "-m", "services.scouts.collect", "--source", "hackernews", "--max-records", "300"]
+              envFrom:
+                - configMapRef:
+                    name: scouts-config
+              env:
+                - name: IDEAXIS_SCOUTS_INTERNAL_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: internal-auth
+                      key: token
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 250m
+                  memory: 192Mi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: scout-github
+spec:
+  schedule: "40 2 * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1800
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app: scouts
+            scout: github
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: scout
+              image: ideaxis/scouts:foundation
+              imagePullPolicy: IfNotPresent
+              command: ["python", "-m", "services.scouts.collect", "--source", "github", "--max-records", "300"]
+              envFrom:
+                - configMapRef:
+                    name: scouts-config
+              env:
+                - name: IDEAXIS_SCOUTS_INTERNAL_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: internal-auth
+                      key: token
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 250m
+                  memory: 192Mi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: scout-devto
+spec:
+  schedule: "10 3 * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1800
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app: scouts
+            scout: devto
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: scout
+              image: ideaxis/scouts:foundation
+              imagePullPolicy: IfNotPresent
+              command: ["python", "-m", "services.scouts.collect", "--source", "devto", "--max-records", "300"]
+              envFrom:
+                - configMapRef:
+                    name: scouts-config
+              env:
+                - name: IDEAXIS_SCOUTS_INTERNAL_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: internal-auth
+                      key: token
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 250m
+                  memory: 192Mi

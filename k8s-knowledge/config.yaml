@@ -1,0 +1,32 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tools-config
+data:
+  IDEAXIS_TOOLS_LOG_LEVEL: "INFO"
+  IDEAXIS_TOOLS_TIMEOUT_SECONDS: "10"
+  IDEAXIS_TOOLS_MAX_RESPONSE_BYTES: "2000000"
+  IDEAXIS_TOOLS_ATTEMPTS: "3"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: scouts-config
+data:
+  IDEAXIS_SCOUTS_LOG_LEVEL: "INFO"
+  IDEAXIS_SCOUTS_TOOLS_URL: "http://tools:8000"
+  IDEAXIS_SCOUTS_KB_URL: "http://kb:8000"
+  IDEAXIS_SCOUTS_ON_DEMAND_MAX_RECORDS: "30"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kb-config
+data:
+  IDEAXIS_KB_LOG_LEVEL: "INFO"
+  IDEAXIS_KB_MODELS_DIR: "/models"
+  # One ONNX thread matches the 1-CPU limit; measured query latency is ~30-40 ms at 2-4 threads.
+  IDEAXIS_KB_EMBED_THREADS: "1"
+  IDEAXIS_KB_EMBED_BATCH: "16"
+  IDEAXIS_KB_MIN_SIMILARITY: "0.55"
+  IDEAXIS_KB_STALE_AFTER_DAYS: "30"

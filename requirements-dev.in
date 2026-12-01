@@ -4,3 +4,6 @@ httpx2
 mypy
 pytest
 ruff
+
+# Retrieval benchmark files (eval/retrieval/*.yaml).
+pyyaml

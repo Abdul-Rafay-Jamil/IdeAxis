@@ -1,0 +1,4 @@
+-c requirements.txt
+-r requirements.in
+# M6 only: CPU embedding with quantized ONNX (no PyTorch, no CUDA).
+fastembed

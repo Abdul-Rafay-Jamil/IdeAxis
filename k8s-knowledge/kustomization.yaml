@@ -1,0 +1,36 @@
+# Batch 3C overlay: the base stack plus M5 (tools), M4 (scouts) and M6 (kb), with M3 switched
+# to real retrieval. Apply with `kubectl apply -k k8s-knowledge` once Postgres runs an image
+# with pgvector (see docs/architecture/platform.md, "Knowledge base"). `-k k8s` is unchanged.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: ideaxis
+resources:
+  - ../k8s
+  - config.yaml
+  - tools.yaml
+  - scouts.yaml
+  - kb.yaml
+  - kb-migrate-job.yaml
+  - network-policy.yaml
+patches:
+  # Real evidence with mock scorers. M2 must label such runs "live" to match M3.
+  - target:
+      kind: ConfigMap
+      name: orchestrator-config
+    patch: |-
+      - op: add
+        path: /data/IDEAXIS_ORCHESTRATOR_EVIDENCE_PROVIDER
+        value: "m6"
+      - op: add
+        path: /data/IDEAXIS_ORCHESTRATOR_KB_URL
+        value: "http://kb:8000"
+      - op: add
+        path: /data/IDEAXIS_ORCHESTRATOR_SCOUTS_URL
+        value: "http://scouts:8000"
+  - target:
+      kind: ConfigMap
+      name: profile-config
+    patch: |-
+      - op: replace
+        path: /data/IDEAXIS_PROFILE_EVIDENCE_MODE
+        value: "live"

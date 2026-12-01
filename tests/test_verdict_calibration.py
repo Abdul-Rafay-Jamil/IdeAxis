@@ -1,0 +1,60 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from scripts.evaluate_verdicts import (
+    CalibrationCase,
+    CalibrationSet,
+    HumanLabel,
+    load_rules,
+    measure,
+)
+from services.verdict.rules import VerdictSettings
+from shared.schemas.verdict import Decision, VerdictRequest
+
+
+def test_calibration_measures_false_go_and_candidate_changes(
+    request_data: VerdictRequest, rules: VerdictSettings, tmp_path: Path
+) -> None:
+    case = CalibrationCase(
+        case_id="synthetic_test",
+        kind="clear_no_go",
+        inputs=request_data,
+        labels=[HumanLabel(reviewer="fixture", decision=Decision.NO_GO)],
+        reconciled_decision=Decision.NO_GO,
+        reconciled_by=["fixture"],
+        reconciliation_note="Synthetic utility test only.",
+    )
+    dataset = CalibrationSet(dataset_id="test", split="tuning", cases=[case])
+    config = tmp_path / "candidate.json"
+    score_fields = {
+        "go_threshold",
+        "no_threshold",
+        "confidence_threshold",
+        "floor",
+        "weights",
+        "weights_version",
+    }
+    config.write_text(
+        json.dumps(
+            rules.model_dump(mode="json", include=score_fields)
+            | {"go_threshold": 80, "no_threshold": 75}
+        ),
+        encoding="utf-8",
+    )
+    before = measure(dataset, rules, "baseline")
+    after = measure(dataset, load_rules(config), config.stem)
+    assert before.confusion_matrix[Decision.NO_GO][Decision.GO] == 1
+    assert before.false_go_count == before.human_no_go_count == before.false_go_rate == 1
+    assert after.confusion_matrix[Decision.NO_GO][Decision.NO_GO] == 1 and after.accuracy == 1
+    assert after.false_go_rate == 0
+    no_denominator = dataset.model_copy(
+        update={
+            "cases": [case.model_copy(update={"reconciled_decision": Decision.GO})],
+        }
+    )
+    assert measure(no_denominator, rules, "baseline").false_go_rate is None
+    config.write_text("{}", encoding="utf-8")
+    with pytest.raises(ValueError, match="scoring configuration"):
+        load_rules(config)

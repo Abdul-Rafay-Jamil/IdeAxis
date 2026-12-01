@@ -31,6 +31,12 @@ spec:
           envFrom:
             - configMapRef:
                 name: verdict-config
+          env:
+            - name: IDEAXIS_VERDICT_INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: internal-auth
+                  key: token
           ports:
             - name: http
               containerPort: 8000
@@ -39,6 +45,13 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: [ALL]
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 24
           livenessProbe:
             httpGet:
               path: /health
@@ -48,6 +61,7 @@ spec:
             httpGet:
               path: /ready
               port: http
+            timeoutSeconds: 5
             periodSeconds: 5
           resources:
             requests:

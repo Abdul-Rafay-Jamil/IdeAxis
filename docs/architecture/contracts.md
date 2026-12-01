@@ -20,7 +20,7 @@ All modules exchange JSON. `shared/schemas/` is the canonical source. Top-level 
 | M1 gateway (application mode) | `POST /auth/register` (201), `POST /auth/login`, `GET/PUT /profile`, `POST /validate` (202), `GET /runs/{id}`, `GET /runs/{id}/events` (SSE), `GET /ideas`, `GET /ideas/{id}/versions`. Contracts are in `shared/schemas/api.py`. The only public entrance. |
 | M2 profile (internal) | Probes plus `/internal/*`: auth (register, login, authenticate), per-user profile, submissions, run views, events, ideas and versions, the run store used by M3, `/internal/cache/{key}` and `/internal/ratelimit`. Contracts in `shared/schemas/internal.py`. |
 | M3 orchestrator (internal) | Probes plus `POST /internal/runs/{id}/execute` (202, idempotent). |
-| M11 verdict | Same probes and OpenAPI. Internal `POST /verdict` takes a `VerdictRequest` and returns a `Verdict`. [Synthetic example](../../tests/fixtures/portfolio-verdict.json). |
+| M11 verdict | Same probes and OpenAPI. Internal `POST /verdict` takes a `VerdictRequest` and returns a `Verdict`. Full-stack clients send `X-Internal-Token`. [Synthetic example](../../tests/fixtures/portfolio-verdict.json). |
 
 Not implemented yet: `/discover`, `/runs/{id}/answer`, `/runs/{id}/approve`, `/ideas/{id}/challenge`, `/ideas/{id}/whatif`, `/compare`, `/metrics`. The guide's endpoint names are used unchanged. The only mapping is that the guide's `GET /ideas/{id}/versions` also returns each version's latest verdict.
 
@@ -62,7 +62,7 @@ Inputs and thresholds remain binary64 JSON numbers. The engine computes the exac
 
 ### Configuration
 
-`IDEAXIS_GATEWAY_LOG_LEVEL` and `IDEAXIS_VERDICT_LOG_LEVEL` accept DEBUG, INFO, WARNING or ERROR. M11 uses `IDEAXIS_VERDICT_GO_THRESHOLD`, `IDEAXIS_VERDICT_NO_THRESHOLD`, `IDEAXIS_VERDICT_FLOOR`, `IDEAXIS_VERDICT_CONFIDENCE_THRESHOLD`, `IDEAXIS_VERDICT_WEIGHTS` (JSON mapping of all goals and six integer weights each), and `IDEAXIS_VERDICT_WEIGHTS_VERSION`. Each preset must sum to 100. Kubernetes sets these via the [ConfigMaps](../../k8s/config.yaml). Native runs inherit the shell environment. Compose forwards scalar thresholds and log levels. Start a new process after changing configuration.
+`IDEAXIS_GATEWAY_LOG_LEVEL` and `IDEAXIS_VERDICT_LOG_LEVEL` accept DEBUG, INFO, WARNING or ERROR. M11 uses `IDEAXIS_VERDICT_GO_THRESHOLD`, `IDEAXIS_VERDICT_NO_THRESHOLD`, `IDEAXIS_VERDICT_FLOOR`, `IDEAXIS_VERDICT_CONFIDENCE_THRESHOLD`, `IDEAXIS_VERDICT_WEIGHTS` (JSON mapping of all goals and six integer weights each), and `IDEAXIS_VERDICT_WEIGHTS_VERSION`. Each preset must sum to 100. Kubernetes sets these via the [ConfigMaps](../../k8s/config.yaml). Full-stack deployment provides `IDEAXIS_VERDICT_INTERNAL_TOKEN` from the same secret used by M3. Isolated Verdict tests may omit it. Health and readiness remain unauthenticated. M2 readiness checks that the run schema required by migration 0002 is queryable. Redis remains optional for M2 readiness because the cache adapter falls back in memory.
 
 Application settings. Empty values count as unset. Secrets belong in the environment, Compose `.env` or Kubernetes Secrets, never in Git. Defaults are in each service's `settings.py`.
 

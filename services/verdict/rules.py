@@ -3,7 +3,7 @@
 from decimal import Decimal
 from typing import Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import SettingsConfigDict
 
 from shared.http import ServiceSettings
@@ -19,8 +19,9 @@ DEFAULT_WEIGHTS = {
 
 
 class VerdictSettings(ServiceSettings):
-    model_config = SettingsConfigDict(env_prefix="IDEAXIS_VERDICT_")
+    model_config = SettingsConfigDict(env_prefix="IDEAXIS_VERDICT_", env_ignore_empty=True)
 
+    internal_token: SecretStr | None = None
     go_threshold: float = 70
     no_threshold: float = 50
     floor: float = 1.5

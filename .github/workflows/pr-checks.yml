@@ -71,6 +71,7 @@ jobs:
           python -m pip install --only-binary=:all: --require-hashes -r requirements-dev.txt
       - name: Alembic upgrade on PostgreSQL, repositories, Redis and the Validate flow
         run: |
+          set -o pipefail
           python -m pytest tests/integration -q -rs | tee integration.log
           # A skipped test means a service was not exercised, which must not pass.
           if grep -qiE "skipped|no tests ran" integration.log; then

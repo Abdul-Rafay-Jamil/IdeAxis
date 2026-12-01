@@ -43,6 +43,7 @@ def main() -> None:
         "IDEAXIS_PROFILE_DATABASE_URL": f"sqlite:///{(workdir / 'dev.sqlite').as_posix()}",
         "IDEAXIS_PROFILE_AUTH_SECRET": secrets.token_urlsafe(48),
         "IDEAXIS_PROFILE_INTERNAL_TOKEN": token,
+        "IDEAXIS_VERDICT_INTERNAL_TOKEN": token,
         "IDEAXIS_ORCHESTRATOR_INTERNAL_TOKEN": token,
         "IDEAXIS_ORCHESTRATOR_PROFILE_URL": f"http://127.0.0.1:{profile}",
         "IDEAXIS_ORCHESTRATOR_VERDICT_URL": f"http://127.0.0.1:{verdict}",

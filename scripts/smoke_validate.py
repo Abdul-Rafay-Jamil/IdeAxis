@@ -1,7 +1,7 @@
 """Exercise the running Validate workflow over HTTP: register, profile, validate, stream, read.
 
-Start M11 and the gateway first (see README). The gateway must be configured with a database
-and auth secret. Evidence and scores are deterministic MOCK fixtures, not market research.
+Start the four-service application first (see README). Evidence and scores are deterministic
+mock fixtures. Use --default-only on a deployment with scenario markers disabled.
 """
 
 import argparse
@@ -58,6 +58,7 @@ def expect(condition: bool, message: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gateway", required=True)
+    parser.add_argument("--default-only", action="store_true", help="expect the default GO fixture")
     args = parser.parse_args()
     base = args.gateway
     email = f"smoke-{secrets.token_hex(4)}@example.com"
@@ -73,8 +74,14 @@ def main() -> None:
     status, profile = call(base, "PUT", "/profile", PROFILE, token)
     expect(status == 200 and profile["version"] == 1, "created the student profile")
 
-    for scenario, decision in (("go", "GO"), ("pivot", "PIVOT"), ("no_go", "NO-GO")):
-        idea = {"idea_text": f"Campus tutoring app [mock:{scenario}]"}
+    scenarios = [("go", "GO")]
+    if not args.default_only:
+        scenarios.extend(
+            [("pivot", "PIVOT"), ("no_go", "NO-GO"), ("insufficient", "INSUFFICIENT_EVIDENCE")]
+        )
+    for scenario, decision in scenarios:
+        marker = "" if args.default_only else f" [mock:{scenario}]"
+        idea = {"idea_text": f"Campus tutoring app{marker}"}
         status, accepted = call(base, "POST", "/validate", idea, token)
         expect(status == 202, f"accepted a Validate run ({scenario})")
         events = stream_events(base, f"/runs/{accepted['run_id']}/events", token)
@@ -85,7 +92,7 @@ def main() -> None:
         expect(run["evidence_mode"] == "mock", "run is labelled as mock evidence")
 
     status, ideas = call(base, "GET", "/ideas", None, token)
-    expect(status == 200 and len(ideas["items"]) == 3, "listed the stored ideas")
+    expect(status == 200 and len(ideas["items"]) == len(scenarios), "listed the stored ideas")
     first = ideas["items"][-1]["idea"]["id"]
     status, versions = call(base, "GET", f"/ideas/{first}/versions", None, token)
     expect(status == 200 and versions["versions"][0]["verdict"] is not None, "read versions")

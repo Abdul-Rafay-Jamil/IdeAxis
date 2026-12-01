@@ -30,19 +30,6 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python -m pytest -q
 ```
 
-Launch the gateway and internal Verdict Engine in separate terminals.
-
-```powershell
-.\.venv\Scripts\python -m uvicorn services.gateway.main:create_app --factory --port 8000 --no-access-log
-.\.venv\Scripts\python -m uvicorn services.verdict.main:create_app --factory --port 8001 --no-access-log
-```
-
-In a third terminal, run the worked example and probe both services.
-
-```powershell
-.\.venv\Scripts\python scripts/smoke.py --gateway http://127.0.0.1:8000 --verdict http://127.0.0.1:8001
-```
-
 ### Run the Validate workflow natively (no Docker)
 
 Four processes cooperate: M1 gateway, M2 profile, M3 orchestrator and M11 verdict. One command starts all of them with a throwaway SQLite file, fresh secrets, mock evidence and scenario markers enabled (development only).
@@ -52,9 +39,13 @@ Four processes cooperate: M1 gateway, M2 profile, M3 orchestrator and M11 verdic
 .\.venv\Scripts\python scripts/smoke_validate.py --gateway http://127.0.0.1:8000
 ```
 
-Interactive API docs are at `http://127.0.0.1:8000/docs`. PostgreSQL and Redis integration tests run in CI, or locally with `IDEAXIS_TEST_DATABASE_URL` and `IDEAXIS_TEST_REDIS_URL` set and `pytest tests/integration`. Configuration is listed in the [contracts](docs/architecture/contracts.md#configuration).
+Interactive API docs are at `http://127.0.0.1:8000/docs`. PostgreSQL and Redis integration tests run in CI or locally with `IDEAXIS_TEST_DATABASE_URL` and `IDEAXIS_TEST_REDIS_URL` set and `pytest tests/integration`. Use a disposable PostgreSQL test database because the fixture resets its schema, and a separate Redis logical database. [Configuration](docs/architecture/contracts.md#configuration)
 
-Both apps read environment variables. See [configuration and API details](docs/architecture/contracts.md). For Linux/macOS, use `python3.12` and `.venv/bin/python`. For Compose, Kubernetes and image checks, see the [platform runbook](docs/architecture/platform.md).
+For Linux/macOS, use `python3.12` and `.venv/bin/python`.
+
+### Run on Compose or Minikube
+
+The full Compose `app` profile starts PostgreSQL, Redis, the Alembic migration, and all four app services. Only the gateway publishes a loopback port. The Minikube procedure uses the isolated `ideaxis` context, a PostgreSQL PVC, and Calico. Use the default-only smoke option when scenario markers are disabled. [Platform runbook](docs/architecture/platform.md) · [Batch 3A evidence](evidence/batch-3a.md)
 
 ## Stack and repository
 
@@ -76,7 +67,7 @@ Both apps read environment variables. See [configuration and API details](docs/a
 3. Complete verdict stability, challenge and what-if, then train, compare and calibrate the scorer.
 4. Finish the UI, AgenticOps and evaluation gates, then verify delivery and rollback for the full system.
 
-[Progress](docs/progress.md) · [Decision records](docs/decisions) · [Requirements](docs/academic/traceability.md) · [Handoff](docs/handoff/batch-1.md)
+[Progress](docs/progress.md) · [Decision records](docs/decisions) · [Requirements](docs/academic/traceability.md) · [Handoff](docs/handoff/batch-3a.md)
 
 ## Contributors
 

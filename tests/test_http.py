@@ -4,10 +4,12 @@ from collections.abc import Callable
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from pydantic import HttpUrl
+from pydantic import HttpUrl, SecretStr
 
 from services.gateway.main import create_app as gateway_app
 from services.verdict.main import create_app as verdict_app
+from services.verdict.rules import VerdictSettings
+from shared.internal import HEADER
 from shared.schemas.verdict import VerdictRequest
 
 
@@ -56,6 +58,22 @@ def test_verdict_service_round_trip(example_payload: dict[str, object]) -> None:
         malformed = client.post("/verdict", json={"secret": "should never be in a response"})
         assert malformed.status_code == 422
         assert malformed.json() == {"error": {"code": "invalid_request"}}
+
+
+def test_configured_verdict_token_protects_calculation_only(
+    example_payload: dict[str, object],
+) -> None:
+    token = "test-token-" * 4
+    with TestClient(verdict_app(VerdictSettings(internal_token=SecretStr(token)))) as client:
+        assert client.get("/health").status_code == 200
+        assert client.get("/ready").status_code == 200
+        for headers in ({}, {HEADER: "wrong"}):
+            response = client.post("/verdict", json=example_payload, headers=headers)
+            assert response.status_code == 401
+            assert response.json() == {"error": {"code": "unauthenticated"}}
+        response = client.post("/verdict", json=example_payload, headers={HEADER: token})
+        assert response.status_code == 200
+        assert response.json()["verdict"] == "GO"
 
 
 @pytest.mark.parametrize("path", ["/health", "/ready"])

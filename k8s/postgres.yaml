@@ -48,11 +48,11 @@ spec:
               drop: [ALL]
           livenessProbe:
             exec:
-              command: ["pg_isready", "-U", "ideaxis", "-d", "ideaxis"]
+              command: ["pg_isready", "-h", "127.0.0.1", "-U", "ideaxis", "-d", "ideaxis"]
             periodSeconds: 10
           readinessProbe:
             exec:
-              command: ["pg_isready", "-U", "ideaxis", "-d", "ideaxis"]
+              command: ["pg_isready", "-h", "127.0.0.1", "-U", "ideaxis", "-d", "ideaxis"]
             periodSeconds: 5
           resources:
             requests:

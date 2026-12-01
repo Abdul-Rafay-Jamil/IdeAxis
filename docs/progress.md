@@ -29,7 +29,7 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 - Extended M1 with register, login, profile, Validate, run status, SSE events, ideas and versions, with ownership checks, rate limits, validation and the shared error envelope. Probes and Batch 1 behavior are unchanged.
 - Added the initial AgenticOps foundation: run-scoped redacted progress events and trace records for transitions, evidence, scorers, M11, retries, timeouts and cache hits.
 - Evidence and the four scorers are deterministic mocks, labelled as such in every run. No real retrieval, knowledge base or model inference was added.
-- Added PostgreSQL, Redis, migration Job, Compose `app` profile, NetworkPolicy allows and a real PostgreSQL/Redis CI job. These are unverified until Rafay runs them.
+- Added PostgreSQL, Redis, the migration Job, the Compose `app` profile, NetworkPolicy allows and real PostgreSQL/Redis CI coverage. The final Batch 2 PR later passed all seven hosted jobs.
 - Verified locally: Ruff, format, mypy and 201 passing offline tests (86 original, 115 new) plus a native two-process smoke test. See the [evidence record](../evidence/batch-2.md) and [handoff](handoff/batch-2.md).
 
 ### Pending
@@ -47,4 +47,10 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 - Security fixes: idempotency-key body binding, per-account login limit, event-stream limit, internal token on service routes, restricted terminal transitions and verdict identity checks in M2, malformed-cache handling, per-run budget cleanup.
 - Added stale-run recovery for lost hand-offs and abandoned runs.
 - Pinned PostgreSQL and Redis by digest, added images for the new services to the CI build and scan matrix, and made the integration job fail on skipped tests.
-- Verified locally: Ruff, format, mypy (68 files), 227 passing offline tests plus a native four-process smoke run. PostgreSQL, Redis, container and cluster checks remain with Rafay. See the [evidence record](../evidence/batch-2.md).
+- Verified locally: Ruff, format, mypy (68 files), 227 passing offline tests plus a native four-process smoke run. PR #4 merged at `32ea97c` after all seven jobs passed on its final head. [Batch 2 evidence](../evidence/batch-2.md) · [Hosted checks](https://github.com/Abdul-Rafay-Jamil/IdeAxis/actions/runs/46706486898)
+
+## Batch 3A · Core application integration · 2026-12-02
+
+- Corrected Compose startup, Redis non-root initialization, migration readiness, M3-to-M11 token authentication and integration test exit propagation.
+- Verified the merged baseline and reran lint, format, strict mypy and the full offline suite after the fixes. The four-service Compose stack passed all four mock outcomes, SSE and history. The default mock-marker setting was restored before stopping Compose and preserving its volume.
+- Rolled the full stack onto the isolated Calico profile. Verified migration, PostgreSQL and Redis, the default-mock public flow, two concurrent runs, idea versioning, internal auth, network denials and readiness recovery. Startup probes fixed cold-start liveness restarts. Local datastore tests and updated image scans passed. [Evidence](../evidence/batch-3a.md) · [Handoff](handoff/batch-3a.md)

@@ -403,3 +403,24 @@ def test_frozen_queries_are_detected_when_edited(tmp_path: Path) -> None:
     query.query = "habit tracker!"
     with pytest.raises(SystemExit):
         check_freeze([query], freeze)
+
+
+def test_grade_import_validates_and_updates_only_judgments(tmp_path: Path) -> None:
+    import csv
+
+    from services.kb.grades import read_grades, render
+
+    sheet = tmp_path / "candidates-x.csv"
+    with sheet.open("w", encoding="utf-8-sig", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=["query_id", "card_id", "grade"])
+        writer.writeheader()
+        writer.writerows([
+            {"query_id": "Q1", "card_id": "card_a", "grade": "2"},
+            {"query_id": "Q1", "card_id": "card_b", "grade": ""},
+            {"query_id": "Q1", "card_id": "card_c", "grade": "3"},
+            {"query_id": "Q1", "card_id": "card_d", "grade": "0"},
+        ])  # fmt: skip
+    grades, problems = read_grades([sheet])
+    assert grades == {"Q1": {"card_a": 2, "card_d": 0}}
+    assert len(problems) == 2 and "no grade" in problems[0] and "not 0, 1 or 2" in problems[1]
+    assert render(grades["Q1"]) == "{card_a: 2, card_d: 0}"

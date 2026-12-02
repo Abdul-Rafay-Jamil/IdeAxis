@@ -16,6 +16,8 @@ are never mixed into this file.
   - `hard`: vague, ambiguous or off-topic, including at least 2 queries that should return nothing.
 - Write the query first, before looking at any search results, so the judgments are unbiased.
 
+> **Current state:** the 20 queries are frozen and the candidate sheets exist. Follow [GRADING.md](GRADING.md).
+
 ## Workflow
 1. Write the queries in `queries.human.yaml` using the template. Leave `judgments` empty.
 2. Run `python -m scripts.eval_candidates`. It writes `candidates.md`: the top results from every

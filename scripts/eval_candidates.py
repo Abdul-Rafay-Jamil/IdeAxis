@@ -10,7 +10,7 @@ import argparse
 import hashlib
 from pathlib import Path
 
-from services.kb.evaluation import MODES, load_benchmark
+from services.kb.evaluation import MODES, check_freeze, load_benchmark
 from services.kb.local import open_knowledge_base
 from shared.schemas.kb import SearchHit, SearchRequest
 
@@ -24,6 +24,7 @@ def main() -> None:
     parser.add_argument("--depth", type=int, default=8)
     args = parser.parse_args()
     queries = load_benchmark(args.queries)
+    check_freeze(queries, args.queries.with_name("FREEZE.md"))
     if not queries:
         raise SystemExit("No filled-in queries yet. Write them in queries.human.yaml first.")
     retriever, _, backend = open_knowledge_base()

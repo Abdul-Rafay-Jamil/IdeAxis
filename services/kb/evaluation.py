@@ -55,6 +55,34 @@ def load_benchmark(path: Path) -> list[BenchmarkQuery]:
     return queries
 
 
+def queries_fingerprint(queries: Sequence[BenchmarkQuery]) -> str:
+    """SHA-256 over the frozen parts of every query (never the judgments)."""
+    import hashlib
+    import json
+
+    frozen = [
+        [
+            q.id,
+            q.author,
+            q.query,
+            q.filters.model_dump(mode="json", exclude_defaults=True),
+            q.expect_empty,
+        ]
+        for q in sorted(queries, key=lambda q: q.id)
+    ]
+    return hashlib.sha256(json.dumps(frozen, sort_keys=True).encode()).hexdigest()
+
+
+def frozen_fingerprint(freeze_file: Path) -> str | None:
+    """The fingerprint recorded in FREEZE.md, or None when the file is absent."""
+    if not freeze_file.exists():
+        return None
+    for line in freeze_file.read_text(encoding="utf-8").splitlines():
+        if line.startswith("fingerprint:"):
+            return line.split(":", 1)[1].strip().strip("`")
+    return None
+
+
 def recall_at(ranked: Sequence[str], grades: dict[str, int], k: int) -> float | None:
     relevant = {card for card, grade in grades.items() if grade >= 1}
     if not relevant:
@@ -115,3 +143,13 @@ def evaluate(
             "top_k": per_query,
         }
     return results
+
+
+def check_freeze(queries: Sequence[BenchmarkQuery], freeze_file: Path) -> None:
+    """Exit with a clear message if the queries changed after they were frozen."""
+    expected = frozen_fingerprint(freeze_file)
+    if expected is not None and expected != queries_fingerprint(queries):
+        raise SystemExit(
+            "queries.human.yaml no longer matches the frozen fingerprint in FREEZE.md. "
+            "Revert the edit, or re-freeze deliberately and record why."
+        )

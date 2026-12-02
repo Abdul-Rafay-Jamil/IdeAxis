@@ -389,3 +389,17 @@ def test_stemming_matches_word_forms() -> None:
     assert stem("procrastinating") == stem("procrastination") == "procrastinat"
     assert stem("tracking") == stem("tracker") == stem("tracks") == "track"
     assert stem("chess") == "chess" and stem("app") == "app"
+
+
+def test_frozen_queries_are_detected_when_edited(tmp_path: Path) -> None:
+    from services.kb.evaluation import check_freeze, queries_fingerprint
+
+    query = BenchmarkQuery("q1", "a", "keyword", "habit tracker", SearchFilters(), False)
+    freeze = tmp_path / "FREEZE.md"
+    freeze.write_text(f"fingerprint: `{queries_fingerprint([query])}`\n")
+    check_freeze([query], freeze)
+    query.judgments = {"card_x": 2}  # judgments are not part of the freeze
+    check_freeze([query], freeze)
+    query.query = "habit tracker!"
+    with pytest.raises(SystemExit):
+        check_freeze([query], freeze)

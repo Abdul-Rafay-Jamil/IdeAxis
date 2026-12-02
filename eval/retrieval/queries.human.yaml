@@ -1,11 +1,30 @@
 # HUMAN-AUTHORED queries only. Do not add tool-generated queries here.
-# Fill in `query` and `author`; leave `judgments` empty until candidates are generated.
+# Source of the wording: the 20 queries approved by both developers (Abdul Rafay Jamil: R01-R10,
+# Momin: M01-M10) and handed to the tooling on 2026-12-03. Wording is verbatim. Frozen before any
+# candidate was generated; see eval/retrieval/FREEZE.md. Do not edit `query`, `filters` or
+# `expect_empty` after the freeze. Only `judgments` is filled in, by a human.
+#
+# `type` is a descriptive label added by the tooling, not by the authors:
+#   keyword | semantic | domain | filtered | hard   (hard = vague, conversational or expected-empty)
 version: 1
 queries:
-  - id: q01
-    author: momin            # momin | rafay
-    type: keyword            # keyword | semantic | domain | filtered | hard
-    query: ""                # written by the human author
-    filters: {}              # optional: {sources: [hackernews], published_after: "2026-01-01", niches: [devtools]}
-    expect_empty: false      # true when no card should be relevant
-    judgments: {}            # filled after review, per card id: {card_0123abcd4567ef89: 2}
+  - {id: R01, author: rafay, type: domain, query: "Open-source alternatives to Postman for API testing.", filters: {}, expect_empty: false, judgments: {}}
+  - {id: R02, author: rafay, type: semantic, query: "Is there a tool that can automatically find bugs in my code before I push it to GitHub?", filters: {}, expect_empty: false, judgments: {}}
+  - {id: R03, author: rafay, type: domain, query: "Tools that help developers monitor Docker containers and Kubernetes applications.", filters: {}, expect_empty: false, judgments: {}}
+  - {id: R04, author: rafay, type: domain, query: "Self-hosted password managers for small development teams.", filters: {}, expect_empty: false, judgments: {}}
+  - {id: R05, author: rafay, type: semantic, query: "How can students run large language models on laptops without powerful GPUs?", filters: {}, expect_empty: false, judgments: {}}
+  - {id: R06, author: rafay, type: filtered, query: "Find open-source personal expense tracking applications.", filters: {sources: [github]}, expect_empty: false, judgments: {}}
+  - {id: R07, author: rafay, type: filtered, query: "AI coding assistants introduced during 2026.", filters: {published_after: "2026-01-01", published_before: "2026-12-02"}, expect_empty: false, judgments: {}}
+  - {id: R08, author: rafay, type: semantic, query: "Software that helps visually impaired people navigate websites.", filters: {}, expect_empty: false, judgments: {}}
+  - {id: R09, author: rafay, type: semantic, query: "Tools for making websites usable without an internet connection.", filters: {}, expect_empty: false, judgments: {}}
+  - {id: R10, author: rafay, type: hard, query: "Traditional methods of restoring eighteenth-century antique wooden furniture.", filters: {}, expect_empty: true, judgments: {}}
+  - {id: M01, author: momin, type: semantic, query: "Alternatives to Notion for managing student notes and assignments.", filters: {}, expect_empty: false, judgments: {}}
+  - {id: M02, author: momin, type: hard, query: "I want to build an app that turns long lecture recordings into short study notes. Are there similar projects?", filters: {}, expect_empty: false, judgments: {}}
+  - {id: M03, author: momin, type: domain, query: "Applications that help people identify plant diseases from pictures.", filters: {}, expect_empty: false, judgments: {}}
+  - {id: M04, author: momin, type: domain, query: "Tools that automatically generate subtitles for videos.", filters: {}, expect_empty: false, judgments: {}}
+  - {id: M05, author: momin, type: domain, query: "Browser extensions that reduce distractions while studying.", filters: {}, expect_empty: false, judgments: {}}
+  - {id: M06, author: momin, type: filtered, query: "How are developers building AI-powered customer support chatbots?", filters: {sources: [devto]}, expect_empty: false, judgments: {}}
+  - {id: M07, author: momin, type: filtered, query: "Open-source tools for building recommendation systems in 2026.", filters: {published_after: "2026-01-01", published_before: "2026-12-02"}, expect_empty: false, judgments: {}}
+  - {id: M08, author: momin, type: domain, query: "Apps that help households track electricity usage and reduce energy waste.", filters: {}, expect_empty: false, judgments: {}}
+  - {id: M09, author: momin, type: domain, query: "Multiplayer browser games that people can play together without installing anything.", filters: {}, expect_empty: false, judgments: {}}
+  - {id: M10, author: momin, type: hard, query: "Traditional techniques for hand-weaving ceremonial carpets in the fifteenth century.", filters: {}, expect_empty: true, judgments: {}}

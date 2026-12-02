@@ -15,7 +15,7 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-from services.kb.evaluation import MODES, evaluate, load_benchmark
+from services.kb.evaluation import MODES, check_freeze, evaluate, load_benchmark
 from services.kb.local import open_knowledge_base
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,6 +31,7 @@ def main() -> int:
     parser.add_argument("--tolerance", type=float, default=0.02)
     args = parser.parse_args()
     queries = load_benchmark(args.queries)
+    check_freeze(queries, args.queries.with_name("FREEZE.md"))
     judged = [q for q in queries if q.judgments or q.expect_empty]
     if len(judged) < 20:
         print(

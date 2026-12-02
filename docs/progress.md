@@ -54,3 +54,10 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 - Corrected Compose startup, Redis non-root initialization, migration readiness, M3-to-M11 token authentication and integration test exit propagation.
 - Verified the merged baseline and reran lint, format, strict mypy and the full offline suite after the fixes. The four-service Compose stack passed all four mock outcomes, SSE and history. The default mock-marker setting was restored before stopping Compose and preserving its volume.
 - Rolled the full stack onto the isolated Calico profile. Verified migration, PostgreSQL and Redis, the default-mock public flow, two concurrent runs, idea versioning, internal auth, network denials and readiness recovery. Startup probes fixed cold-start liveness restarts. Local datastore tests and updated image scans passed. [Evidence](../evidence/batch-3a.md) · [Handoff](handoff/batch-3a.md)
+
+## Batch 3B · Deterministic verdict analysis · 2026-12-02
+
+- Extended M11 with deterministic 14-scenario sensitivity, stability, accepted critic adjustments and a minimum score-only GO proposal or blocker. Every scenario uses the base gates and verdict calculation. The default HTTP contract remains compatible with M3 and M2.
+- Added protected internal analysis and an evaluation utility that compares explicit rulesets against reconciled human labels. The shipped weights and thresholds still use the starting configuration.
+- Verified the worked example and enhanced endpoints natively. See exact checks and coverage in the [evidence](../evidence/batch-3b.md), plus the [demo](demo/verdict.md) and [handoff](handoff/batch-3b.md).
+- Remaining work includes real retrieval and scorers, public challenge and apply-and-rerun workflows, the browser card, independent human labels and calibration.

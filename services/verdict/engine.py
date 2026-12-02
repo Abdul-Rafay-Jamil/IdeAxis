@@ -1,5 +1,6 @@
 """Pure deterministic verdict calculation for evidence and scorer outputs."""
 
+from collections.abc import Mapping
 from fractions import Fraction
 from math import nextafter
 
@@ -14,6 +15,12 @@ from shared.schemas.verdict import (
     Versions,
 )
 
+GO_FLOOR_DIMENSIONS: tuple[Dimension, ...] = tuple(
+    dim for dim in Dimension if dim != Dimension.LEARNING
+)
+DUPLICATE_SCORE_MINIMUM = 3
+MAX_SCORE = 5
+
 
 def wire_value(value: Fraction) -> float:
     """Preserve inclusive threshold comparisons when emitting a JSON number."""
@@ -23,11 +30,19 @@ def wire_value(value: Fraction) -> float:
     return nearest
 
 
-def evaluate(request: VerdictRequest, settings: VerdictSettings) -> Verdict:
+def evaluate(
+    request: VerdictRequest,
+    settings: VerdictSettings,
+    *,
+    weights: Mapping[Dimension, Fraction] | None = None,
+) -> Verdict:
     scores_by_dimension = {score.dimension: score for score in request.scores}
     scores = [scores_by_dimension[dim] for dim in Dimension if dim in scores_by_dimension]
     thresholds = settings.thresholds
-    weights = settings.weights[request.profile.goal]
+    if weights is None:
+        weights = {
+            dim: Fraction(weight) for dim, weight in settings.weights[request.profile.goal].items()
+        }
     origins = {item.independent_source_id: item.source for item in request.evidence}
     gates = Gates()
     verdict = Verdict(
@@ -81,7 +96,7 @@ def evaluate(request: VerdictRequest, settings: VerdictSettings) -> Verdict:
         if differentiation is None:
             verdict.reason = "A differentiation score is required to assess the duplicate gate."
             return verdict
-        if differentiation.score < 3:
+        if differentiation.score < DUPLICATE_SCORE_MINIMUM:
             gates.duplicate = GateStatus.FAIL
             verdict.verdict = Decision.NO_GO
             verdict.reason = (
@@ -96,13 +111,7 @@ def evaluate(request: VerdictRequest, settings: VerdictSettings) -> Verdict:
         verdict.reason = f"Missing evidence-backed scores for {', '.join(missing)}."
         return verdict
 
-    weighted_total = (
-        sum(
-            (Fraction(str(score.score)) * weights[score.dimension] for score in scores),
-            Fraction(0),
-        )
-        / 5
-    )
+    weighted_total = weighted_score({item.dimension: item.score for item in scores}, weights)
     mean_confidence = sum((Fraction(str(score.confidence)) for score in scores), Fraction(0)) / 6
     confidence = Fraction(7, 10) * mean_confidence + Fraction(3, 50) * min(len(origins), 5)
     verdict.score = wire_value(weighted_total)
@@ -116,7 +125,7 @@ def evaluate(request: VerdictRequest, settings: VerdictSettings) -> Verdict:
     floor_breaches = [
         score.dimension.value
         for score in scores
-        if score.dimension != Dimension.LEARNING and score.score < thresholds.floor
+        if score.dimension in GO_FLOOR_DIMENSIONS and score.score < thresholds.floor
     ]
     if verdict.score >= thresholds.T_go and not floor_breaches:
         verdict.verdict = Decision.GO
@@ -130,3 +139,12 @@ def evaluate(request: VerdictRequest, settings: VerdictSettings) -> Verdict:
         verdict.verdict = Decision.NO_GO
         verdict.reason = "Score is below the NO-GO threshold."
     return verdict
+
+
+def weighted_score(
+    scores: Mapping[Dimension, float], weights: Mapping[Dimension, Fraction]
+) -> Fraction:
+    return (
+        sum((Fraction(str(scores[dim])) * weights[dim] for dim in Dimension), Fraction(0))
+        / MAX_SCORE
+    )

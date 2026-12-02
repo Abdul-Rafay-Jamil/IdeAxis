@@ -7,9 +7,10 @@ Assign work through issues. Update confirmed hours and links after each reviewed
 | Planned module ownership | Shared contracts, architecture, M2/M3 integration, M11, M14 and deployment. | Major M1 application work and M4–M10/M12 AI and data work, with shared M3/M13 integration. |
 | Batch 1 | Delivered the Codex-assisted foundation in merged PR #2. | Approved PR #2. |
 | Batch 2 | Approved PR #4. | Implemented the Claude Code-assisted M1/M2/M3 backend, mock adapters, tests and docs in merged PR #4. |
-| Batch 3A | Codex-assisted platform integration, runtime verification and documentation on `feat/platform-integration`. | Review pending. |
-| PRs authored | [#2](https://github.com/Abdul-Rafay-Jamil/IdeAxis/pull/2) | [#4](https://github.com/Abdul-Rafay-Jamil/IdeAxis/pull/4) |
-| PRs reviewed | Approved [#4](https://github.com/Abdul-Rafay-Jamil/IdeAxis/pull/4) | Approved [#2](https://github.com/Abdul-Rafay-Jamil/IdeAxis/pull/2) |
+| Batch 3A | Codex-assisted platform integration, runtime verification and documentation in merged PR #6. | Approved PR #6. |
+| Batch 3B | Codex-assisted M11 analysis, calibration preparation, native verification and documentation on `feat/verdict-completion`. | Review pending local handoff. |
+| PRs authored | [#2](https://github.com/Abdul-Rafay-Jamil/IdeAxis/pull/2), [#6](https://github.com/Abdul-Rafay-Jamil/IdeAxis/pull/6) | [#4](https://github.com/Abdul-Rafay-Jamil/IdeAxis/pull/4) |
+| PRs reviewed | Approved [#4](https://github.com/Abdul-Rafay-Jamil/IdeAxis/pull/4) | Approved [#2](https://github.com/Abdul-Rafay-Jamil/IdeAxis/pull/2), [#6](https://github.com/Abdul-Rafay-Jamil/IdeAxis/pull/6) |
 | Approximate human hours | Awaiting self-report. | Awaiting self-report. |
 
 Keep roll numbers and signatures in the private submission copy.

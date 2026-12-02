@@ -8,7 +8,7 @@ IdeAxis helps students pick a software project that fits their goals and capacit
 
 **Validate works end to end on mocked evidence.** A student can register, log in, keep a versioned profile, submit an idea, watch a live progress stream and receive a GO, PIVOT, NO-GO or INSUFFICIENT EVIDENCE verdict computed by the deterministic Verdict Engine (M11). Ideas, versions, runs and verdicts are stored in PostgreSQL, results are cached in Redis with version-aware keys, and every run is traced.
 
-**Evidence and scoring are deterministic fixtures in this release.** Runs are labelled `evidence_mode: "mock"` and must not be read as market research. Real public-source retrieval, the knowledge base, the fine-tuned scoring model, Discover, the browser UI and the remaining M11 features (sensitivity, what-if, challenge, calibration) are still to come. See the [requirement matrix](docs/academic/traceability.md).
+**Evidence and scoring are deterministic fixtures in this release.** Runs are labelled `evidence_mode: "mock"`. M11 reports stability and supports internal what-if proposals and accepted-objection adjustments. Real retrieval and scoring, Discover, the browser UI, public challenge and apply-and-rerun workflows, and human calibration are pending. [M11 demo](docs/demo/verdict.md) · [Requirement matrix](docs/academic/traceability.md)
 
 ## How the product will work
 
@@ -64,7 +64,7 @@ The full Compose `app` profile starts PostgreSQL, Redis, the Alembic migration, 
 
 1. Connect the API, profile persistence and workflow state using mocked scorer and evidence ports.
 2. Add controlled collection, searchable evidence, niche analytics, agent debate and evidence-backed scoring.
-3. Complete verdict stability, challenge and what-if, then train, compare and calibrate the scorer.
+3. Connect the browser verdict card, critic and what-if version workflow to M11. Train and compare the scorer, then calibrate M11 with human-reviewed examples.
 4. Finish the UI, AgenticOps and evaluation gates, then verify delivery and rollback for the full system.
 
 [Progress](docs/progress.md) · [Decision records](docs/decisions) · [Requirements](docs/academic/traceability.md) · [Handoff](docs/handoff/batch-3a.md)

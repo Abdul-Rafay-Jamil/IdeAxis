@@ -46,3 +46,16 @@ no runtime downloads.
 **Consequences** · One model in memory (M6), shared by ingestion and queries. The M6 pod needs
 about 0.75–1 GiB, so the full stack on the 8 GB laptop is tight and must be measured by Rafay.
 Niche tags are a provisional keyword taxonomy until M7 clusters exist.
+
+## Addendum · measured result (2026-12-03)
+
+On the 18 judged queries of the frozen benchmark (development evaluation, in-memory backend),
+plain RRF hybrid scored best: Recall@5 0.538, MRR 0.928, nDCG@5 0.660. The feature reranker
+scored 0.487, 0.888 and 0.611, **below plain hybrid**, with keyword 0.427, 0.787, 0.558 and
+semantic 0.435, 0.824, 0.560. With 18 queries and AI-assisted first-pass grades the gaps are
+suggestive, not conclusive. The reranker's weights and the relevance floor were set before the
+benchmark and were deliberately not tuned on it. The reranking stage is kept because the project
+requires hybrid search with reranking and because it adds the relevance floor and per-signal
+explanations, but we do not claim it improves ranking. A cross-encoder reranker, evaluated on a
+larger and independently graded benchmark, is the follow-up. See
+`eval/retrieval/RESULTS.md` and `METHODOLOGY.md`.

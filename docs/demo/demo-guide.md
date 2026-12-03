@@ -15,7 +15,7 @@ or **prerecorded**.
 | 5. Embeddings and storage | "Each chunk has a 768-number BGE vector, stored in PostgreSQL with pgvector next to a full-text index." | Command 6 (coverage), `migrations_kb/versions/kb0001_initial.py` |
 | 6. Search modes | "Keyword finds words, semantic finds meaning, hybrid fuses both, and reranking re-scores the top 30." | Commands 7, 8, 9: same query, compare the lists and the `signals` |
 | 7. Filters, links, empty | "Filter by source, date or niche. Every hit links to its source. Nonsense returns nothing, with a reason." | Commands 10, 11, open a URL |
-| 8. Quality | "We wrote 20+ queries ourselves and graded the results." | Command 13 table (only after the human benchmark is done) |
+| 8. Quality | "We wrote 20 queries ourselves. First-pass grades were AI-assisted and both of us reviewed and corrected them; hybrid scored best and our reranker did not beat it. This is a development evaluation." | `eval/retrieval/RESULTS.md` and `METHODOLOGY.md`, or command 13 |
 | 9. Validate | "M3 now cites real cards. The scorers are still mocks and the run says so. M11 still decides alone." | Command 14, or on Rafay's stack: a run whose `notice` says real evidence, mock scorers |
 | 10. Insufficient evidence | "No relevant evidence means no fake evidence: the verdict is INSUFFICIENT_EVIDENCE." | Command 15 |
 
@@ -27,5 +27,5 @@ or **prerecorded**.
 | Evidence ids and URLs in a live Validate run | Real |
 | Dimension scores (four scorers) | **Mock** (`mock-scorer@v1`) |
 | Verdict | Real M11 rules applied to mock scores, so it is **not** a real judgement |
-| Retrieval metrics | Pending human queries and judgments |
+| Retrieval metrics | Measured on the judged pool (development evaluation). First-pass grades AI-assisted, reviewed by both developers, 10-row cross-review. Extra candidates unjudged. |
 | Cluster deployment of M4–M6 | Pending Rafay's verification |

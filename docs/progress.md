@@ -73,7 +73,7 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 
 ### Pending
 
-- Retrieval benchmark: the 20 queries are frozen and carry AI-assisted preliminary grades, reviewed and corrected by the developers (19 corrections). Pending: blind cross-review, review of 328 extra candidates, then import, measured metrics and the baseline gate. See `eval/retrieval/METHODOLOGY.md`.
+- Retrieval benchmark measured on the judged pool (development evaluation): 20 frozen queries, AI-assisted first-pass grades reviewed and corrected by the developers (19 corrections), 10-row cross-review (8/10 exact, 9/10 relevant-or-not). Hybrid best (Recall@5 0.538, MRR 0.928, nDCG@5 0.660); the reranker did not improve on it (0.487, 0.888, 0.611). Development regression baseline recorded, not a final human-evaluated baseline. Pending: human judgments of 100 extra candidates, hosted CI, Rafay's platform checks. See `eval/retrieval/METHODOLOGY.md` and `RESULTS.md`.
 - Hosted CI run (pgvector tests, image scans), Rafay's live Compose/Kubernetes/Calico verification and resource measurement.
 - M7 niches (current niche tags are a provisional keyword taxonomy), M8, M9/M10 real scoring, M12, Discover and UI.
 - Reconcile the 3B M11 analysis outputs with real evidence once real scorers exist.

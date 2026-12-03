@@ -65,19 +65,22 @@ The full manifest, with raw-file checksums, is committed at `docs/data/dataset-m
 
 ## 4. Automated tests
 
-Final local run (after all fixes): `ruff check .` passed, `ruff format --check .` reported 133 files
-already formatted, `mypy` (strict) found no issues in 102 source files, and `pytest -q` gave **336 passed, 2 skipped** in 135 s.
+Final local run (2026-12-04, after merging Batch 3B and finishing the evaluation tooling):
+`ruff check .` passed; `ruff format --check .` reported 162 files already formatted; strict
+`mypy` found no issues in 118 source files; `pytest -q` gave **380 passed, 2 skipped** in 85 s.
 The 2 skipped modules are `tests/integration/test_postgres_redis.py` and
-`tests/integration/test_kb_pgvector.py`, which need real PostgreSQL/pgvector and Redis and
-run in hosted CI. Baseline before the batch: 229 passed. New: 107 tests (`test_tools.py` 48,
-`test_scouts.py` 16, `test_kb.py` 32, `test_kb_provider.py` 11), plus the pgvector module.
+`tests/integration/test_kb_pgvector.py`, which need real PostgreSQL/pgvector and Redis and run
+in hosted CI. The 380 include Rafay's Batch 3B M11 tests and the M3-with-real-M11 flows.
+Before Batch 3C the suite had 229 passing tests. Other checks run: `scripts.eval_import_grades
+--check` (291 grades, 0 missing), `scripts.eval_crosscheck compare` (8/10, 9/10),
+`scripts.eval_retrieval --gate` (passed), `scripts.kb_verify` (12/12), `docker compose --profile
+app --profile kb config -q` (valid), `kubectl kustomize` (29 base resources, 50 in the overlay).
+actionlint is not installed here, so the workflow was only parsed as YAML.
 
-`docker compose --profile app --profile kb config -q` is valid, and the `app` profile still lists
-the same 7 services. `kubectl kustomize k8s` renders 29 resources (unchanged) and
-`kubectl kustomize k8s-knowledge` renders 50. actionlint is not installed here, so the
-workflow was only YAML-parsed.
+Retrieval sanity checks on development queries (not the benchmark) are in section 4b. The
+recorded benchmark metrics are in section 5b.
 
-### Real-model retrieval sanity checks (development queries, NOT the benchmark)
+## 4b. Real-model retrieval sanity checks (development queries, NOT the benchmark)
 
 Memory backend loaded from the snapshot in 5.7 s. Semantic and hybrid queries took about
 0.1–0.5 s (numpy cosine over 3,811 vectors plus one BGE query embedding). Observations with BGE base:
@@ -110,18 +113,59 @@ Memory backend loaded from the snapshot in 5.7 s. Semantic and hybrid queries to
   cache so a late failure cannot discard finished embeddings.
 - `#` in `/internal/evidence/{id}` must be percent-encoded. This is documented and tested.
 
-## 5b. Retrieval benchmark status (no metrics yet)
+## 5b. Retrieval benchmark (development evaluation)
 
-- 20 human-approved queries frozen (fingerprint in `eval/retrieval/FREEZE.md`). 145 and 146
-  pooled candidates (four modes, de-duplicated, modes hidden).
-- First-pass grades were supplied by the developers as AI-assisted preliminary grades,
-  recorded unchanged in commit `d57b76b`. Momin and Rafay reviewed them and agreed 19
-  corrections (`b32d61a`, `aba47a8`). The record is `eval/retrieval/METHODOLOGY.md`. This is
-  not independent human grading.
-- Blind cross-review sheets (5 rows each) exist and are **ungraded**. No agreement figure.
-- 60 deeper searches were **executed** (`python -m scripts.eval_extra_search`, 2026-12-03 UTC,
-  logged in `extra-searches.csv`) and found 328 cards in neither sheet. They are ungraded.
-- Grades are **not imported** and **no Recall, MRR or nDCG has been computed**.
+Full method, provenance and limits: `eval/retrieval/METHODOLOGY.md`. Per-query tables:
+`eval/retrieval/RESULTS.md`. Baseline: `eval/retrieval/baseline.json`.
+
+- 20 frozen, human-approved queries (fingerprint `c4453935...3d2`, checked by every script).
+  291 pooled candidates (145 M, 146 R). Grades: 161 zero, 95 one, 35 two.
+- Grades began as developer-supplied **AI-assisted preliminary grades** (commit `d57b76b`),
+  reviewed and corrected by Momin and Rafay (19 corrections, `b32d61a`, `aba47a8`). This is not
+  independent human grading.
+- **Cross-review:** 10 rows, reported by Momin as submitted by each developer, presented outside
+  the repo. Agreement recomputed by `scripts.eval_crosscheck compare`: Momin 4/5 exact and 4/5
+  relevant-or-not, Rafay 4/5 and 5/5, combined **8/10 and 9/10**, matching the reported figures.
+  Disagreements (R03 kubeedge, M04 youtube) were reconciled to the query author's grade.
+- **Additional searches:** 60 executed (2026-12-03 UTC), 328 cards found outside both sheets,
+  100 in `extra-review.csv`. **Not judged by anyone.** Recall is therefore against the judged
+  pool, not corpus-level recall.
+- Grades imported (`eval_import_grades`: 291 grades, 0 missing, 0 duplicates, only `judgments`
+  changed). Metrics from `python -m scripts.eval_retrieval` on the in-memory snapshot backend:
+
+| Mode | Recall@5 | MRR | nDCG@5 | Abstains on R10/M10 | Filter violations | Latency median / p95 |
+| --- | --- | --- | --- | --- | --- | --- |
+| keyword | 0.427 | 0.787 | 0.558 | 0/2 | 0 | 357 / 456 ms |
+| semantic | 0.435 | 0.824 | 0.560 | 2/2 | 0 | 207 / 243 ms |
+| hybrid | **0.538** | **0.928** | **0.660** | 2/2 | 0 | 589 / 644 ms |
+| hybrid + rerank | 0.487 | 0.888 | 0.611 | 2/2 | 0 | 561 / 616 ms |
+
+- **Best mode:** plain hybrid on all three metrics. **The feature reranker did not help on this
+  benchmark**: it scored below plain hybrid (Recall@5 -0.051, MRR -0.040, nDCG@5 -0.049), though
+  with 18 queries these gaps are not statistically meaningful. Against plain hybrid it raised nDCG@5
+  on R03, R04, R05 and M04 and Recall@5 on R02, R03 and M08, and lowered them on others (for
+  example R06, R07, R08, M02, M05, M07 and M09). No threshold or weight was
+  changed in response. A cross-encoder (ADR 006) is the next candidate if reranking is to show a
+  benefit.
+- **Expected-empty:** keyword returned 10 near-miss cards for both R10 and M10 (it has no
+  relevance floor); semantic, hybrid and hybrid+rerank returned none.
+- **Filters:** 0 violations across the filtered queries R06 (GitHub), M06 (DEV.to), R07 and
+  M07 (2026-01-01 to 2026-12-02) in every mode.
+- **Hardest query:** M07 (date-filtered, "open-source tools for building recommendation systems"):
+  hybrid+rerank Recall@5 0 and MRR 0.143, with only three weakly relevant cards (all grade 1).
+- **Baseline:** `development_regression_baseline`, hybrid+rerank Recall@5 0.487, MRR 0.888
+  (nDCG@5 0.611), tolerance 0.02, bound to the query fingerprint, the snapshot SHA-256
+  `f8a13c5e...53f1` and model `BAAI:bge-base-en-v1.5@199291fdd1aa`. **Not** a final human-evaluated
+  baseline (`final_human_evaluation_complete: false`). `--gate` passed against it.
+
+## 5c. Dataset and citation verification
+
+`python -m scripts.kb_verify` on the real snapshot: 12 of 12 checks passed. 3,541 cards,
+3,811 chunks, one model and dimension (768), every card has a chunk and a source row, every
+primary URL is on its platform, 0 duplicate canonical primary URLs, the first 500 chunk ids
+resolve, 40 probe hits all resolve to stored chunks, the source and date filters hold, and a
+nonsense query abstains with a reason ("30 candidate(s) fell below the relevance floor").
+Insufficient-evidence handling end to end is covered by `tests/test_kb_provider.py`.
 
 ## 6. Not executed here (pending)
 
@@ -129,4 +173,5 @@ Memory backend loaded from the snapshot in 5.7 s. Semantic and hybrid queries to
 - PostgreSQL/pgvector integration tests (`tests/integration/test_kb_pgvector.py`, hosted CI).
 - Compose `kb` profile, `k8s-knowledge` rollout, NetworkPolicy egress tests and resource
   measurement (Rafay).
-- Retrieval metrics: they need the handwritten queries and human relevance judgments.
+- Human judgment of the 100 extra candidates, and any independent re-grading beyond the 10-row
+  cross-review. The measured metrics are a development evaluation until then.

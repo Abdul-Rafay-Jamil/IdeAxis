@@ -21,7 +21,10 @@ the data lives elsewhere.
 | 10 | Filters | `python -m scripts.kb_search "budget app" --source devto --after 2026-01-01 --niche finance` | No |
 | 11 | Empty result with a reason | `python -m scripts.kb_search "submarine sonar firmware for whales"` | No |
 | 12 | Evidence links | the URL printed under each hit; open one in a browser | Browser only |
-| 13 | Retrieval metrics (after human judgments) | `python -m scripts.eval_retrieval` | No |
+| 13 | Retrieval metrics, per-query tables, best mode | `python -m scripts.eval_retrieval --report eval/retrieval/RESULTS.md` (see also `RESULTS.md`) | No |
+| 13b | Regression gate | `python -m scripts.eval_retrieval --gate` | No |
+| 13c | Cross-review agreement | `python -m scripts.eval_crosscheck compare` | No |
+| 13d | Dataset, id, filter and citation integrity | `python -m scripts.kb_verify` | No |
 | 14 | M3 with real evidence, mock scores | `python -m pytest tests/test_kb_provider.py -q -k live_run` | No |
 | 15 | Insufficient evidence path | `python -m pytest tests/test_kb_provider.py -q -k insufficient` | No |
 | 16 | Full stack (Rafay's machine) | `docker compose --profile app --profile kb up -d` then submit an idea; the run's `notice` says *real evidence, mock scorers* | Only M5 |

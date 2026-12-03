@@ -69,6 +69,19 @@ We each wrote at least 10 real queries (`eval/retrieval/queries.human.yaml`), gr
 candidate cards ourselves (0/1/2), and the script computes Recall@5, MRR and nDCG@5 for every mode
 (`services/kb/evaluation.py`). The baseline then becomes a regression gate.
 
+**Did reranking improve results? What are your actual numbers?**
+No, and we say so. On our 18 judged queries plain hybrid (Reciprocal Rank Fusion of keyword and
+semantic) was best (Recall@5 0.538, MRR 0.928, nDCG@5 0.660). Adding our feature reranker gave
+0.487 / 0.888 / 0.611. With 18 queries the gap is not statistically conclusive. We did not tune
+the reranker on this benchmark. Files: `eval/retrieval/RESULTS.md`, ADR 006 addendum.
+
+**How trustworthy are your relevance grades?**
+Honest answer: the first-pass grades were AI-assisted, then both of us reviewed and corrected 19
+of them, and we cross-checked 10 cards (8/10 exact, 9/10 relevant-or-not). Recall is measured only
+against the cards we judged, so it is not corpus-level recall, and 100 extra candidates are still
+unjudged. We record this in `eval/retrieval/METHODOLOGY.md` and the baseline is labelled a
+development baseline. Files: `eval/retrieval/`.
+
 **Is the verdict real now?**
 No. Evidence is real (cards from public sources, with links), but the four scorers are still
 mocks. Every such run says so in its `notice`, and every score's model is `mock-scorer@v1`. M11 is

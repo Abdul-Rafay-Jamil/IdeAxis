@@ -19,6 +19,7 @@ import yaml  # type: ignore[import-untyped]
 
 from scripts.delivery import (
     ARTIFACTS,
+    DIGEST,
     SERVICES,
     DeliveryError,
     command,
@@ -114,7 +115,7 @@ def patch_template(name: str, template: dict[str, Any], *flags: str) -> None:
         path.unlink()
 
 
-def wait_ready(name: str, image: str) -> list[str]:
+def wait_ready(name: str, image: str, scanned_id: str | None = None) -> list[str]:
     kubectl("rollout", "status", f"deployment/{name}", "--timeout=240s", timeout=250)
     if template_image(current_template(name), name) != image:
         raise DeliveryError(f"Deployment identity changed for {name}.")
@@ -126,6 +127,23 @@ def wait_ready(name: str, image: str) -> list[str]:
         for status in pod["status"].get("containerStatuses", [])
         if status["name"] == name and status["ready"]
     ]
+    if scanned_id is not None:
+        manifest_digest = image_digest(name, image)
+        if not DIGEST.fullmatch(scanned_id):
+            raise DeliveryError(f"Invalid scanned image identity for {name}.")
+        ids = {status["imageID"] for status in statuses}
+        for runtime_id in ids:
+            identity = runtime_id.rsplit("://", 1)[-1]
+            if identity not in {manifest_digest, scanned_id} and not identity.endswith(
+                f"@{manifest_digest}"
+            ):
+                raise DeliveryError(
+                    f"Runtime image digest differs from the verified image for {name}."
+                )
+        if not ids:
+            raise DeliveryError(f"No ready pod reported the expected image for {name}.")
+        return sorted(ids)
+
     names = {image, f"docker.io/{image}", f"docker.io/library/{image}"}
     result = sorted(
         {
@@ -211,7 +229,9 @@ def smoke() -> None:
     port_check("verdict", verdict_auth)
 
 
-def rollout(workloads: dict[str, dict[str, Any]], report: dict[str, Any]) -> None:
+def rollout(
+    workloads: dict[str, dict[str, Any]], report: dict[str, Any], scanned_ids: dict[str, str]
+) -> None:
     original = {name: current_template(name) for name in SERVICES}
     candidates = {name: copy.deepcopy(workloads[name]["spec"]["template"]) for name in SERVICES}
     report["before"] = {name: template_image(original[name], name) for name in SERVICES}
@@ -235,7 +255,7 @@ def rollout(workloads: dict[str, dict[str, Any]], report: dict[str, Any]) -> Non
             started = monotonic()
             patch_template(name, template)
             image = template_image(template, name)
-            ids = wait_ready(name, image)
+            ids = wait_ready(name, image, scanned_ids[name])
             report["candidate"][name] = {
                 "image": image,
                 "runtime_ids": ids,
@@ -290,11 +310,14 @@ def main() -> None:
             preflight()
         images = image_report(source, published=True)["services"]
         refs = {name: row["reference"] for name, row in images.items()}
+        scanned_ids = {name: row["local_image_id"] for name, row in images.items()}
+        if any(not DIGEST.fullmatch(identity) for identity in scanned_ids.values()):
+            raise DeliveryError("Image evidence contains an invalid scanned image identity.")
         workloads = render(source, refs, f"migrate-{source[:12]}-{uuid4().hex[:8]}")
         if args.render_only:
             write_report(ARTIFACTS / "rendered.json", workloads)
         else:
-            rollout(workloads, report)
+            rollout(workloads, report, scanned_ids)
             report["result"] = "verified"
     except (DeliveryError, OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
         report["error"] = str(error) if isinstance(error, DeliveryError) else type(error).__name__

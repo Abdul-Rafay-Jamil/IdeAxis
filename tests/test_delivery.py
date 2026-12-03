@@ -130,6 +130,43 @@ def test_smoke_failure_propagates_nonzero() -> None:
         delivery.command(sys.executable, "-c", "import sys; sys.exit(7)")
 
 
+@pytest.mark.parametrize("status_kind", ["manifest", "config", "mismatch", "mixed"])
+def test_candidate_requires_correct_runtime_identity(
+    monkeypatch: pytest.MonkeyPatch, status_kind: str
+) -> None:
+    name = "gateway"
+    ref = f"{delivery.PREFIX}{name}@{DIGEST}"
+    scanned_id = "sha256:" + "c" * 64
+    wrong_id = "sha256:" + "d" * 64
+    runtime_ids = {
+        "manifest": [f"docker-pullable://{ref}"],
+        "config": [f"containerd://{scanned_id}"],
+        "mismatch": [wrong_id],
+        "mixed": [f"docker-pullable://{ref}", wrong_id],
+    }[status_kind]
+    pods = {
+        "items": [
+            {
+                "metadata": {},
+                "status": {
+                    "containerStatuses": [
+                        {"name": name, "ready": True, "image": ref, "imageID": identity}
+                    ]
+                },
+            }
+            for identity in runtime_ids
+        ]
+    }
+    monkeypatch.setattr(deploy_release, "kubectl", lambda *a, **kw: "")
+    monkeypatch.setattr(deploy_release, "current_template", lambda name: template(name, ref))
+    monkeypatch.setattr(deploy_release, "read", lambda *a: pods)
+    if status_kind in {"mismatch", "mixed"}:
+        with pytest.raises(DeliveryError, match="Runtime image digest differs"):
+            deploy_release.wait_ready(name, ref, scanned_id)
+    else:
+        assert deploy_release.wait_ready(name, ref, scanned_id) == runtime_ids
+
+
 def test_failed_migration_never_mutates_deployments(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -140,7 +177,7 @@ def test_failed_migration_never_mutates_deployments(
 
     monkeypatch.setattr(deploy_release, "wait_migration", failed)
     with pytest.raises(DeliveryError, match="migration failed"):
-        deploy_release.rollout(workloads(), {})
+        deploy_release.rollout(workloads(), {}, {name: DIGEST for name in delivery.SERVICES})
     assert writes == []
 
 
@@ -156,7 +193,7 @@ def fake_rollout(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[tuple[
     writes = []
     monkeypatch.setattr(deploy_release, "REPORT", tmp_path / "report.json")
     monkeypatch.setattr(deploy_release, "current_template", lambda name: template(name, "old"))
-    monkeypatch.setattr(deploy_release, "wait_ready", lambda name, image: [image])
+    monkeypatch.setattr(deploy_release, "wait_ready", lambda name, image, scanned_id=None: [image])
     monkeypatch.setattr(deploy_release, "manifest_command", lambda *a: None)
     monkeypatch.setattr(deploy_release, "wait_migration", lambda *a: None)
     monkeypatch.setattr(deploy_release, "smoke", lambda: None)
@@ -182,7 +219,7 @@ def test_failed_candidate_smoke_restores_and_verifies_originals(
     monkeypatch.setattr(deploy_release, "smoke", smoke)
     report: dict[str, Any] = {}
     with pytest.raises(DeliveryError, match="controlled smoke failure"):
-        deploy_release.rollout(workloads(), report)
+        deploy_release.rollout(workloads(), report, {name: DIGEST for name in delivery.SERVICES})
     assert writes == [(name, "new") for name in delivery.SERVICES] + [
         (name, "old") for name in reversed(delivery.SERVICES)
     ]

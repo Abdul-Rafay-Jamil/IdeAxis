@@ -424,3 +424,11 @@ def test_grade_import_validates_and_updates_only_judgments(tmp_path: Path) -> No
     assert grades == {"Q1": {"card_a": 2, "card_d": 0}}
     assert len(problems) == 2 and "no grade" in problems[0] and "not 0, 1 or 2" in problems[1]
     assert render(grades["Q1"]) == "{card_a: 2, card_d: 0}"
+
+
+def test_crosscheck_agreement_counts_exact_and_relevance_matches() -> None:
+    from services.kb.grades import agreement
+
+    result = agreement([(2, 2), (1, 2), (0, 0), (0, 1), (1, 1)])
+    assert result == {"rows": 5, "exact": 3, "relevance": 4}
+    assert agreement([]) == {"rows": 0, "exact": 0, "relevance": 0}

@@ -25,3 +25,14 @@ def read_grades(sheets: list[Path]) -> tuple[dict[str, dict[str, int]], list[str
 
 def render(grades: dict[str, int]) -> str:
     return "{" + ", ".join(f"{card}: {grade}" for card, grade in sorted(grades.items())) + "}"
+
+
+def agreement(pairs: list[tuple[int, int]]) -> dict[str, float | int]:
+    """Compare first-pass and second-reviewer grades for the same rows.
+
+    ``exact``: identical grade. ``relevance``: both agree on relevant (1 or 2) versus not (0).
+    """
+    total = len(pairs)
+    exact = sum(1 for a, b in pairs if a == b)
+    relevance = sum(1 for a, b in pairs if (a > 0) == (b > 0))
+    return {"rows": total, "exact": exact, "relevance": relevance}

@@ -45,10 +45,43 @@ def command_for(query: str, mode: str, flags: str) -> str:
     return f'python -m scripts.kb_search "{text}" --mode {mode} --limit {LIMIT}{flags}'
 
 
+REVIEW_MIN_SEARCHES = 2
+REVIEW_MIN_PER_QUERY = 3
+
+
+def review_sheet() -> int:
+    """Concise sheet from the existing extra candidates. Runs no searches, grades nothing.
+
+    Keeps, per query, every card found by at least two of the three searches plus the three
+    best-ranked cards. This reflects retrieval agreement only, not relevance.
+    """
+    source = DIR / "extra-candidates.csv"
+    with source.open(encoding="utf-8-sig", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    kept: list[dict[str, str]] = []
+    for query_id in dict.fromkeys(r["query_id"] for r in rows):
+        group = [r for r in rows if r["query_id"] == query_id]
+        ranked = sorted(group, key=lambda r: (int(r["best_rank"]), -int(r["searches_found_in"])))
+        keep = {r["card_id"] for r in group if int(r["searches_found_in"]) >= REVIEW_MIN_SEARCHES}
+        keep |= {r["card_id"] for r in ranked[:REVIEW_MIN_PER_QUERY]}
+        kept += [r for r in group if r["card_id"] in keep]
+    with (DIR / "extra-review.csv").open("w", encoding="utf-8-sig", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=CANDIDATE_COLUMNS, lineterminator="\r\n")
+        writer.writeheader()
+        writer.writerows(kept)
+    print(f"wrote extra-review.csv: {len(kept)} of {len(rows)} extra candidates, ungraded")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--force", action="store_true", help="overwrite an existing automated log")
+    parser.add_argument(
+        "--review-sheet", action="store_true", help="build extra-review.csv from existing results"
+    )
     args = parser.parse_args()
+    if args.review_sheet:
+        return review_sheet()
     log_path = DIR / "extra-searches.csv"
     if (
         log_path.exists()

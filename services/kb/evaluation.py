@@ -10,9 +10,11 @@ reviewer did not grade count as 0. Metrics per mode:
 """
 
 import math
+import statistics
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from time import perf_counter
 from typing import Any
 
 from shared.schemas.kb import RetrievalMode, SearchFilters, SearchRequest, SearchResponse
@@ -113,34 +115,99 @@ def _mean(values: Sequence[float | None]) -> float | None:
     return round(sum(present) / len(present), 4) if present else None
 
 
+def _filter_violations(query: BenchmarkQuery, response: SearchResponse) -> int:
+    """Hits that break the query's source or date filter. Must be 0 in a correct system."""
+    wanted = set(query.filters.sources)
+    bad = 0
+    for hit in response.items:
+        if wanted and not wanted & ({hit.source} | set(hit.other_sources)):
+            bad += 1
+        elif query.filters.published_after and (
+            hit.published_at is None or hit.published_at < query.filters.published_after
+        ):
+            bad += 1
+        elif query.filters.published_before and (
+            hit.published_at is None or hit.published_at > query.filters.published_before
+        ):
+            bad += 1
+    return bad
+
+
+def _percentile(values: list[float], fraction: float) -> float:
+    ordered = sorted(values)
+    return round(ordered[min(len(ordered) - 1, int(fraction * len(ordered)))], 1)
+
+
 def evaluate(
     queries: Sequence[BenchmarkQuery],
     search: Callable[[SearchRequest], SearchResponse],
     k: int = 5,
     modes: Sequence[RetrievalMode] = MODES,
 ) -> dict[str, Any]:
+    """Run every mode over the benchmark. Metrics average over judged queries that have at
+    least one relevant card; expected-empty queries are reported separately as abstention."""
     judged = [q for q in queries if q.judgments and not q.expect_empty]
     empty = [q for q in queries if q.expect_empty]
     results: dict[str, Any] = {"k": k, "judged_queries": len(judged), "empty_queries": len(empty)}
     for mode in modes:
-        recalls, rrs, ndcgs, per_query = [], [], [], {}
-        for q in judged:
+        recalls, rrs, ndcgs, per_query, top = [], [], [], {}, {}
+        latencies: list[float] = []
+        violations = 0
+
+        def timed(
+            q: BenchmarkQuery, mode: RetrievalMode = mode, sink: list[float] = latencies
+        ) -> SearchResponse:
+            started = perf_counter()
             response = search(SearchRequest(query=q.query, filters=q.filters, limit=10, mode=mode))
+            sink.append((perf_counter() - started) * 1000)
+            return response
+
+        for q in judged:
+            response = timed(q)
+            violations += _filter_violations(q, response)
             ranked = [hit.card_id for hit in response.items]
-            recalls.append(recall_at(ranked, q.judgments, k))
-            rrs.append(reciprocal_rank(ranked, q.judgments))
-            ndcgs.append(ndcg_at(ranked, q.judgments, k))
-            per_query[q.id] = ranked[:k]
-        abstained = [
-            not search(SearchRequest(query=q.query, filters=q.filters, limit=10, mode=mode)).items
-            for q in empty
-        ]
+            recall, rr, ndcg = (
+                recall_at(ranked, q.judgments, k),
+                reciprocal_rank(ranked, q.judgments),
+                ndcg_at(ranked, q.judgments, k),
+            )
+            recalls.append(recall)
+            rrs.append(rr)
+            ndcgs.append(ndcg)
+            relevant = sum(1 for g in q.judgments.values() if g > 0)
+            per_query[q.id] = {
+                f"recall@{k}": None if recall is None else round(recall, 4),
+                "mrr": round(rr, 4),
+                f"ndcg@{k}": None if ndcg is None else round(ndcg, 4),
+                "relevant_cards": relevant,
+                "returned": len(ranked),
+            }
+            top[q.id] = ranked[:k]
+        empties = {}
+        for q in empty:
+            response = timed(q)
+            violations += _filter_violations(q, response)
+            relevant_returned = sum(1 for h in response.items if q.judgments.get(h.card_id, 0) > 0)
+            empties[q.id] = {
+                "returned": len(response.items),
+                "relevant_returned": relevant_returned,
+            }
         results[mode] = {
             f"recall@{k}": _mean(recalls),
             "mrr": _mean(rrs),
             f"ndcg@{k}": _mean(ndcgs),
-            "abstention_accuracy": _mean([1.0 if a else 0.0 for a in abstained]),
-            "top_k": per_query,
+            "abstention_accuracy": _mean(
+                [1.0 if not e["returned"] else 0.0 for e in empties.values()]
+            ),
+            "per_query": per_query,
+            "expected_empty": empties,
+            "filter_violations": violations,
+            "latency_ms": {
+                "median": round(statistics.median(latencies), 1),
+                "p95": _percentile(latencies, 0.95),
+                "searches": len(latencies),
+            },
+            "top_k": top,
         }
     return results
 

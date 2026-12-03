@@ -432,3 +432,43 @@ def test_crosscheck_agreement_counts_exact_and_relevance_matches() -> None:
     result = agreement([(2, 2), (1, 2), (0, 0), (0, 1), (1, 1)])
     assert result == {"rows": 5, "exact": 3, "relevance": 4}
     assert agreement([]) == {"rows": 0, "exact": 0, "relevance": 0}
+
+
+def test_dataset_verifier_passes_on_a_consistent_store_and_catches_corruption() -> None:
+    from services.kb.verify import verify
+
+    store = MemoryKnowledgeStore()
+    Ingestor(store, HashingEmbedder()).ingest(CORPUS)
+    retriever = Retriever(store, HashingEmbedder())
+    checks = verify(
+        store,
+        retriever,
+        ("flashcards students exams", "invoices accounting reports freelancers", "chess game"),
+    )
+    failed = [name for name, (ok, _) in checks.items() if not ok]
+    assert failed == []
+    some = next(iter(store.chunk_rows.values()))
+    some.embedding_model = "another-model@1"  # a mixed-model index must be reported
+    broken = verify(store, retriever, ("budget tracker",))
+    assert not broken["one embedding model and dimension"][0]
+
+
+def test_evaluation_reports_per_query_metrics_latency_and_filter_violations() -> None:
+    store = MemoryKnowledgeStore()
+    Ingestor(store, HashingEmbedder()).ingest(CORPUS)
+    retriever = Retriever(store, HashingEmbedder())
+    budget = next(c.id for c in store.cards.values() if "budget" in c.name)
+    queries = [
+        BenchmarkQuery(
+            "q1", "t", "filtered", "budget tracker", SearchFilters(sources=["devto"]), False,
+            {budget: 2},
+        ),
+        BenchmarkQuery("q2", "t", "hard", "zzz qqq", SearchFilters(), True),
+    ]  # fmt: skip
+    results = evaluate(queries, retriever.search, k=5)
+    keyword = results["keyword"]
+    assert keyword["per_query"]["q1"]["recall@5"] == 1.0
+    assert keyword["per_query"]["q1"]["relevant_cards"] == 1
+    assert keyword["filter_violations"] == 0
+    assert keyword["latency_ms"]["searches"] == 2 and keyword["latency_ms"]["median"] >= 0
+    assert keyword["expected_empty"]["q2"]["returned"] == 0

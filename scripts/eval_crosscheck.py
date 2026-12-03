@@ -2,7 +2,7 @@
 
     python -m scripts.eval_crosscheck make       # write the two blind sheets (5 rows each)
     python -m scripts.eval_crosscheck searches   # write eval/retrieval/EXTRA_SEARCH.md
-    python -m scripts.eval_crosscheck compare    # after both sheets are graded: agreement
+    python -m scripts.eval_crosscheck compare    # agreement from crosscheck-results.csv
 
 ``make`` draws 5 rows at random from each author's sheet (fixed seed, recorded below). The
 reviewer sheets carry no grades and no notes. ``compare`` never invents agreement: it only reads
@@ -90,30 +90,58 @@ def searches() -> None:
 
 
 def compare() -> int:
-    ok = True
-    for reviewer, owner in REVIEWS.items():
-        original = {
-            (r["query_id"], r["card_id"]): r["grade"] for r in read(DIR / f"candidates-{owner}.csv")
-        }
-        pairs: list[tuple[int, int]] = []
-        for row in read(DIR / f"crosscheck-for-{reviewer}.csv"):
-            grade = row["grade"].strip()
-            if grade not in {"0", "1", "2"}:
-                print(f"{reviewer}: {row['query_id']} {row['card_id']} has no valid grade yet")
-                ok = False
-                continue
-            first = original[(row["query_id"], row["card_id"])]
-            pairs.append((int(first), int(grade)))
-            if first != grade:
-                print(
-                    f"  disagree {row['query_id']} {row['title'][:40]!r}: "
-                    f"first {first}, reviewer {grade}"
-                )
-        if ok:
-            result = agreement(pairs)
-            print(f"{reviewer} reviewed {owner}: exact {result['exact']}/{result['rows']}, "
-                  f"relevant-or-not {result['relevance']}/{result['rows']}")  # fmt: skip
-    return 0 if ok else 1
+    """Agreement from ``crosscheck-results.csv`` (the cross-review actually carried out).
+
+    The generated ``crosscheck-for-*.csv`` samples were not the ones used and are kept as
+    historical artifacts. Every row is checked against the candidate sheets: the card must exist
+    for that query, ``grade_before`` must equal the sheet's current grade, and ``reconciled_grade``
+    must equal it too (a reconciled change must be applied to the sheet).
+    """
+    sheets: dict[tuple[str, str], str] = {}
+    for owner in REVIEWS.values():
+        for row in read(DIR / f"candidates-{owner}.csv"):
+            sheets[(row["query_id"], row["card_id"])] = row["grade"]
+    path = DIR / "crosscheck-results.csv"
+    if not path.exists():
+        print("crosscheck-results.csv not found; no cross-review has been recorded")
+        return 1
+    rows = read(path)
+    problems = []
+    seen: set[tuple[str, str, str]] = set()
+    by_reviewer: dict[str, list[tuple[int, int]]] = {}
+    for row in rows:
+        key = (row["query_id"], row["card_id"])
+        ident = (row["reviewer"], *key)
+        if ident in seen:
+            problems.append(f"duplicate {ident}")
+        seen.add(ident)
+        if key not in sheets:
+            problems.append(f"{key} is not in the candidate sheets")
+            continue
+        if row["reviewer_grade"] not in {"0", "1", "2"}:
+            problems.append(f"{key} reviewer grade {row['reviewer_grade']!r} is not 0, 1 or 2")
+            continue
+        if row["grade_before"] != sheets[key]:
+            problems.append(f"{key} grade_before {row['grade_before']} != sheet {sheets[key]}")
+        if row["reconciled_grade"] != sheets[key]:
+            problems.append(f"{key} reconciled {row['reconciled_grade']} not applied to the sheet")
+        by_reviewer.setdefault(row["reviewer"], []).append(
+            (int(row["grade_before"]), int(row["reviewer_grade"]))
+        )
+    if problems:
+        print("\n".join(problems))
+        return 1
+    all_pairs = [pair for pairs in by_reviewer.values() for pair in pairs]
+    for name, pairs in [*sorted(by_reviewer.items()), ("combined", all_pairs)]:
+        result = agreement(pairs)
+        print(f"{name}: exact {result['exact']}/{result['rows']}, "
+              f"relevant-or-not {result['relevance']}/{result['rows']}")  # fmt: skip
+    for row in rows:
+        if row["grade_before"] != row["reviewer_grade"]:
+            print(f"  disagreement {row['query_id']} {row['title'][:36]!r}: first "
+                  f"{row['grade_before']}, {row['reviewer']} {row['reviewer_grade']}, "
+                  f"reconciled {row['reconciled_grade']}")  # fmt: skip
+    return 0
 
 
 def main() -> int:

@@ -1,4 +1,9 @@
-# Blind cross-review (5 judgments each)
+# Blind cross-review (historical)
+
+> **Status: not used.** The cross-review that was carried out used a different set of 10
+> candidates presented outside this repository. Its results and reconciliation are in
+> `crosscheck-results.csv` and `METHODOLOGY.md`. The two sheets described below were generated
+> but never graded, and are kept as historical artifacts.
 
 Purpose: an independent check on the preliminary grades. Each of you grades five cards that the
 other person's sheet contains, **without seeing the existing grade**. The sheets below have no

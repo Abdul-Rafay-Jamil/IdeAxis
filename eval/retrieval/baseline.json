@@ -1,0 +1,74 @@
+{
+  "baseline_kind": "development_regression_baseline",
+  "final_human_evaluation_complete": false,
+  "why_not_final": "First-pass grades were AI-assisted; independent human grading is a 10-row cross-review; extra candidates are unjudged. See METHODOLOGY.md.",
+  "mode": "hybrid_rerank",
+  "recall@5": 0.4866,
+  "mrr": 0.8876,
+  "ndcg@5": 0.6106,
+  "acceptance": {
+    "tolerance": 0.02,
+    "gated_metrics": [
+      "recall@5",
+      "mrr"
+    ],
+    "rule": "fail if a gated metric is below baseline minus tolerance"
+  },
+  "query_fingerprint": "c4453935de0927db39d5a2a1e39b01ee59f6254dd479750e9a9d66c2e389d3b2",
+  "dataset": {
+    "snapshot_sha256": "f8a13c5ed1c7c2e2ef53a2b8a2518bae924cd947e720702718dc63d9f49953f1",
+    "cards": 3541,
+    "chunks": 3811,
+    "embedding_model": "BAAI:bge-base-en-v1.5@199291fdd1aa"
+  },
+  "embedding_model": {
+    "version": "BAAI:bge-base-en-v1.5@199291fdd1aa",
+    "revision": "199291fdd1aa89faf9c20b722dc72ad5e17aa0d0",
+    "dimension": 768
+  },
+  "retrieval_config": {
+    "pool": 50,
+    "rrf_k": 60,
+    "rerank_depth": 30,
+    "min_similarity": 0.55,
+    "keyword_coverage": 0.5,
+    "keyword_margin": 0.1,
+    "w_cosine": 0.6,
+    "w_coverage": 0.2,
+    "w_title": 0.1,
+    "w_fusion": 0.1
+  },
+  "reference_metrics": {
+    "keyword": {
+      "recall@5": 0.4267,
+      "mrr": 0.787,
+      "ndcg@5": 0.5579
+    },
+    "semantic": {
+      "recall@5": 0.4355,
+      "mrr": 0.8241,
+      "ndcg@5": 0.5597
+    },
+    "hybrid": {
+      "recall@5": 0.5385,
+      "mrr": 0.9278,
+      "ndcg@5": 0.6604
+    },
+    "hybrid_rerank": {
+      "recall@5": 0.4866,
+      "mrr": 0.8876,
+      "ndcg@5": 0.6106
+    }
+  },
+  "judged_queries": 18,
+  "expected_empty_queries": 2,
+  "backend": "memory (BM25 + exact cosine) from snapshot",
+  "measured_at": "2026-12-03T20:09:17.124516+00:00",
+  "limitations": [
+    "First-pass grades were AI-assisted and then corrected by the developers; independent human grading is limited to a 10-row cross-review (8/10 exact, 9/10 relevant-or-not agreement).",
+    "Only 20 queries (18 judged for ranking, 2 expected-empty), so differences between modes of a few points are not statistically meaningful.",
+    "Candidates were pooled from the four systems under test. Cards that none of them returned and that nobody reviewed count as not relevant, so recall is measured against the judged pool and is not corpus-level recall.",
+    "100 extra candidates from deeper searches were prepared but have not been human-judged.",
+    "Measured on the in-memory backend (BM25 and exact cosine over the snapshot). Deployed PostgreSQL full-text and pgvector HNSW rankings can differ and are not covered."
+  ]
+}

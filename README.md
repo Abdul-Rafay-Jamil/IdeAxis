@@ -53,12 +53,12 @@ The full Compose `app` profile starts PostgreSQL, Redis, the Alembic migration, 
 | --- | --- | --- |
 | Application | Python 3.12, FastAPI, Pydantic, SQLAlchemy, Alembic, Python state machines | React, TypeScript, Vite |
 | Data and AI | PostgreSQL, Redis, validated JSON contracts, deterministic scoring and mock evidence/scorers | PostgreSQL/Alembic, Redis, pgvector and full-text search, Hugging Face LoRA/QLoRA with hosted fallback |
-| Quality and delivery | Ruff, mypy, Pytest, Docker Compose, Kubernetes/Calico, PR workflow | Vitest, retrieval and evaluation gates, Jenkins delivery and nightly evaluation |
+| Quality and delivery | Ruff, mypy, Pytest, Docker Compose, Kubernetes/Calico, PR checks and Jenkins delivery automation | UI and retrieval gates, full cluster evaluation and delivery verification |
 
 - `services/` contains the gateway (M1), profile and persistence (M2), orchestrator (M3) and Verdict Engine (M11), each with its own Dockerfile. `migrations/` holds the Alembic schema. `shared/schemas/` defines the wire contracts.
 - `tests/` contains offline unit and HTTP contract tests. `scripts/` contains the live smoke test.
-- `k8s/` and `.github/workflows/` contain manifests and PR checks. `evidence/` records verification.
-- `docs/` contains architecture, decisions, progress, academic traceability and handoffs. Runtime rules ship in the Kubernetes ConfigMap and service settings. Planned `jobs/`, `rubrics/`, `prompts/`, `config/` and `eval/` directories will be added when they gain working content.
+- `k8s/` and `.github/workflows/` contain manifests and PR checks. `Jenkinsfile` specifies delivery and nightly evaluation. [Delivery runbook](docs/architecture/delivery.md) · [Verification evidence](evidence/batch-4a.md)
+- `docs/` contains architecture, decisions, progress, academic traceability and handoffs. Runtime rules ship in the Kubernetes ConfigMap and service settings. `eval/` records the mandatory delivery evaluation policy.
 
 ## Roadmap
 

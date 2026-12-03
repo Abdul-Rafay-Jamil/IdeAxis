@@ -93,10 +93,8 @@ $env:IDEAXIS_REQUIRE_INTEGRATION='1'
 
 PR checks runs on every PR to main with a read-only token. It runs lint, format, strict type and offline tests, real PostgreSQL and Redis integration, SHA-tagged builds and Trivy scans for the four images, and strict Kubernetes schema validation. The scan gate fails for fixable HIGH or CRITICAL findings. Add Vitest component tests with the UI and a retrieval gate after collecting the hand-labelled queries and baseline.
 
-## Future Jenkins delivery and cluster
+## Jenkins delivery and remaining cluster work
 
-1. Poll protected main for merges or use a controlled webhook. Check out the exact SHA, build, tag and scan each module image, then push to the registry. Use scoped Jenkins credentials for registry access and a test-cluster kubeconfig.
-2. Apply manifests with immutable SHA or digest references, await rollout and smoke-test an end-to-end run. Fail without promotion on errors. Undo a bad rollout and verify the previous version.
-3. On a nightly trigger, run the evaluation Job against an isolated candidate deployment. Compare quality, behavior and cost with the stored baseline, record results and fail on regression.
-4. Add ingress, gateway HPA, pgvector, JSONL trace storage, scout and ingestion CronJobs, and evaluation and artifact-import Jobs. Use Secrets for credentials and ConfigMaps for budgets, weights and rubric versions.
-5. Retain default-deny policies and narrow service permissions. Demonstrate M5-only external egress once M5 exists.
+The [Jenkins runbook](delivery.md) covers the Batch 4A pipeline, image gates, scoped credentials, digest releases, rollback and nightly evaluation. Check [Batch 4A evidence](../../evidence/batch-4a.md) for verification status.
+
+Remaining cluster work includes ingress, gateway HPA, pgvector, JSONL trace storage, scout and ingestion CronJobs, and cluster evaluation and artifact-import Jobs. Retain default-deny policies, narrow service permissions, Secrets for credentials and ConfigMaps for budgets, weights and rubric versions. Demonstrate M5-only external egress once M5 exists.

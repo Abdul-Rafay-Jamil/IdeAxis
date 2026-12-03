@@ -61,3 +61,10 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 - Added protected internal analysis and an evaluation utility that compares explicit rulesets against reconciled human labels. The shipped weights and thresholds still use the starting configuration.
 - Verified the worked example and enhanced endpoints natively. See exact checks and coverage in the [evidence](../evidence/batch-3b.md), plus the [demo](demo/verdict.md) and [handoff](handoff/batch-3b.md).
 - Remaining work includes real retrieval and scorers, public challenge and apply-and-rerun workflows, the browser card, independent human labels and calibration.
+
+## Batch 4A · Jenkins delivery · 2026-12-03
+
+- Added a Windows Declarative Jenkins pipeline for trusted revision checkout, locked quality checks, sequential image builds and scans, registry digests, migration, rollout, smoke and a separated nightly evaluation path.
+- Added an `ideaxis`-scoped deployment role and release automation that preserves the existing storage, verifies a candidate, and restores prior stateless templates on rollout or smoke failure.
+- Added deterministic nightly fixtures and a mandatory baseline gate. Human labels, live retrieval and model evaluation remain pending, along with the full cluster evaluation Job.
+- See [observed verification](../evidence/batch-4a.md), [runbook](architecture/delivery.md) and [handoff](handoff/batch-4a.md) for live results, prerequisites and pending demonstrations.

@@ -3,4 +3,5 @@
 httpx2
 mypy
 pytest
+PyYAML
 ruff

@@ -8,7 +8,9 @@ IdeAxis helps students pick a software project that fits their goals and capacit
 
 **Validate works end to end on mocked evidence.** A student can register, log in, keep a versioned profile, submit an idea, watch a live progress stream and receive a GO, PIVOT, NO-GO or INSUFFICIENT EVIDENCE verdict computed by the deterministic Verdict Engine (M11). Ideas, versions, runs and verdicts are stored in PostgreSQL, results are cached in Redis with version-aware keys, and every run is traced.
 
-**Batch 3C (branch `feat/knowledge-base-rag`) adds real evidence.** Scouts (M4) collect public Show HN, GitHub and DEV.to records through the controlled tool layer (M5). Ingestion (M6i) deduplicates them into idea cards with BGE embeddings, and the knowledge base (M6) serves hybrid keyword and semantic search with reranking, filters and citations. With `evidence_provider=m6`, Validate cites real cards. **Scoring is still mocked**, and such runs are labelled "real evidence, mock scorers". Default runs remain fully mocked (`evidence_mode: "mock"`). Try retrieval without a database: `python -m scripts.kb_search "habit tracker"` (see [demo commands](docs/demo/commands.md)). The fine-tuned scoring model, Discover, the browser UI and the remaining M11 features (sensitivity, what-if, challenge, calibration) are still to come. See the [requirement matrix](docs/academic/traceability.md).
+**Batch 3C (branch `feat/knowledge-base-rag`) adds real evidence.** Scouts (M4) collect public Show HN, GitHub and DEV.to records through the controlled tool layer (M5). Ingestion (M6i) deduplicates them into idea cards with BGE embeddings, and the knowledge base (M6) serves hybrid keyword and semantic search with reranking, filters and citations. With `evidence_provider=m6`, Validate cites real cards. **Scoring is still mocked**, and such runs are labelled "real evidence, mock scorers". Default runs remain fully mocked (`evidence_mode: "mock"`). Try retrieval without a database: `python -m scripts.kb_search "habit tracker"` (see [demo commands](docs/demo/commands.md)). The fine-tuned scoring model, Discover and the browser UI are still to come. See the [requirement matrix](docs/academic/traceability.md).
+
+**Verdict Engine (Batch 3B).** By default evidence and scoring remain deterministic fixtures, and runs are labelled `evidence_mode: "mock"`. M11 reports stability and supports internal what-if proposals and accepted-objection adjustments. Real scoring, Discover, the browser UI, public challenge and apply-and-rerun workflows, and human calibration are pending. [M11 demo](docs/demo/verdict.md) · [Requirement matrix](docs/academic/traceability.md)
 
 ## How the product will work
 
@@ -64,7 +66,7 @@ The full Compose `app` profile starts PostgreSQL, Redis, the Alembic migration, 
 
 1. Connect the API, profile persistence and workflow state using mocked scorer and evidence ports.
 2. Add controlled collection, searchable evidence, niche analytics, agent debate and evidence-backed scoring.
-3. Complete verdict stability, challenge and what-if, then train, compare and calibrate the scorer.
+3. Connect the browser verdict card, critic and what-if version workflow to M11. Train and compare the scorer, then calibrate M11 with human-reviewed examples.
 4. Finish the UI, AgenticOps and evaluation gates, then verify delivery and rollback for the full system.
 
 [Progress](docs/progress.md) · [Decision records](docs/decisions) · [Requirements](docs/academic/traceability.md) · [Handoff](docs/handoff/batch-3a.md)

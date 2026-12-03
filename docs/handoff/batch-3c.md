@@ -25,7 +25,7 @@
 | `requirements-dev.in/.txt` | `pyyaml` only | Low |
 | `.dockerignore`, `pyproject.toml` | New paths; mypy override for fastembed, huggingface_hub and yaml | Low |
 
-M11, its contract, the base `k8s/` and the Compose `app` service list are unchanged.
+Batch 3C makes no change to M11 (its Batch 3B analysis work is merged separately), its contract, the base `k8s/` or the Compose `app` service list.
 
 ## Exact verification
 
@@ -33,7 +33,7 @@ See the [evidence](../../evidence/batch-3c.md). Locally: Ruff, format, strict my
 
 ## Blockers and pending work
 
-1. **Human (compulsory):** Momin and Rafay each write ≥10 retrieval queries in `eval/retrieval/queries.human.yaml`. Then run `python -m scripts.eval_candidates`, grade the candidates per card and run `python -m scripts.eval_retrieval --write-baseline`.
+1. **Human (compulsory):** the 20 approved queries are frozen (`eval/retrieval/FREEZE.md`) and the candidate sheets exist. Momin and Rafay must grade `eval/retrieval/candidates-*.csv` themselves (0/1/2) following `eval/retrieval/GRADING.md`, then run `python -m scripts.eval_import_grades`, `python -m scripts.eval_retrieval` and `--write-baseline`. No grades or metrics exist yet.
 2. **Decision:** how CI gets the snapshot for a per-PR retrieval gate. The embedded snapshot is too large for Git. Options: (a) a release asset, (b) commit float16 vectors (~5–6 MB), (c) run the gate in Jenkins nightly as the guide also describes, with a lightweight gate in Actions.
 3. **Rafay:** steps 1–7 in [platform.md § Knowledge base](../architecture/platform.md): pgvector image swap, secrets, images, `k8s-knowledge` rollout, snapshot load, NetworkPolicy egress proofs and resource measurement.
 4. **Hosted CI:** the first run of the pgvector integration tests and the three new image scans. The new image pins are unverified until Trivy runs.

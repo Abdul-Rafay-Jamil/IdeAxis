@@ -110,6 +110,19 @@ Memory backend loaded from the snapshot in 5.7 s. Semantic and hybrid queries to
   cache so a late failure cannot discard finished embeddings.
 - `#` in `/internal/evidence/{id}` must be percent-encoded. This is documented and tested.
 
+## 5b. Retrieval benchmark status (no metrics yet)
+
+- 20 human-approved queries frozen (fingerprint in `eval/retrieval/FREEZE.md`). 145 and 146
+  pooled candidates (four modes, de-duplicated, modes hidden).
+- First-pass grades were supplied by the developers as AI-assisted preliminary grades,
+  recorded unchanged in commit `d57b76b`. Momin and Rafay reviewed them and agreed 19
+  corrections (`b32d61a`, `aba47a8`). The record is `eval/retrieval/METHODOLOGY.md`. This is
+  not independent human grading.
+- Blind cross-review sheets (5 rows each) exist and are **ungraded**. No agreement figure.
+- 60 deeper searches were **executed** (`python -m scripts.eval_extra_search`, 2026-12-03 UTC,
+  logged in `extra-searches.csv`) and found 328 cards in neither sheet. They are ungraded.
+- Grades are **not imported** and **no Recall, MRR or nDCG has been computed**.
+
 ## 6. Not executed here (pending)
 
 - Docker builds, Trivy scans and the offline smoke runs of the three new images (hosted CI).

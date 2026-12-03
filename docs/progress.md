@@ -73,7 +73,7 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 
 ### Pending
 
-- Human relevance grades for the 20 frozen queries (R01–R10 Rafay, M01–M10 Momin; sheets in `eval/retrieval/`), then measured metrics and a baseline gate.
+- Retrieval benchmark: the 20 queries are frozen and carry AI-assisted preliminary grades, reviewed and corrected by the developers (19 corrections). Pending: blind cross-review, review of 328 extra candidates, then import, measured metrics and the baseline gate. See `eval/retrieval/METHODOLOGY.md`.
 - Hosted CI run (pgvector tests, image scans), Rafay's live Compose/Kubernetes/Calico verification and resource measurement.
 - M7 niches (current niche tags are a provisional keyword taxonomy), M8, M9/M10 real scoring, M12, Discover and UI.
 - Reconcile the 3B M11 analysis outputs with real evidence once real scorers exist.

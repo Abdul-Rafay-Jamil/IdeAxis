@@ -1,8 +1,8 @@
 """M3 configuration. Variables use the ``IDEAXIS_ORCHESTRATOR_`` prefix."""
 
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import SettingsConfigDict
 
 from shared.http import ServiceSettings
@@ -16,7 +16,9 @@ class OrchestratorSettings(ServiceSettings):
     verdict_url: str = "http://verdict:8000"
     profile_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
     verdict_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
-    scorer_timeout_seconds: float = Field(default=15.0, gt=0, le=120)
+    # Per agent attempt. With real models (scorer_provider "m9") several dimension calls queue
+    # in M10, so raise this (for example to 600) together with stale_running_seconds.
+    scorer_timeout_seconds: float = Field(default=15.0, gt=0, le=1800)
     retry_attempts: int = Field(default=2, ge=1, le=5)
     retry_backoff_seconds: float = Field(default=0.2, ge=0, le=5)
     cache_ttl_seconds: int = Field(default=3600, ge=1, le=86400)
@@ -32,13 +34,17 @@ class OrchestratorSettings(ServiceSettings):
     scouts_url: str | None = None
     scouts_timeout_seconds: float = Field(default=90.0, gt=0, le=300)
     evidence_min_items: int = Field(default=3, ge=0, le=50)
+    # "mock": deterministic fixture scorers. "m9": the real M9 agents backed by the M10 model.
+    # Real scoring needs real evidence ("m6"); scoring fixture evidence with a model is refused.
+    scorer_provider: Literal["mock", "m9"] = "mock"
+    scorers_url: str = "http://scorers:8000"
     mock_default_scenario: str = "go"
     # Off by default. Enables [mock:<scenario>] markers in idea text for development and tests.
     mock_markers_enabled: bool = False
 
     recovery_interval_seconds: float = Field(default=60.0, gt=0)
     stale_queued_seconds: int = Field(default=30, ge=1)
-    stale_running_seconds: int = Field(default=300, ge=30)
+    stale_running_seconds: int = Field(default=300, ge=30, le=86400)
 
     @field_validator("internal_token")
     @classmethod
@@ -46,3 +52,15 @@ class OrchestratorSettings(ServiceSettings):
         if len(value.get_secret_value()) < 32:
             raise ValueError("the internal token must contain at least 32 characters")
         return value
+
+    @model_validator(mode="after")
+    def check_scoring(self) -> Self:
+        if self.scorer_provider == "m9" and self.evidence_provider != "m6":
+            raise ValueError("real scoring (m9) requires real evidence (evidence_provider m6)")
+        worst = self.scorer_timeout_seconds * self.retry_attempts
+        if self.stale_running_seconds <= worst:
+            raise ValueError(
+                "stale_running_seconds must exceed scorer_timeout_seconds x retry_attempts, "
+                "or recovery would fail runs that are still scoring"
+            )
+        return self

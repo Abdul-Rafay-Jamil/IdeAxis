@@ -14,11 +14,13 @@ from services.orchestrator.kb_provider import M6EvidenceProvider
 from services.orchestrator.ports import (
     EvidenceProvider,
     RunStore,
+    ScorerIdentity,
     ScoringCache,
     ValidationAgent,
     VerdictClient,
 )
 from services.orchestrator.retry import RetryPolicy
+from services.orchestrator.scoring_client import M9ScorerIdentity, m9_agents
 from services.orchestrator.settings import OrchestratorSettings
 from services.orchestrator.verdict_client import HttpVerdictClient
 from services.orchestrator.workflow import ValidateWorkflow, WorkflowConfig
@@ -37,6 +39,7 @@ class OrchestratorContainer:
     dispatcher: AsyncioDispatcher
     verdicts: HttpVerdictClient | None = None
     knowledge_base: InternalClient | None = None  # probed for readiness in "m6" mode
+    scorers: InternalClient | None = None  # probed for readiness in "m9" mode
     _closers: list[httpx2.Client | httpx2.AsyncClient] = field(default_factory=list)
     _recovery: asyncio.Task[None] | None = None
 
@@ -57,12 +60,14 @@ class OrchestratorContainer:
                 client.close()
 
     async def ready(self) -> bool:
-        """Ready when M2, M11 and (in "m6" mode) M6 answer their readiness probes."""
+        """Ready when M2, M11, and (when configured) M6 and M9 answer their readiness probes."""
         checks = [asyncio.to_thread(self._profile_ready)]
         if self.verdicts is not None:
             checks.append(self.verdicts.ready())
         if self.knowledge_base is not None:
             checks.append(asyncio.to_thread(self.knowledge_base.ready))
+        if self.scorers is not None:
+            checks.append(asyncio.to_thread(self.scorers.ready))
         return all(await asyncio.gather(*checks))
 
     def _profile_ready(self) -> bool:
@@ -114,6 +119,7 @@ def build_orchestrator_container(
     verdict_client: VerdictClient | None = None,
     evidence: EvidenceProvider | None = None,
     agents: list[ValidationAgent] | None = None,
+    scorer_identity: ScorerIdentity | None = None,
 ) -> OrchestratorContainer:
     closers: list[httpx2.Client | httpx2.AsyncClient] = []
     token = settings.internal_token.get_secret_value()
@@ -162,9 +168,24 @@ def build_orchestrator_container(
         provider = FixtureEvidenceProvider(
             settings.mock_default_scenario, settings.mock_markers_enabled
         )
-    scorers: list[ValidationAgent] = agents or list(
-        fixture_agents(settings.mock_default_scenario, settings.mock_markers_enabled)
-    )
+    scorers_ready: InternalClient | None = None
+    scorers: list[ValidationAgent]
+    if agents is not None:
+        scorers = agents
+    elif settings.scorer_provider == "m9":
+        scorers_http = httpx2.AsyncClient(
+            base_url=settings.scorers_url, timeout=settings.scorer_timeout_seconds
+        )
+        closers.append(scorers_http)
+        scorers = list(m9_agents(scorers_http, token))
+        scorer_identity = scorer_identity or M9ScorerIdentity(scorers_http, token)
+        scorers_probe = httpx2.Client(base_url=settings.scorers_url, timeout=5)
+        closers.append(scorers_probe)
+        scorers_ready = InternalClient(scorers_probe, token)
+    else:
+        scorers = list(
+            fixture_agents(settings.mock_default_scenario, settings.mock_markers_enabled)
+        )
     workflow = ValidateWorkflow(
         store,
         provider,
@@ -180,6 +201,7 @@ def build_orchestrator_container(
             ),
             cache_ttl_seconds=settings.cache_ttl_seconds,
         ),
+        scorer_identity=scorer_identity,
     )
     return OrchestratorContainer(
         settings=settings,
@@ -188,5 +210,6 @@ def build_orchestrator_container(
         dispatcher=AsyncioDispatcher(workflow, settings.max_concurrent_runs),
         verdicts=verdicts,
         knowledge_base=kb_ready,
+        scorers=scorers_ready,
         _closers=closers,
     )

@@ -13,12 +13,14 @@ def scoring_cache_key(
     profile_version: int,
     rubrics_version: str,
     evidence_provider: str,
+    scorer: str = "mock-scorer@v1",
 ) -> str:
     """Key for cached evidence and scorer output.
 
-    The user id isolates tenants. Idea, profile and rubric versions invalidate the entry when
-    any of them changes. Parts are hashed with a separator that identifiers cannot contain, so
-    two different tuples can never produce the same key.
+    The user id isolates tenants. Idea, profile and rubric versions, the evidence provider and
+    the scorer identity (which model, which revision) invalidate the entry when any changes.
+    Parts are hashed with a separator that identifiers cannot contain, so two different tuples
+    can never produce the same key.
     """
     parts = [
         user_id,
@@ -27,6 +29,7 @@ def scoring_cache_key(
         str(profile_version),
         rubrics_version,
         evidence_provider,
+        scorer,
     ]
     digest = hashlib.sha256("\x1f".join(parts).encode()).hexdigest()
     return f"ideaxis:{KEY_VERSION}:scoring:{digest}"

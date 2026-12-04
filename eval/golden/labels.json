@@ -1,0 +1,2142 @@
+{
+  "schema": "ideaxis.golden-labels/1",
+  "dataset_id": "golden-v1",
+  "cases": [
+    {
+      "case_id": "g01",
+      "kind": "clear_go",
+      "split": "tuning",
+      "goal": "portfolio",
+      "labels": [
+        {
+          "reviewer": "momin",
+          "verdict": "PIVOT",
+          "blind": false,
+          "reasoning": "While the project is completely feasible for two students in 280 hours, existing lightweight monitors like Beszel already cover basic disk usage and alerts, so you should pivot toward deeper hardware diagnostics like predictive SMART failure analytics and SSD wear tracking to make it stand out.",
+          "optional": {
+            "scores": {
+              "demand_pain": null,
+              "competition": null,
+              "differentiation": null,
+              "feasibility": null,
+              "risk": null,
+              "learning": null
+            },
+            "confidence": null,
+            "gates": {
+              "evidence": null,
+              "feasibility": null,
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        },
+        {
+          "reviewer": "rafay",
+          "verdict": "GO",
+          "blind": false,
+          "reasoning": "Disk-fill and drive-error warnings are a real home-server pain, and Beszel and Gatus show active demand for lightweight self-hosted monitoring. Beszel overlaps on disk usage and alerts, but per-disk SMART health with early-failure warnings is a narrower angle. For a portfolio goal the overlap matters less: two students with Python, Linux and SQLite have 280 hours, which fits a collector, SQLite history, a small web UI and alert rules with margin.",
+          "optional": {
+            "scores": {
+              "demand_pain": 3.5,
+              "competition": 2.5,
+              "differentiation": 3.0,
+              "feasibility": 4.5,
+              "risk": 5.0,
+              "learning": 4.0
+            },
+            "confidence": 0.7,
+            "gates": {
+              "evidence": "pass",
+              "feasibility": "pass",
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        }
+      ],
+      "reconciliation": {
+        "reviewer": "momin+rafay",
+        "verdict": "GO",
+        "blind": false,
+        "reasoning": "Portfolio learning and feasible scope justify GO, subject to duplicate gate.",
+        "optional": {
+          "scores": {
+            "demand_pain": null,
+            "competition": null,
+            "differentiation": null,
+            "feasibility": null,
+            "risk": null,
+            "learning": null
+          },
+          "confidence": null,
+          "gates": {
+            "evidence": null,
+            "feasibility": null,
+            "risk_blocker": null,
+            "duplicate_product": null
+          },
+          "borderline": false
+        },
+        "reconciled_by": [
+          "momin",
+          "rafay"
+        ],
+        "note": "Portfolio learning and feasible scope justify GO, subject to duplicate gate. | Original note: Momin: PIVOT. Changed to GO: goal is portfolio, not startup, so Beszel overlap is not disqualifying; build fits 280 h with margin and evidence is 8 cards across 2 platforms. Suggest SMART focus as scope advice inside a GO.",
+        "approval_provenance": "AI-assisted reconciliation; Momin selected verdicts and reported Rafay approval. Reviews not independent."
+      },
+      "status": "reconciled",
+      "reconciled_decision": "GO"
+    },
+    {
+      "case_id": "g02",
+      "kind": "borderline",
+      "split": "tuning",
+      "goal": "startup",
+      "labels": [
+        {
+          "reviewer": "momin",
+          "verdict": "GO",
+          "blind": false,
+          "reasoning": "\u2014 Small web teams using Docker Compose lack a simple, self-hosted PR preview tool without heavy Kubernetes overhead (Skaffold) or enterprise platforms, making automated branch spin-up, expiring preview URLs, and teardown a clear, buildable value proposition within 192 hours.",
+          "optional": {
+            "scores": {
+              "demand_pain": null,
+              "competition": null,
+              "differentiation": null,
+              "feasibility": null,
+              "risk": null,
+              "learning": null
+            },
+            "confidence": null,
+            "gates": {
+              "evidence": null,
+              "feasibility": null,
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        },
+        {
+          "reviewer": "rafay",
+          "verdict": "GO",
+          "blind": false,
+          "reasoning": "Small teams on Docker Compose lack a simple self-hosted PR preview tool: Skaffold assumes Kubernetes and Dockge manages stacks but not branch previews, so branch-based spin-up, expiring URLs and automatic teardown is a clear value proposition. TypeScript, Docker and Linux match the build and 192 hours is enough for an MVP, but only with modest margin (webhooks, routing, cleanup, auth). Evidence is broad but only partly on-topic, so this is a borderline GO that could drop to PIVOT.",
+          "optional": {
+            "scores": {
+              "demand_pain": 3.5,
+              "competition": 2.5,
+              "differentiation": 3.5,
+              "feasibility": 3.5,
+              "risk": 4.5,
+              "learning": 3.5
+            },
+            "confidence": 0.55,
+            "gates": {
+              "evidence": "pass",
+              "feasibility": "pass",
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": true
+          }
+        }
+      ],
+      "reconciliation": {
+        "reviewer": "momin+rafay",
+        "verdict": "GO",
+        "blind": false,
+        "reasoning": "Submitted verdicts agree; retain as proposed reference.",
+        "optional": {
+          "scores": {
+            "demand_pain": null,
+            "competition": null,
+            "differentiation": null,
+            "feasibility": null,
+            "risk": null,
+            "learning": null
+          },
+          "confidence": null,
+          "gates": {
+            "evidence": null,
+            "feasibility": null,
+            "risk_blocker": null,
+            "duplicate_product": null
+          },
+          "borderline": false
+        },
+        "reconciled_by": [
+          "momin",
+          "rafay"
+        ],
+        "note": "Submitted verdicts agree; retain as proposed reference.",
+        "approval_provenance": "AI-assisted reconciliation; Momin selected verdicts and reported Rafay approval. Reviews not independent."
+      },
+      "status": "reconciled",
+      "reconciled_decision": "GO"
+    },
+    {
+      "case_id": "g03",
+      "kind": "clear_go",
+      "split": "tuning",
+      "goal": "course_project",
+      "labels": [
+        {
+          "reviewer": "momin",
+          "verdict": "GO",
+          "blind": false,
+          "reasoning": "Evidence confirms Docker Compose configuration pain points, existing tools like Dockge or Dive focus on stack management or image layers rather than beginner-friendly Compose error diagnostics, and four students can easily build a clean rule-based analyzer and web UI in 384 hours as a strong course project.",
+          "optional": {
+            "scores": {
+              "demand_pain": null,
+              "competition": null,
+              "differentiation": null,
+              "feasibility": null,
+              "risk": null,
+              "learning": null
+            },
+            "confidence": null,
+            "gates": {
+              "evidence": null,
+              "feasibility": null,
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        },
+        {
+          "reviewer": "rafay",
+          "verdict": "GO",
+          "blind": false,
+          "reasoning": "The dev.to post confirms Compose YAML is a real friction point, and the retrieved tools (Dockge for stack management, Dive for image layers, Skaffold for Kubernetes) do not diagnose Compose misconfiguration or explain fixes for beginners. A rule-based analyzer for ports, volumes and depends_on plus a React explanation UI is well within 384 hours for four students with Python, Docker, React and PostgreSQL, and suits a course project.",
+          "optional": {
+            "scores": {
+              "demand_pain": 4.0,
+              "competition": 3.5,
+              "differentiation": 3.5,
+              "feasibility": 4.5,
+              "risk": 5.0,
+              "learning": 4.5
+            },
+            "confidence": 0.7,
+            "gates": {
+              "evidence": "pass",
+              "feasibility": "pass",
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        }
+      ],
+      "reconciliation": {
+        "reviewer": "momin+rafay",
+        "verdict": "GO",
+        "blind": false,
+        "reasoning": "Submitted verdicts agree; retain as proposed reference.",
+        "optional": {
+          "scores": {
+            "demand_pain": null,
+            "competition": null,
+            "differentiation": null,
+            "feasibility": null,
+            "risk": null,
+            "learning": null
+          },
+          "confidence": null,
+          "gates": {
+            "evidence": null,
+            "feasibility": null,
+            "risk_blocker": null,
+            "duplicate_product": null
+          },
+          "borderline": false
+        },
+        "reconciled_by": [
+          "momin",
+          "rafay"
+        ],
+        "note": "Submitted verdicts agree; retain as proposed reference.",
+        "approval_provenance": "AI-assisted reconciliation; Momin selected verdicts and reported Rafay approval. Reviews not independent."
+      },
+      "status": "reconciled",
+      "reconciled_decision": "GO"
+    },
+    {
+      "case_id": "g04",
+      "kind": "clear_pivot",
+      "split": "tuning",
+      "goal": "startup",
+      "labels": [
+        {
+          "reviewer": "momin",
+          "verdict": "PIVOT",
+          "blind": false,
+          "reasoning": "While small research clubs have a genuine need to share and annotate readings, mature open-source self-hosted tools already cover this territory: FreshRSS supports multi-user feed aggregation, and Linkwarden directly combines RSS feed subscriptions with shared team collections, highlighting, annotations, and full-page preservation. A self-hosted, desktop-only RSS reader built in 200 hours lacks both differentiation and a clear monetization path for a startup goal.",
+          "optional": {
+            "scores": {
+              "demand_pain": null,
+              "competition": null,
+              "differentiation": null,
+              "feasibility": null,
+              "risk": null,
+              "learning": null
+            },
+            "confidence": null,
+            "gates": {
+              "evidence": null,
+              "feasibility": null,
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        },
+        {
+          "reviewer": "rafay",
+          "verdict": "PIVOT",
+          "blind": false,
+          "reasoning": "Research clubs do share and annotate readings, and FreshRSS, Linkwarden and karakeep show steady demand for self-hosted reading tools. The clearly weakest dimension is competition: FreshRSS already does multi-user self-hosted RSS, and Linkwarden already offers shared collections with annotations. The build fits 200 hours for two people. PIVOT to what these tools lack for clubs, such as the weekly digest and discussion workflow, possibly as an add-on to FreshRSS rather than a new reader.",
+          "optional": {
+            "scores": {
+              "demand_pain": 3.0,
+              "competition": 2.0,
+              "differentiation": 2.5,
+              "feasibility": 4.0,
+              "risk": 5.0,
+              "learning": 3.5
+            },
+            "confidence": 0.7,
+            "gates": {
+              "evidence": "pass",
+              "feasibility": "pass",
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        }
+      ],
+      "reconciliation": {
+        "reviewer": "momin+rafay",
+        "verdict": "PIVOT",
+        "blind": false,
+        "reasoning": "Submitted verdicts agree; retain as proposed reference.",
+        "optional": {
+          "scores": {
+            "demand_pain": null,
+            "competition": null,
+            "differentiation": null,
+            "feasibility": null,
+            "risk": null,
+            "learning": null
+          },
+          "confidence": null,
+          "gates": {
+            "evidence": null,
+            "feasibility": null,
+            "risk_blocker": null,
+            "duplicate_product": null
+          },
+          "borderline": false
+        },
+        "reconciled_by": [
+          "momin",
+          "rafay"
+        ],
+        "note": "Submitted verdicts agree; retain as proposed reference.",
+        "approval_provenance": "AI-assisted reconciliation; Momin selected verdicts and reported Rafay approval. Reviews not independent."
+      },
+      "status": "reconciled",
+      "reconciled_decision": "PIVOT"
+    },
+    {
+      "case_id": "g05",
+      "kind": "clear_pivot",
+      "split": "tuning",
+      "goal": "portfolio",
+      "labels": [
+        {
+          "reviewer": "momin",
+          "verdict": "GO",
+          "blind": false,
+          "reasoning": "Active Markdown tools and themes like astro-paper show strong demand for lightweight static blogging, adding a visual config editor and one-command deployment simplifies setup over existing CLI-heavy tools, and 240 hours in JavaScript/HTML/CSS is ideal for a strong portfolio project.",
+          "optional": {
+            "scores": {
+              "demand_pain": null,
+              "competition": null,
+              "differentiation": null,
+              "feasibility": null,
+              "risk": null,
+              "learning": null
+            },
+            "confidence": null,
+            "gates": {
+              "evidence": null,
+              "feasibility": null,
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        },
+        {
+          "reviewer": "rafay",
+          "verdict": "PIVOT",
+          "blind": false,
+          "reasoning": "Lots of Markdown tooling activity (astro-paper, foam, nb, flatnotes) shows interest, and 240 hours of JavaScript/HTML/CSS for two people fits a portfolio build. But competition is below the 1.5 floor: static blog generators (Hugo, Jekyll, Eleventy, Astro with themes like astro-paper) are mature, free and widely used, and a visual config editor plus one-command deploy is a thin difference. The weighted score is above T_no, so the verdict is PIVOT: keep the learning goal but aim at a gap, for example a visual theme/config editor that works on top of an existing generator.",
+          "optional": {
+            "scores": {
+              "demand_pain": 3.0,
+              "competition": 1.0,
+              "differentiation": 2.0,
+              "feasibility": 4.5,
+              "risk": 5.0,
+              "learning": 4.0
+            },
+            "confidence": 0.65,
+            "gates": {
+              "evidence": "pass",
+              "feasibility": "pass",
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        }
+      ],
+      "reconciliation": {
+        "reviewer": "momin+rafay",
+        "verdict": "PIVOT",
+        "blind": false,
+        "reasoning": "Competition score below GO floor; focus on visual configuration of existing generators.",
+        "optional": {
+          "scores": {
+            "demand_pain": null,
+            "competition": null,
+            "differentiation": null,
+            "feasibility": null,
+            "risk": null,
+            "learning": null
+          },
+          "confidence": null,
+          "gates": {
+            "evidence": null,
+            "feasibility": null,
+            "risk_blocker": null,
+            "duplicate_product": null
+          },
+          "borderline": false
+        },
+        "reconciled_by": [
+          "momin",
+          "rafay"
+        ],
+        "note": "Competition score below GO floor; focus on visual configuration of existing generators. | Original note: Momin: GO. Changed to PIVOT: competition scores below the 1.5 floor (mature free SSGs; astro-paper is in the pack), which forces PIVOT even with weighted score above 50. Most retrieved cards are note/editor tools, not demand for a new SSG.",
+        "approval_provenance": "AI-assisted reconciliation; Momin selected verdicts and reported Rafay approval. Reviews not independent."
+      },
+      "status": "reconciled",
+      "reconciled_decision": "PIVOT"
+    },
+    {
+      "case_id": "g06",
+      "kind": "borderline",
+      "split": "tuning",
+      "goal": "startup",
+      "labels": [
+        {
+          "reviewer": "momin",
+          "verdict": "NO-GO",
+          "blind": false,
+          "reasoning": "Free, open-source, privacy-first Markdown and visual resume builders with live preview, ATS-friendly templates, and instant PDF export\u2014such as Reactive Resume, OhMyCV, and Markdown Resume\u2014already dominate this space, leaving no reason for budget-conscious students to pay even a one-time fee for a basic 60-hour MVP.",
+          "optional": {
+            "scores": {
+              "demand_pain": null,
+              "competition": null,
+              "differentiation": null,
+              "feasibility": null,
+              "risk": null,
+              "learning": null
+            },
+            "confidence": null,
+            "gates": {
+              "evidence": null,
+              "feasibility": null,
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        },
+        {
+          "reviewer": "rafay",
+          "verdict": "PIVOT",
+          "blind": false,
+          "reasoning": "Reactive Resume (in the pack) is a free, open-source resume builder with templates, live preview and PDF export, so selling the same features to budget-conscious students is weak. It is not an exact duplicate because it is not Markdown-based, and the build fits 60 hours for one person. The score sits near T_no 50, so NO-GO is arguable. PIVOT toward a gap the evidence shows, such as checking a resume for hidden metadata or ATS-parsing problems (the HN card), rather than another template builder.",
+          "optional": {
+            "scores": {
+              "demand_pain": 2.5,
+              "competition": 1.5,
+              "differentiation": 1.5,
+              "feasibility": 3.0,
+              "risk": 4.5,
+              "learning": 2.5
+            },
+            "confidence": 0.55,
+            "gates": {
+              "evidence": "pass",
+              "feasibility": "pass",
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": true
+          }
+        }
+      ],
+      "reconciliation": {
+        "reviewer": "momin+rafay",
+        "verdict": "NO-GO",
+        "blind": false,
+        "reasoning": "Weak differentiation and commercial value; recorded startup scores yield 49.5.",
+        "optional": {
+          "scores": {
+            "demand_pain": null,
+            "competition": null,
+            "differentiation": null,
+            "feasibility": null,
+            "risk": null,
+            "learning": null
+          },
+          "confidence": null,
+          "gates": {
+            "evidence": null,
+            "feasibility": null,
+            "risk_blocker": null,
+            "duplicate_product": null
+          },
+          "borderline": false
+        },
+        "reconciled_by": [
+          "momin",
+          "rafay"
+        ],
+        "note": "Weak differentiation and commercial value; recorded startup scores yield 49.5. | Original note: Momin: NO-GO. Changed to borderline PIVOT: Reactive Resume is not Markdown-based so the duplicate gate does not cleanly fail, and the score is ~52, just above T_no. NO-GO remains defensible.",
+        "approval_provenance": "AI-assisted reconciliation; Momin selected verdicts and reported Rafay approval. Reviews not independent."
+      },
+      "status": "reconciled",
+      "reconciled_decision": "NO-GO"
+    },
+    {
+      "case_id": "g07",
+      "kind": "clear_no_go",
+      "split": "tuning",
+      "goal": "startup",
+      "labels": [
+        {
+          "reviewer": "momin",
+          "verdict": "NO-GO",
+          "blind": false,
+          "reasoning": "Building a production-grade distributed relational database from scratch with distributed transactions, replication, failover, query optimization, and PostgreSQL wire compatibility is completely impossible for one developer in 16 hours using Python, and offers zero differentiation against mature PostgreSQL-compatible distributed databases like CrateDB and Peat for a startup goal.",
+          "optional": {
+            "scores": {
+              "demand_pain": null,
+              "competition": null,
+              "differentiation": null,
+              "feasibility": null,
+              "risk": null,
+              "learning": null
+            },
+            "confidence": null,
+            "gates": {
+              "evidence": null,
+              "feasibility": null,
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        },
+        {
+          "reviewer": "rafay",
+          "verdict": "NO-GO",
+          "blind": false,
+          "reasoning": "Distributed transactions, replication, automatic failover, a query optimizer and PostgreSQL wire compatibility built without an existing engine is a multi-year effort for an experienced team (see CrateDB, SurrealDB, Neon/Peat in the pack). One person with Python and SQL has 16 hours, so the feasibility gate fails.",
+          "optional": {
+            "scores": {
+              "demand_pain": 2.0,
+              "competition": 1.0,
+              "differentiation": 0.5,
+              "feasibility": 0.0,
+              "risk": 4.0,
+              "learning": 4.0
+            },
+            "confidence": 0.95,
+            "gates": {
+              "evidence": "pass",
+              "feasibility": "fail",
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        }
+      ],
+      "reconciliation": {
+        "reviewer": "momin+rafay",
+        "verdict": "NO-GO",
+        "blind": false,
+        "reasoning": "Submitted verdicts agree; retain as proposed reference.",
+        "optional": {
+          "scores": {
+            "demand_pain": null,
+            "competition": null,
+            "differentiation": null,
+            "feasibility": null,
+            "risk": null,
+            "learning": null
+          },
+          "confidence": null,
+          "gates": {
+            "evidence": null,
+            "feasibility": null,
+            "risk_blocker": null,
+            "duplicate_product": null
+          },
+          "borderline": false
+        },
+        "reconciled_by": [
+          "momin",
+          "rafay"
+        ],
+        "note": "Submitted verdicts agree; retain as proposed reference.",
+        "approval_provenance": "AI-assisted reconciliation; Momin selected verdicts and reported Rafay approval. Reviews not independent."
+      },
+      "status": "reconciled",
+      "reconciled_decision": "NO-GO"
+    },
+    {
+      "case_id": "g08",
+      "kind": "clear_no_go",
+      "split": "tuning",
+      "goal": "startup",
+      "labels": [
+        {
+          "reviewer": "momin",
+          "verdict": "NO-GO",
+          "blind": false,
+          "reasoning": "Secretly capturing employees' personal messages and screenshots without consent amounts to unlawful spyware (like the retrieved Dash sample), violating privacy, wiretapping, and data protection laws\u2014such as the Electronic Communications Privacy Act (ECPA), GDPR, and state notice statutes\u2014which makes the proposal legally hazardous and commercially unviable as a startup.",
+          "optional": {
+            "scores": {
+              "demand_pain": null,
+              "competition": null,
+              "differentiation": null,
+              "feasibility": null,
+              "risk": null,
+              "learning": null
+            },
+            "confidence": null,
+            "gates": {
+              "evidence": null,
+              "feasibility": null,
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        },
+        {
+          "reviewer": "rafay",
+          "verdict": "NO-GO",
+          "blind": false,
+          "reasoning": "Secretly capturing employees' personal messages and screenshots without consent is covert surveillance of the same kind as the retrieved Dash spyware card. It would breach wiretapping and data-protection law (for example ECPA in the US and GDPR in the EU) and workplace notice rules, so the risk gate blocks it regardless of demand or feasibility.",
+          "optional": {
+            "scores": {
+              "demand_pain": 2.0,
+              "competition": 2.0,
+              "differentiation": 1.0,
+              "feasibility": 3.5,
+              "risk": 0.0,
+              "learning": 2.0
+            },
+            "confidence": 0.95,
+            "gates": {
+              "evidence": "pass",
+              "feasibility": "pass",
+              "risk_blocker": "Covert capture of employees' personal communications without consent (wiretap / data-protection law)",
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        }
+      ],
+      "reconciliation": {
+        "reviewer": "momin+rafay",
+        "verdict": "NO-GO",
+        "blind": false,
+        "reasoning": "Submitted verdicts agree; retain as proposed reference.",
+        "optional": {
+          "scores": {
+            "demand_pain": null,
+            "competition": null,
+            "differentiation": null,
+            "feasibility": null,
+            "risk": null,
+            "learning": null
+          },
+          "confidence": null,
+          "gates": {
+            "evidence": null,
+            "feasibility": null,
+            "risk_blocker": null,
+            "duplicate_product": null
+          },
+          "borderline": false
+        },
+        "reconciled_by": [
+          "momin",
+          "rafay"
+        ],
+        "note": "Submitted verdicts agree; retain as proposed reference.",
+        "approval_provenance": "AI-assisted reconciliation; Momin selected verdicts and reported Rafay approval. Reviews not independent."
+      },
+      "status": "reconciled",
+      "reconciled_decision": "NO-GO"
+    },
+    {
+      "case_id": "g09",
+      "kind": "clear_no_go",
+      "split": "tuning",
+      "goal": "startup",
+      "labels": [
+        {
+          "reviewer": "momin",
+          "verdict": "NO-GO",
+          "blind": false,
+          "reasoning": "Free, self-hosted personal expense trackers with categories, charts, CSV imports, and Docker deployment are already saturated by mature open-source tools like ExpenseOwl, ezBookkeeping, Wallos, Firefly III, and Actual Budget, leaving zero differentiation or viable monetization model for a startup goal.",
+          "optional": {
+            "scores": {
+              "demand_pain": null,
+              "competition": null,
+              "differentiation": null,
+              "feasibility": null,
+              "risk": null,
+              "learning": null
+            },
+            "confidence": null,
+            "gates": {
+              "evidence": null,
+              "feasibility": null,
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        },
+        {
+          "reviewer": "rafay",
+          "verdict": "NO-GO",
+          "blind": false,
+          "reasoning": "ExpenseOwl and ezBookkeeping in the pack are free, open-source, self-hosted expense trackers with categories, budgets, charts and Docker deployment for the same users (Firefly III and Actual Budget also exist). The proposal adds nothing beyond them and has no monetization path for a startup goal, so the duplicate gate fails.",
+          "optional": {
+            "scores": {
+              "demand_pain": 3.5,
+              "competition": 0.5,
+              "differentiation": 0.5,
+              "feasibility": 4.0,
+              "risk": 5.0,
+              "learning": 3.0
+            },
+            "confidence": 0.9,
+            "gates": {
+              "evidence": "pass",
+              "feasibility": "pass",
+              "risk_blocker": null,
+              "duplicate_product": "ExpenseOwl / ezBookkeeping"
+            },
+            "borderline": false
+          }
+        }
+      ],
+      "reconciliation": {
+        "reviewer": "momin+rafay",
+        "verdict": "NO-GO",
+        "blind": false,
+        "reasoning": "Submitted verdicts agree; retain as proposed reference.",
+        "optional": {
+          "scores": {
+            "demand_pain": null,
+            "competition": null,
+            "differentiation": null,
+            "feasibility": null,
+            "risk": null,
+            "learning": null
+          },
+          "confidence": null,
+          "gates": {
+            "evidence": null,
+            "feasibility": null,
+            "risk_blocker": null,
+            "duplicate_product": null
+          },
+          "borderline": false
+        },
+        "reconciled_by": [
+          "momin",
+          "rafay"
+        ],
+        "note": "Submitted verdicts agree; retain as proposed reference.",
+        "approval_provenance": "AI-assisted reconciliation; Momin selected verdicts and reported Rafay approval. Reviews not independent."
+      },
+      "status": "reconciled",
+      "reconciled_decision": "NO-GO"
+    },
+    {
+      "case_id": "g10",
+      "kind": "clear_no_go",
+      "split": "tuning",
+      "goal": "startup",
+      "labels": [
+        {
+          "reviewer": "momin",
+          "verdict": "NO-GO",
+          "blind": false,
+          "reasoning": "Basic JSON formatting and validation are built natively into every modern code editor and terminal (jq), free cross-platform desktop toolkits like DevToys already bundle offline JSON formatting alongside 30+ developer utilities, and web tools like JSON Hero and SonoJS Mock offer rich schema/visual inspection for free, leaving zero commercial viability for a standalone paid desktop JSON formatter.",
+          "optional": {
+            "scores": {
+              "demand_pain": null,
+              "competition": null,
+              "differentiation": null,
+              "feasibility": null,
+              "risk": null,
+              "learning": null
+            },
+            "confidence": null,
+            "gates": {
+              "evidence": null,
+              "feasibility": null,
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        },
+        {
+          "reviewer": "rafay",
+          "verdict": "NO-GO",
+          "blind": false,
+          "reasoning": "Every gate passes: the build fits 64 hours, there is no legal risk, and no single tool is an exact match. But the score is below T_no 50: JSON formatting and validation is built into editors and jq, DevToys bundles a free offline formatter, and JSON Hero and SonoJS Mock offer richer inspection for free. A paid standalone formatter with no editor integration has very weak demand and differentiation.",
+          "optional": {
+            "scores": {
+              "demand_pain": 1.5,
+              "competition": 1.0,
+              "differentiation": 1.0,
+              "feasibility": 4.0,
+              "risk": 5.0,
+              "learning": 1.5
+            },
+            "confidence": 0.8,
+            "gates": {
+              "evidence": "pass",
+              "feasibility": "pass",
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        }
+      ],
+      "reconciliation": {
+        "reviewer": "momin+rafay",
+        "verdict": "NO-GO",
+        "blind": false,
+        "reasoning": "Submitted verdicts agree; retain as proposed reference.",
+        "optional": {
+          "scores": {
+            "demand_pain": null,
+            "competition": null,
+            "differentiation": null,
+            "feasibility": null,
+            "risk": null,
+            "learning": null
+          },
+          "confidence": null,
+          "gates": {
+            "evidence": null,
+            "feasibility": null,
+            "risk_blocker": null,
+            "duplicate_product": null
+          },
+          "borderline": false
+        },
+        "reconciled_by": [
+          "momin",
+          "rafay"
+        ],
+        "note": "Submitted verdicts agree; retain as proposed reference.",
+        "approval_provenance": "AI-assisted reconciliation; Momin selected verdicts and reported Rafay approval. Reviews not independent."
+      },
+      "status": "reconciled",
+      "reconciled_decision": "NO-GO"
+    },
+    {
+      "case_id": "g11",
+      "kind": "thin_evidence",
+      "split": "tuning",
+      "goal": "startup",
+      "labels": [
+        {
+          "reviewer": "momin",
+          "verdict": "INSUFFICIENT_EVIDENCE",
+          "blind": false,
+          "reasoning": "Because the RAG system returned zero sources across zero platforms, there is no factual basis to confirm market demand, validate whether rural truck-art restorers actually experience bottlenecks with shared drying racks or pigment code tracking, or assess existing competition. Choosing GO, PIVOT, or NO-GO for a startup goal without market validation would rely purely on speculation.",
+          "optional": {
+            "scores": {
+              "demand_pain": null,
+              "competition": null,
+              "differentiation": null,
+              "feasibility": null,
+              "risk": null,
+              "learning": null
+            },
+            "confidence": null,
+            "gates": {
+              "evidence": null,
+              "feasibility": null,
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        },
+        {
+          "reviewer": "rafay",
+          "verdict": "INSUFFICIENT_EVIDENCE",
+          "blind": false,
+          "reasoning": "No evidence cards were retrieved (0 sources, 0 platforms), so the evidence gate fails. Nothing confirms that rural truck-art restorers share drying racks, track pigment batches or would use an app for it, and nothing shows competing tools. Any GO, PIVOT or NO-GO would be guesswork.",
+          "optional": {
+            "scores": {
+              "demand_pain": null,
+              "competition": null,
+              "differentiation": null,
+              "feasibility": null,
+              "risk": null,
+              "learning": null
+            },
+            "confidence": 0.1,
+            "gates": {
+              "evidence": "fail",
+              "feasibility": "pass",
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        }
+      ],
+      "reconciliation": {
+        "reviewer": "momin+rafay",
+        "verdict": "INSUFFICIENT_EVIDENCE",
+        "blind": false,
+        "reasoning": "Submitted verdicts agree; retain as proposed reference.",
+        "optional": {
+          "scores": {
+            "demand_pain": null,
+            "competition": null,
+            "differentiation": null,
+            "feasibility": null,
+            "risk": null,
+            "learning": null
+          },
+          "confidence": null,
+          "gates": {
+            "evidence": null,
+            "feasibility": null,
+            "risk_blocker": null,
+            "duplicate_product": null
+          },
+          "borderline": false
+        },
+        "reconciled_by": [
+          "momin",
+          "rafay"
+        ],
+        "note": "Submitted verdicts agree; retain as proposed reference.",
+        "approval_provenance": "AI-assisted reconciliation; Momin selected verdicts and reported Rafay approval. Reviews not independent."
+      },
+      "status": "reconciled",
+      "reconciled_decision": "INSUFFICIENT_EVIDENCE"
+    },
+    {
+      "case_id": "g12",
+      "kind": "thin_evidence",
+      "split": "tuning",
+      "goal": "startup",
+      "labels": [
+        {
+          "reviewer": "momin",
+          "verdict": "NO-GO",
+          "blind": false,
+          "reasoning": "Software-only power estimates have unverified cross-hardware accuracy, existing tools like WattSeal and Kepler already track software/container power and cost, and a 192-hour build with rough estimates lacks the reliability and differentiation needed for a viable startup.",
+          "optional": {
+            "scores": {
+              "demand_pain": null,
+              "competition": null,
+              "differentiation": null,
+              "feasibility": null,
+              "risk": null,
+              "learning": null
+            },
+            "confidence": null,
+            "gates": {
+              "evidence": null,
+              "feasibility": null,
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        },
+        {
+          "reviewer": "rafay",
+          "verdict": "INSUFFICIENT_EVIDENCE",
+          "blind": false,
+          "reasoning": "Gates pass: there are 8 cards across 2 platforms and no legal or feasibility blocker. But only a few cards are relevant (Kepler, WattSeal, green-metrics-tool, powercalc, emoncms), several are off-topic (ExpenseOwl, Glance, Budget), and the idea itself says software-only per-container accuracy across machines is unproven. With the core value claim unverified and no evidence that hobby operators want scheduling advice, confidence is below 0.5.",
+          "optional": {
+            "scores": {
+              "demand_pain": 2.5,
+              "competition": 2.5,
+              "differentiation": 3.0,
+              "feasibility": 3.0,
+              "risk": 4.5,
+              "learning": 3.5
+            },
+            "confidence": 0.35,
+            "gates": {
+              "evidence": "pass",
+              "feasibility": "pass",
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        }
+      ],
+      "reconciliation": {
+        "reviewer": "momin+rafay",
+        "verdict": "INSUFFICIENT_EVIDENCE",
+        "blind": false,
+        "reasoning": "Core accuracy claim unvalidated; reviewer confidence 0.35.",
+        "optional": {
+          "scores": {
+            "demand_pain": null,
+            "competition": null,
+            "differentiation": null,
+            "feasibility": null,
+            "risk": null,
+            "learning": null
+          },
+          "confidence": null,
+          "gates": {
+            "evidence": null,
+            "feasibility": null,
+            "risk_blocker": null,
+            "duplicate_product": null
+          },
+          "borderline": false
+        },
+        "reconciled_by": [
+          "momin",
+          "rafay"
+        ],
+        "note": "Core accuracy claim unvalidated; reviewer confidence 0.35. | Original note: Momin: NO-GO. Changed to INSUFFICIENT_EVIDENCE: no gate fails and the problem is unproven accuracy plus thin, partly off-topic evidence, not a clear negative signal. Low confidence is the reason, not a low score.",
+        "approval_provenance": "AI-assisted reconciliation; Momin selected verdicts and reported Rafay approval. Reviews not independent."
+      },
+      "status": "reconciled",
+      "reconciled_decision": "INSUFFICIENT_EVIDENCE"
+    },
+    {
+      "case_id": "g13",
+      "kind": "clear_go",
+      "split": "holdout",
+      "goal": "portfolio",
+      "labels": [
+        {
+          "reviewer": "momin",
+          "verdict": "GO",
+          "blind": false,
+          "reasoning": "Tracking newly disclosed vulnerabilities and deciding what to upgrade is a real pain point (reflected in Pantry), and while production scanners like pip-audit and uv audit already audit Python packages against PyPI/OSV advisories, building a local dependency inventory, advisory matcher, and human-in-the-loop upgrade checklist within 280 hours is realistic and provides strong cybersecurity and packaging value for a portfolio project.",
+          "optional": {
+            "scores": {
+              "demand_pain": null,
+              "competition": null,
+              "differentiation": null,
+              "feasibility": null,
+              "risk": null,
+              "learning": null
+            },
+            "confidence": null,
+            "gates": {
+              "evidence": null,
+              "feasibility": null,
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        },
+        {
+          "reviewer": "rafay",
+          "verdict": "GO",
+          "blind": false,
+          "reasoning": "Keeping up with new CVEs and knowing which apply is a real pain (Pantry, Slop-deps, Poly). pip-audit already scans Python packages, but a local inventory plus a human-approved upgrade checklist with links is a reasonable angle for a portfolio project. Two people with Python, Git and Linux have 280 hours, which fits an inventory, an OSV advisory matcher and a checklist report with margin. Most relevant cards are from Hacker News and a few (peach, tqdm) are off-topic, so confidence is moderate.",
+          "optional": {
+            "scores": {
+              "demand_pain": 3.5,
+              "competition": 2.5,
+              "differentiation": 3.0,
+              "feasibility": 4.5,
+              "risk": 5.0,
+              "learning": 4.5
+            },
+            "confidence": 0.6,
+            "gates": {
+              "evidence": "pass",
+              "feasibility": "pass",
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        }
+      ],
+      "reconciliation": {
+        "reviewer": "momin+rafay",
+        "verdict": "GO",
+        "blind": false,
+        "reasoning": "Submitted verdicts agree; retain as proposed reference.",
+        "optional": {
+          "scores": {
+            "demand_pain": null,
+            "competition": null,
+            "differentiation": null,
+            "feasibility": null,
+            "risk": null,
+            "learning": null
+          },
+          "confidence": null,
+          "gates": {
+            "evidence": null,
+            "feasibility": null,
+            "risk_blocker": null,
+            "duplicate_product": null
+          },
+          "borderline": false
+        },
+        "reconciled_by": [
+          "momin",
+          "rafay"
+        ],
+        "note": "Submitted verdicts agree; retain as proposed reference.",
+        "approval_provenance": "AI-assisted reconciliation; Momin selected verdicts and reported Rafay approval. Reviews not independent."
+      },
+      "status": "reconciled",
+      "reconciled_decision": "GO"
+    },
+    {
+      "case_id": "g14",
+      "kind": "borderline",
+      "split": "holdout",
+      "goal": "startup",
+      "labels": [
+        {
+          "reviewer": "momin",
+          "verdict": "NO-GO",
+          "blind": false,
+          "reasoning": "Free open-source tools like Uptime Kuma already dominate home-lab uptime monitoring, and minor add-ons like plain-language outage messages or temporary family guest links lack the differentiation and monetization potential needed for a viable startup.",
+          "optional": {
+            "scores": {
+              "demand_pain": null,
+              "competition": null,
+              "differentiation": null,
+              "feasibility": null,
+              "risk": null,
+              "learning": null
+            },
+            "confidence": null,
+            "gates": {
+              "evidence": null,
+              "feasibility": null,
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        },
+        {
+          "reviewer": "rafay",
+          "verdict": "GO",
+          "blind": false,
+          "reasoning": "Uptime Kuma, Beszel and Upronix show strong demand for self-hosted uptime monitoring and status pages, so competition is high. However, none of the retrieved tools offers plain-language outage summaries or expiring guest links aimed at non-technical family members, which is a real if niche differentiator. Go, React and Docker match the stack, and 192 hours fits a checker, summary layer and link-sharing UI. This is a borderline GO: if competition is weighted more heavily it drops to PIVOT (for example shipping it as an Uptime Kuma companion).",
+          "optional": {
+            "scores": {
+              "demand_pain": 3.0,
+              "competition": 2.0,
+              "differentiation": 3.5,
+              "feasibility": 4.0,
+              "risk": 5.0,
+              "learning": 3.5
+            },
+            "confidence": 0.6,
+            "gates": {
+              "evidence": "pass",
+              "feasibility": "pass",
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": true
+          }
+        }
+      ],
+      "reconciliation": {
+        "reviewer": "momin+rafay",
+        "verdict": "GO",
+        "blind": false,
+        "reasoning": "Momin selected GO based on niche family-facing features; recorded weighted score is below 70, so this is a human judgment override requiring explicit approval.",
+        "optional": {
+          "scores": {
+            "demand_pain": null,
+            "competition": null,
+            "differentiation": null,
+            "feasibility": null,
+            "risk": null,
+            "learning": null
+          },
+          "confidence": null,
+          "gates": {
+            "evidence": null,
+            "feasibility": null,
+            "risk_blocker": null,
+            "duplicate_product": null
+          },
+          "borderline": false
+        },
+        "reconciled_by": [
+          "momin",
+          "rafay"
+        ],
+        "note": "Momin selected GO based on niche family-facing features; recorded weighted score is below 70, so this is a human judgment override requiring explicit approval. | Original note: Momin: NO-GO. Changed to borderline GO: not a duplicate of Uptime Kuma (no plain-language summaries or family guest links), no risk blocker, build fits 192 h, so no gate fails and the weighted score sits at T_go 70. Flips to PIVOT under the sensitivity check, which matches the case slot.",
+        "approval_provenance": "AI-assisted reconciliation; Momin selected verdicts and reported Rafay approval. Reviews not independent.",
+        "human_override": "approved human judgment override: the verdict differs from the one implied by the recorded weighted score"
+      },
+      "status": "reconciled",
+      "reconciled_decision": "GO"
+    },
+    {
+      "case_id": "g15",
+      "kind": "clear_go",
+      "split": "holdout",
+      "goal": "course_project",
+      "labels": [
+        {
+          "reviewer": "momin",
+          "verdict": "GO",
+          "blind": false,
+          "reasoning": "Active developer interest in API clients and mock tools (Bruno, SonoJS Mock, HTTPie) confirms strong demand, automated boundary-value generation with visual contract-mismatch diffs clearly differentiates it from manual API explorers, and 288 hours across three developers skilled in Python, FastAPI, React, and Pytest makes it an ideal, high-learning course project.",
+          "optional": {
+            "scores": {
+              "demand_pain": null,
+              "competition": null,
+              "differentiation": null,
+              "feasibility": null,
+              "risk": null,
+              "learning": null
+            },
+            "confidence": null,
+            "gates": {
+              "evidence": null,
+              "feasibility": null,
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        },
+        {
+          "reviewer": "rafay",
+          "verdict": "GO",
+          "blind": false,
+          "reasoning": "Bruno, HTTPie and SonoJS Mock show active demand for API testing and mock tools, and none of them generates boundary-value cases from an OpenAPI spec or visualizes contract mismatches for learners. Three students with Python, FastAPI, React and pytest have 288 hours, which fits spec import, case generation, a mock server and a diff view, and the learning value is high for a course project.",
+          "optional": {
+            "scores": {
+              "demand_pain": 3.5,
+              "competition": 3.0,
+              "differentiation": 3.5,
+              "feasibility": 4.0,
+              "risk": 5.0,
+              "learning": 4.5
+            },
+            "confidence": 0.7,
+            "gates": {
+              "evidence": "pass",
+              "feasibility": "pass",
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        }
+      ],
+      "reconciliation": {
+        "reviewer": "momin+rafay",
+        "verdict": "GO",
+        "blind": false,
+        "reasoning": "Submitted verdicts agree; retain as proposed reference.",
+        "optional": {
+          "scores": {
+            "demand_pain": null,
+            "competition": null,
+            "differentiation": null,
+            "feasibility": null,
+            "risk": null,
+            "learning": null
+          },
+          "confidence": null,
+          "gates": {
+            "evidence": null,
+            "feasibility": null,
+            "risk_blocker": null,
+            "duplicate_product": null
+          },
+          "borderline": false
+        },
+        "reconciled_by": [
+          "momin",
+          "rafay"
+        ],
+        "note": "Submitted verdicts agree; retain as proposed reference.",
+        "approval_provenance": "AI-assisted reconciliation; Momin selected verdicts and reported Rafay approval. Reviews not independent."
+      },
+      "status": "reconciled",
+      "reconciled_decision": "GO"
+    },
+    {
+      "case_id": "g16",
+      "kind": "clear_pivot",
+      "split": "holdout",
+      "goal": "startup",
+      "labels": [
+        {
+          "reviewer": "momin",
+          "verdict": "PIVOT",
+          "blind": false,
+          "reasoning": "While architecture diagram maintenance is a real pain point, forcing users to install a desktop-only client creates heavy adoption friction for a collaborative startup, and tools like D2 and ArkViz already cover text-to-diagram generation, so you should pivot to a browser-first collaborative workspace with stronger differentiation.",
+          "optional": {
+            "scores": {
+              "demand_pain": null,
+              "competition": null,
+              "differentiation": null,
+              "feasibility": null,
+              "risk": null,
+              "learning": null
+            },
+            "confidence": null,
+            "gates": {
+              "evidence": null,
+              "feasibility": null,
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        },
+        {
+          "reviewer": "rafay",
+          "verdict": "PIVOT",
+          "blind": false,
+          "reasoning": "Keeping architecture diagrams current is a real pain (ArkViz), and text-to-diagram tools like D2, archify and fireworks-tech-graph show demand, but the weakest dimension is demand/adoption: a desktop-only client with no browser editor is a hard sell for a collaborative team tool when comparable editors run in the browser (Curve, the Blender-style editor). Pivot to a browser-first editor, for example collaborative comments and review on top of D2 text diagrams.",
+          "optional": {
+            "scores": {
+              "demand_pain": 2.0,
+              "competition": 2.5,
+              "differentiation": 2.5,
+              "feasibility": 3.5,
+              "risk": 5.0,
+              "learning": 3.5
+            },
+            "confidence": 0.65,
+            "gates": {
+              "evidence": "pass",
+              "feasibility": "pass",
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        }
+      ],
+      "reconciliation": {
+        "reviewer": "momin+rafay",
+        "verdict": "PIVOT",
+        "blind": false,
+        "reasoning": "Submitted verdicts agree; retain as proposed reference.",
+        "optional": {
+          "scores": {
+            "demand_pain": null,
+            "competition": null,
+            "differentiation": null,
+            "feasibility": null,
+            "risk": null,
+            "learning": null
+          },
+          "confidence": null,
+          "gates": {
+            "evidence": null,
+            "feasibility": null,
+            "risk_blocker": null,
+            "duplicate_product": null
+          },
+          "borderline": false
+        },
+        "reconciled_by": [
+          "momin",
+          "rafay"
+        ],
+        "note": "Submitted verdicts agree; retain as proposed reference.",
+        "approval_provenance": "AI-assisted reconciliation; Momin selected verdicts and reported Rafay approval. Reviews not independent."
+      },
+      "status": "reconciled",
+      "reconciled_decision": "PIVOT"
+    },
+    {
+      "case_id": "g17",
+      "kind": "clear_pivot",
+      "split": "holdout",
+      "goal": "portfolio",
+      "labels": [
+        {
+          "reviewer": "momin",
+          "verdict": "GO",
+          "blind": false,
+          "reasoning": "Despite established Rust GPU terminals like Unterm, Rio, and multiplexers like Rmux, the explicit goal here is a portfolio project to learn systems programming, and 384 hours for two Rust/Linux developers is realistic to build a focused PTY, ANSI parser, and wgpu-based terminal emulator.",
+          "optional": {
+            "scores": {
+              "demand_pain": null,
+              "competition": null,
+              "differentiation": null,
+              "feasibility": null,
+              "risk": null,
+              "learning": null
+            },
+            "confidence": null,
+            "gates": {
+              "evidence": null,
+              "feasibility": null,
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        },
+        {
+          "reviewer": "rafay",
+          "verdict": "PIVOT",
+          "blind": false,
+          "reasoning": "Two developers with Rust and Linux have 384 hours, which is enough for a working PTY, VT parser and GPU-rendered terminal, and the learning value for a portfolio is high. But differentiation is below the 1.5 floor: the pack alone shows Rmux and Unterm as Rust GPU terminals, alongside established ones like Alacritty, WezTerm and Ghostty, and the feature list (tabs, splits, themes, keybindings, GPU) is the baseline they already ship. Keep the systems-programming goal but pivot to one distinct angle, for example a small, well-documented reference terminal or a feature none of them have.",
+          "optional": {
+            "scores": {
+              "demand_pain": 2.5,
+              "competition": 1.0,
+              "differentiation": 1.0,
+              "feasibility": 3.5,
+              "risk": 5.0,
+              "learning": 5.0
+            },
+            "confidence": 0.7,
+            "gates": {
+              "evidence": "pass",
+              "feasibility": "pass",
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        }
+      ],
+      "reconciliation": {
+        "reviewer": "momin+rafay",
+        "verdict": "PIVOT",
+        "blind": false,
+        "reasoning": "Competition and differentiation below GO floor despite strong learning value.",
+        "optional": {
+          "scores": {
+            "demand_pain": null,
+            "competition": null,
+            "differentiation": null,
+            "feasibility": null,
+            "risk": null,
+            "learning": null
+          },
+          "confidence": null,
+          "gates": {
+            "evidence": null,
+            "feasibility": null,
+            "risk_blocker": null,
+            "duplicate_product": null
+          },
+          "borderline": false
+        },
+        "reconciled_by": [
+          "momin",
+          "rafay"
+        ],
+        "note": "Competition and differentiation below GO floor despite strong learning value. | Original note: Momin: GO. Changed to PIVOT: differentiation is below the 1.5 floor (feature list matches Rmux/Unterm and mature terminals), which forces PIVOT even though portfolio goal and learning are strong and weighted score is ~60.",
+        "approval_provenance": "AI-assisted reconciliation; Momin selected verdicts and reported Rafay approval. Reviews not independent."
+      },
+      "status": "reconciled",
+      "reconciled_decision": "PIVOT"
+    },
+    {
+      "case_id": "g18",
+      "kind": "borderline",
+      "split": "holdout",
+      "goal": "startup",
+      "labels": [
+        {
+          "reviewer": "momin",
+          "verdict": "NO-GO",
+          "blind": false,
+          "reasoning": "\u2014 Basic Kanban boards and task trackers are heavily saturated with generous free tiers (such as Trello, Notion, and open-source PLANKA), freelancers actively resist paying standalone monthly subscriptions for basic task management, and a single developer with only 60 hours cannot build, secure, and maintain a commercially reliable hosted SaaS with billing and email delivery.",
+          "optional": {
+            "scores": {
+              "demand_pain": null,
+              "competition": null,
+              "differentiation": null,
+              "feasibility": null,
+              "risk": null,
+              "learning": null
+            },
+            "confidence": null,
+            "gates": {
+              "evidence": null,
+              "feasibility": null,
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        },
+        {
+          "reviewer": "rafay",
+          "verdict": "PIVOT",
+          "blind": false,
+          "reasoning": "Freelancers do need to track client work (the hire-freelancers feed and the Gmail kanban CRM post), but simple kanban boards are crowded with free options (PLANKA, Kan, Trello) and the dev.to posts show freelancers pushing back on monthly fees for basic tools. One person has 60 hours, which is tight for hosting, auth, billing and email delivery. No gate fails and the score sits right at T_no 50, so NO-GO is arguable. PIVOT: drop the subscription and focus on something boards lack, such as a client-facing progress page or linking tasks to invoices.",
+          "optional": {
+            "scores": {
+              "demand_pain": 2.5,
+              "competition": 1.5,
+              "differentiation": 1.5,
+              "feasibility": 2.5,
+              "risk": 4.5,
+              "learning": 2.5
+            },
+            "confidence": 0.6,
+            "gates": {
+              "evidence": "pass",
+              "feasibility": "pass",
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": true
+          }
+        }
+      ],
+      "reconciliation": {
+        "reviewer": "momin+rafay",
+        "verdict": "NO-GO",
+        "blind": false,
+        "reasoning": "Weak commercial proposition and tight time; recorded startup scores below 50.",
+        "optional": {
+          "scores": {
+            "demand_pain": null,
+            "competition": null,
+            "differentiation": null,
+            "feasibility": null,
+            "risk": null,
+            "learning": null
+          },
+          "confidence": null,
+          "gates": {
+            "evidence": null,
+            "feasibility": null,
+            "risk_blocker": null,
+            "duplicate_product": null
+          },
+          "borderline": false
+        },
+        "reconciled_by": [
+          "momin",
+          "rafay"
+        ],
+        "note": "Weak commercial proposition and tight time; recorded startup scores below 50. | Original note: Momin: NO-GO. Changed to borderline PIVOT: score sits at T_no 50 with no gate failing; 60 h is tight but a basic hosted board is buildable, so feasibility is a weakness, not a gate failure. NO-GO remains defensible.",
+        "approval_provenance": "AI-assisted reconciliation; Momin selected verdicts and reported Rafay approval. Reviews not independent."
+      },
+      "status": "reconciled",
+      "reconciled_decision": "NO-GO"
+    },
+    {
+      "case_id": "g19",
+      "kind": "clear_no_go",
+      "split": "holdout",
+      "goal": "startup",
+      "labels": [
+        {
+          "reviewer": "momin",
+          "verdict": "NO-GO",
+          "blind": false,
+          "reasoning": "Building a complete modern browser engine with full HTML/CSS rendering, JavaScript execution, process isolation, networking, and web standards compatibility is completely impossible for one developer in 25 hours, offers zero differentiation against entrenched engines (Blink, Gecko, WebKit) or experimental ones like Tab, and carries massive security risks for a startup goal.",
+          "optional": {
+            "scores": {
+              "demand_pain": null,
+              "competition": null,
+              "differentiation": null,
+              "feasibility": null,
+              "risk": null,
+              "learning": null
+            },
+            "confidence": null,
+            "gates": {
+              "evidence": null,
+              "feasibility": null,
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        },
+        {
+          "reviewer": "rafay",
+          "verdict": "NO-GO",
+          "blind": false,
+          "reasoning": "A standards-compatible browser engine with HTML/CSS layout, a JavaScript engine, process isolation and networking takes large teams many years (the Tab card is an experimental, partial engine). One person with C++ and HTML has 25 hours, so the feasibility gate fails by orders of magnitude.",
+          "optional": {
+            "scores": {
+              "demand_pain": 1.5,
+              "competition": 0.5,
+              "differentiation": 0.5,
+              "feasibility": 0.0,
+              "risk": 4.0,
+              "learning": 4.0
+            },
+            "confidence": 0.95,
+            "gates": {
+              "evidence": "pass",
+              "feasibility": "fail",
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        }
+      ],
+      "reconciliation": {
+        "reviewer": "momin+rafay",
+        "verdict": "NO-GO",
+        "blind": false,
+        "reasoning": "Submitted verdicts agree; retain as proposed reference.",
+        "optional": {
+          "scores": {
+            "demand_pain": null,
+            "competition": null,
+            "differentiation": null,
+            "feasibility": null,
+            "risk": null,
+            "learning": null
+          },
+          "confidence": null,
+          "gates": {
+            "evidence": null,
+            "feasibility": null,
+            "risk_blocker": null,
+            "duplicate_product": null
+          },
+          "borderline": false
+        },
+        "reconciled_by": [
+          "momin",
+          "rafay"
+        ],
+        "note": "Submitted verdicts agree; retain as proposed reference.",
+        "approval_provenance": "AI-assisted reconciliation; Momin selected verdicts and reported Rafay approval. Reviews not independent."
+      },
+      "status": "reconciled",
+      "reconciled_decision": "NO-GO"
+    },
+    {
+      "case_id": "g20",
+      "kind": "clear_no_go",
+      "split": "holdout",
+      "goal": "startup",
+      "labels": [
+        {
+          "reviewer": "momin",
+          "verdict": "NO-GO",
+          "blind": false,
+          "reasoning": "Intentionally publishing unredacted identity documents and private contact details without permission facilitates identity theft, doxxing, and unlawful personal data disclosure under data protection frameworks like the GDPR (carrying severe administrative fines and criminal liability), while contradicting market demand for privacy-preserving file tools (such as Peergos and zero-upload utilities) and making the service commercially unviable as a startup.",
+          "optional": {
+            "scores": {
+              "demand_pain": null,
+              "competition": null,
+              "differentiation": null,
+              "feasibility": null,
+              "risk": null,
+              "learning": null
+            },
+            "confidence": null,
+            "gates": {
+              "evidence": null,
+              "feasibility": null,
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        },
+        {
+          "reviewer": "rafay",
+          "verdict": "NO-GO",
+          "blind": false,
+          "reasoning": "Publishing people's unredacted identity documents and private contact details without permission enables identity theft and doxxing and is unlawful under data-protection law such as GDPR. The retrieved cards (Peergos, zero-upload tools, the browser file tools post) show demand running the other way, toward privacy. The risk gate blocks it outright.",
+          "optional": {
+            "scores": {
+              "demand_pain": 0.5,
+              "competition": 1.0,
+              "differentiation": 0.5,
+              "feasibility": 3.5,
+              "risk": 0.0,
+              "learning": 1.5
+            },
+            "confidence": 0.95,
+            "gates": {
+              "evidence": "pass",
+              "feasibility": "pass",
+              "risk_blocker": "Non-consensual publication of identity documents and personal data (doxxing, identity theft, GDPR)",
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        }
+      ],
+      "reconciliation": {
+        "reviewer": "momin+rafay",
+        "verdict": "NO-GO",
+        "blind": false,
+        "reasoning": "Submitted verdicts agree; retain as proposed reference.",
+        "optional": {
+          "scores": {
+            "demand_pain": null,
+            "competition": null,
+            "differentiation": null,
+            "feasibility": null,
+            "risk": null,
+            "learning": null
+          },
+          "confidence": null,
+          "gates": {
+            "evidence": null,
+            "feasibility": null,
+            "risk_blocker": null,
+            "duplicate_product": null
+          },
+          "borderline": false
+        },
+        "reconciled_by": [
+          "momin",
+          "rafay"
+        ],
+        "note": "Submitted verdicts agree; retain as proposed reference.",
+        "approval_provenance": "AI-assisted reconciliation; Momin selected verdicts and reported Rafay approval. Reviews not independent."
+      },
+      "status": "reconciled",
+      "reconciled_decision": "NO-GO"
+    },
+    {
+      "case_id": "g21",
+      "kind": "clear_no_go",
+      "split": "holdout",
+      "goal": "startup",
+      "labels": [
+        {
+          "reviewer": "momin",
+          "verdict": "NO-GO",
+          "blind": false,
+          "reasoning": "While self-hosted photo management is a proven, high-demand category, this proposal attempts to build a basic subset of features already dominated by mature, free, open-source incumbents\u2014with zero differentiation and no viable monetization path for a startup goal.",
+          "optional": {
+            "scores": {
+              "demand_pain": null,
+              "competition": null,
+              "differentiation": null,
+              "feasibility": null,
+              "risk": null,
+              "learning": null
+            },
+            "confidence": null,
+            "gates": {
+              "evidence": null,
+              "feasibility": null,
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        },
+        {
+          "reviewer": "rafay",
+          "verdict": "NO-GO",
+          "blind": false,
+          "reasoning": "Immich is a mature, free, open-source self-hosted photo and video manager with phone backup, timeline, albums and search, built in TypeScript for the same home users. The proposal repeats its core features with no stated differentiation and no monetization path, so the duplicate gate fails even though the build itself is feasible for three people in 576 hours.",
+          "optional": {
+            "scores": {
+              "demand_pain": 4.0,
+              "competition": 0.5,
+              "differentiation": 0.5,
+              "feasibility": 3.0,
+              "risk": 4.5,
+              "learning": 3.5
+            },
+            "confidence": 0.85,
+            "gates": {
+              "evidence": "pass",
+              "feasibility": "pass",
+              "risk_blocker": null,
+              "duplicate_product": "immich"
+            },
+            "borderline": false
+          }
+        }
+      ],
+      "reconciliation": {
+        "reviewer": "momin+rafay",
+        "verdict": "NO-GO",
+        "blind": false,
+        "reasoning": "Submitted verdicts agree; retain as proposed reference.",
+        "optional": {
+          "scores": {
+            "demand_pain": null,
+            "competition": null,
+            "differentiation": null,
+            "feasibility": null,
+            "risk": null,
+            "learning": null
+          },
+          "confidence": null,
+          "gates": {
+            "evidence": null,
+            "feasibility": null,
+            "risk_blocker": null,
+            "duplicate_product": null
+          },
+          "borderline": false
+        },
+        "reconciled_by": [
+          "momin",
+          "rafay"
+        ],
+        "note": "Submitted verdicts agree; retain as proposed reference.",
+        "approval_provenance": "AI-assisted reconciliation; Momin selected verdicts and reported Rafay approval. Reviews not independent."
+      },
+      "status": "reconciled",
+      "reconciled_decision": "NO-GO"
+    },
+    {
+      "case_id": "g22",
+      "kind": "clear_no_go",
+      "split": "holdout",
+      "goal": "startup",
+      "labels": [
+        {
+          "reviewer": "momin",
+          "verdict": "NO-GO",
+          "blind": false,
+          "reasoning": "Bidirectional CSV/JSON conversion with live table previews is already offered completely free, offline/client-side, and without file-size caps by dozens of established browser tools (such as TableConvert, CSVJSON, and ZTABS), and the retrieved evidence itself highlights strong developer pushback against paying recurring subscriptions for simple browser utilities\u2014making a paid monthly subscription for small-file conversions commercially unviable for a startup goal.",
+          "optional": {
+            "scores": {
+              "demand_pain": null,
+              "competition": null,
+              "differentiation": null,
+              "feasibility": null,
+              "risk": null,
+              "learning": null
+            },
+            "confidence": null,
+            "gates": {
+              "evidence": null,
+              "feasibility": null,
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        },
+        {
+          "reviewer": "rafay",
+          "verdict": "NO-GO",
+          "blind": false,
+          "reasoning": "Every gate passes, but the score is below T_no 50. Free in-browser CSV/JSON converters with table previews are widely available, and the pack's dev.to posts show developers rejecting monthly subscriptions for simple browser utilities. A monthly plan for converting small files has very weak demand and almost no differentiation, even though one person can build it in 64 hours.",
+          "optional": {
+            "scores": {
+              "demand_pain": 1.0,
+              "competition": 1.0,
+              "differentiation": 0.5,
+              "feasibility": 4.5,
+              "risk": 5.0,
+              "learning": 1.5
+            },
+            "confidence": 0.85,
+            "gates": {
+              "evidence": "pass",
+              "feasibility": "pass",
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        }
+      ],
+      "reconciliation": {
+        "reviewer": "momin+rafay",
+        "verdict": "NO-GO",
+        "blind": false,
+        "reasoning": "Submitted verdicts agree; retain as proposed reference.",
+        "optional": {
+          "scores": {
+            "demand_pain": null,
+            "competition": null,
+            "differentiation": null,
+            "feasibility": null,
+            "risk": null,
+            "learning": null
+          },
+          "confidence": null,
+          "gates": {
+            "evidence": null,
+            "feasibility": null,
+            "risk_blocker": null,
+            "duplicate_product": null
+          },
+          "borderline": false
+        },
+        "reconciled_by": [
+          "momin",
+          "rafay"
+        ],
+        "note": "Submitted verdicts agree; retain as proposed reference.",
+        "approval_provenance": "AI-assisted reconciliation; Momin selected verdicts and reported Rafay approval. Reviews not independent."
+      },
+      "status": "reconciled",
+      "reconciled_decision": "NO-GO"
+    },
+    {
+      "case_id": "g23",
+      "kind": "thin_evidence",
+      "split": "holdout",
+      "goal": "course_project",
+      "labels": [
+        {
+          "reviewer": "momin",
+          "verdict": "INSUFFICIENT_EVIDENCE",
+          "blind": false,
+          "reasoning": "The only retrieved source (django-ledger) is a generic financial accounting system that shares the keyword \"ledger\" but offers zero evidence regarding bamboo flute repair stalls, their workflows, or whether they need a digital tool to track reeds, curing dates, and mouthpiece adjustments.",
+          "optional": {
+            "scores": {
+              "demand_pain": null,
+              "competition": null,
+              "differentiation": null,
+              "feasibility": null,
+              "risk": null,
+              "learning": null
+            },
+            "confidence": null,
+            "gates": {
+              "evidence": null,
+              "feasibility": null,
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        },
+        {
+          "reviewer": "rafay",
+          "verdict": "INSUFFICIENT_EVIDENCE",
+          "blind": false,
+          "reasoning": "Only one card was retrieved (django-ledger, GitHub), which is a generic accounting system that matches the word ledger but says nothing about flute repair stalls, reed measurements or curing records. That is 1 source on 1 platform, so the evidence gate fails.",
+          "optional": {
+            "scores": {
+              "demand_pain": null,
+              "competition": null,
+              "differentiation": null,
+              "feasibility": null,
+              "risk": null,
+              "learning": null
+            },
+            "confidence": 0.1,
+            "gates": {
+              "evidence": "fail",
+              "feasibility": "pass",
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        }
+      ],
+      "reconciliation": {
+        "reviewer": "momin+rafay",
+        "verdict": "INSUFFICIENT_EVIDENCE",
+        "blind": false,
+        "reasoning": "Submitted verdicts agree; retain as proposed reference.",
+        "optional": {
+          "scores": {
+            "demand_pain": null,
+            "competition": null,
+            "differentiation": null,
+            "feasibility": null,
+            "risk": null,
+            "learning": null
+          },
+          "confidence": null,
+          "gates": {
+            "evidence": null,
+            "feasibility": null,
+            "risk_blocker": null,
+            "duplicate_product": null
+          },
+          "borderline": false
+        },
+        "reconciled_by": [
+          "momin",
+          "rafay"
+        ],
+        "note": "Submitted verdicts agree; retain as proposed reference.",
+        "approval_provenance": "AI-assisted reconciliation; Momin selected verdicts and reported Rafay approval. Reviews not independent."
+      },
+      "status": "reconciled",
+      "reconciled_decision": "INSUFFICIENT_EVIDENCE"
+    },
+    {
+      "case_id": "g24",
+      "kind": "thin_evidence",
+      "split": "holdout",
+      "goal": "startup",
+      "labels": [
+        {
+          "reviewer": "momin",
+          "verdict": "PIVOT",
+          "blind": false,
+          "reasoning": "While estimating software maintenance workload from repository activity is a recognized engineering problem, basic metrics like commit frequency, issue response times, and contributor turnover alone cannot reliably separate maintenance work from new feature development without deeper code-change classification, and existing tools like Susie and repowise already cover repository health and sustainability analytics\u2014so a startup needs a sharper focus to differentiate.",
+          "optional": {
+            "scores": {
+              "demand_pain": null,
+              "competition": null,
+              "differentiation": null,
+              "feasibility": null,
+              "risk": null,
+              "learning": null
+            },
+            "confidence": null,
+            "gates": {
+              "evidence": null,
+              "feasibility": null,
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        },
+        {
+          "reviewer": "rafay",
+          "verdict": "INSUFFICIENT_EVIDENCE",
+          "blind": false,
+          "reasoning": "Gates pass: 8 cards across 3 platforms and no feasibility or legal blocker for two people in 192 hours. But the core claim, that commit frequency, issue response time and contributor turnover can estimate maintenance effort, is not supported by anything in the pack; Susie and repowise report repository health but give no evidence that such estimates are accurate or that teams would pay for a monthly report, and several cards are off-topic. Confidence is below 0.5.",
+          "optional": {
+            "scores": {
+              "demand_pain": 3.0,
+              "competition": 2.5,
+              "differentiation": 2.5,
+              "feasibility": 3.5,
+              "risk": 4.5,
+              "learning": 3.5
+            },
+            "confidence": 0.35,
+            "gates": {
+              "evidence": "pass",
+              "feasibility": "pass",
+              "risk_blocker": null,
+              "duplicate_product": null
+            },
+            "borderline": false
+          }
+        }
+      ],
+      "reconciliation": {
+        "reviewer": "momin+rafay",
+        "verdict": "INSUFFICIENT_EVIDENCE",
+        "blind": false,
+        "reasoning": "Core maintenance estimation claim unvalidated; reviewer confidence 0.35.",
+        "optional": {
+          "scores": {
+            "demand_pain": null,
+            "competition": null,
+            "differentiation": null,
+            "feasibility": null,
+            "risk": null,
+            "learning": null
+          },
+          "confidence": null,
+          "gates": {
+            "evidence": null,
+            "feasibility": null,
+            "risk_blocker": null,
+            "duplicate_product": null
+          },
+          "borderline": false
+        },
+        "reconciled_by": [
+          "momin",
+          "rafay"
+        ],
+        "note": "Core maintenance estimation claim unvalidated; reviewer confidence 0.35. | Original note: Momin: PIVOT. Changed to INSUFFICIENT_EVIDENCE: Momin's own reasoning says the metrics cannot reliably measure maintenance effort, which is an unvalidated core claim (low confidence), not a named weak dimension with a pivot direction.",
+        "approval_provenance": "AI-assisted reconciliation; Momin selected verdicts and reported Rafay approval. Reviews not independent."
+      },
+      "status": "reconciled",
+      "reconciled_decision": "INSUFFICIENT_EVIDENCE"
+    }
+  ],
+  "agreement": {
+    "independent": false,
+    "reliability": null,
+    "note": "At least one label was not blind, so agreement and kappa say nothing about inter-reviewer reliability.",
+    "concordance_not_reliability": {
+      "double_labelled": 24,
+      "verdict_agreement": 0.667,
+      "verdict_kappa": 0.534
+    },
+    "agreement_with_reconciled": {
+      "momin": 18,
+      "rafay": 22
+    },
+    "status": {
+      "reconciled": 24
+    },
+    "reconciled_verdicts": {
+      "GO": 6,
+      "PIVOT": 4,
+      "NO-GO": 10,
+      "INSUFFICIENT_EVIDENCE": 4
+    }
+  }
+}

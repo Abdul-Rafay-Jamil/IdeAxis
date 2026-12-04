@@ -176,6 +176,13 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 - Real retrieval (limit 8) and M11's evidence gate (3 independent sources, 2 platforms): 18 cases pass, 6 fail. **g03, g09, g18 and g24 contradict their intended scenario** (they would end as INSUFFICIENT_EVIDENCE before any other gate), so they need revising before the set is frozen. g11 and g23 fail as intended.
 - Draft review sheets are blank and carry no kind, intended verdict, provenance or model output. **Not frozen:** regenerate after revisions. No human label exists.
 
+## Batch 5B · Golden reference verdicts imported · 2026-12-05 (local only, not pushed)
+
+- Both developers approved 24 final reference verdicts (`E:\ideaxis-artifacts\golden\golden-reconciliation-approved.csv`). Verified: 24 ids, the original verdicts equal both sheets, case text equal, freeze hashes unchanged. Imported with `scripts.golden_set` into `eval/golden/labels.json` (both original labels, the approved verdict and the notes are kept; split unchanged).
+- The tool now accepts `labelled_blind: no` and reports non-blind agreement as concordance (`reliability: null`). New: `reconcile-import` and `scores`. Agreement 16/24 = 0.667, kappa 0.534, **not reliability**. Reference: 6 GO, 4 PIVOT, 10 NO-GO, 4 INSUFFICIENT EVIDENCE.
+- Documented: reviews not independent or blind; reconciliation AI-assisted; Rafay's approval reported by Momin, not signed; g14 is a human judgment override (weighted 67.5 < 70). Found: g02 is GO at 69.0, also below 70, and was not flagged. Needs the developers' confirmation.
+- Not done: M11 verdicts on the cases (needs the scoring stack), threshold tuning, any training or teacher call. Holdout cases must not be used for tuning.
+
 ## Batch 5A · Golden dataset revision and freeze · 2026-12-05 (local only, not pushed)
 
 - Ten cases revised in one pass (g01, g03, g06, g09, g18, g24 replaced; g05, g17, g21, g22 reworded neutrally), all 24 ids, authors, splits and kinds kept. Replacements were chosen against the real retrieval for **relevance**, not only counts; the original ChatGPT draft is kept privately. g12, g13, g14 and the rest were reviewed and kept.

@@ -1,6 +1,6 @@
 # Golden verdict set: your tasks (Task B)
 
-**Status 2026-12-05: cases written and frozen for review, no labels.** The 24 cases (ChatGPT-drafted, revised once by Claude Code
+**Status 2026-12-05 (later): reference verdicts approved (provisional, non-blind), see [golden set](../academic/golden-set.md#approved-reference-verdicts-2026-12-05). Steps 1-7 are done; step 8 and the exclusion are ready.** *Earlier status: cases written and frozen for review, no labels.* The 24 cases (ChatGPT-drafted, revised once by Claude Code
 to fit knowledge-base coverage) are in `eval/golden/cases.json` and the blank review sheets are
 `E:\ideaxis-artifacts\golden\golden-momin.csv` and `golden-rafay.csv`. **Steps 1-4 below are done; start at step 5.**
 Each of you should still read the 12 cases you own and say if you want one changed (then it needs a new freeze). No

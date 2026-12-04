@@ -24,6 +24,7 @@ import hashlib
 import json
 from collections import Counter
 from collections.abc import Iterable, Sequence
+from fractions import Fraction
 from pathlib import Path
 from typing import Annotated, Any, Literal, Self
 
@@ -37,9 +38,11 @@ from scripts.m10t_dataset import (
     protected_ideas,
     similarity,
 )
+from services.verdict.engine import GO_FLOOR_DIMENSIONS, MAX_SCORE
+from services.verdict.rules import DEFAULT_WEIGHTS
 from shared.schemas.common import Contract, Identifier, ShortText, Text, V1Contract
-from shared.schemas.ideas import StudentProfile
-from shared.schemas.verdict import Decision, Dimension, VerdictRequest
+from shared.schemas.ideas import Goal, StudentProfile
+from shared.schemas.verdict import Decision, Dimension, Thresholds, VerdictRequest
 
 SCHEMA = "ideaxis.golden-labels/1"
 DIMENSIONS = [d.value for d in Dimension]
@@ -288,8 +291,9 @@ def parse_label(row: dict[str, str]) -> tuple[dict[str, Any], list[str]]:
         ) from None
     if not row.get("reasoning", "").strip():
         raise ValueError("reasoning is required")
-    if not _flag(row.get("labelled_blind", ""), "labelled_blind"):
-        raise ValueError("labelled_blind must be yes: label before seeing the other label or M11")
+    # yes or no is compulsory and honest. A "no" label is accepted and kept, but it is a reviewed
+    # reference, not an independent judgment, and merge() says so.
+    blind = _flag(row.get("labelled_blind", ""), "labelled_blind")
     scores: dict[str, float | None] = {}
     for d in DIMENSIONS:
         raw = row.get(f"opt_score_{d}", "").strip()
@@ -310,6 +314,7 @@ def parse_label(row: dict[str, str]) -> tuple[dict[str, Any], list[str]]:
     label: dict[str, Any] = {
         "reviewer": row["reviewer"].strip(),
         "verdict": verdict.value,
+        "blind": blind,
         "reasoning": row["reasoning"].strip()[:1500],
         "optional": {
             "scores": scores,
@@ -382,14 +387,22 @@ def merge(
             errors.append(f"{case_id}: reconciliation needs both handles (a+b) and a note")
             continue
         try:
-            label, _ = parse_label(row | {"labelled_blind": "yes"})
+            label, _ = parse_label(row | {"labelled_blind": "no"})  # joint, after seeing both
         except (KeyError, ValueError) as exc:
             errors.append(f"{case_id} (reconciliation): {exc}")
             continue
-        final[case_id] = label | {
-            "reconciled_by": authors,
-            "note": row["reconciliation_note"].strip()[:1500],
-        }
+        final[case_id] = (
+            label
+            | {
+                "reconciled_by": authors,
+                "note": row["reconciliation_note"].strip()[:1500],
+            }
+            | {
+                k: row[k].strip()[:1500]
+                for k in ("approval_provenance", "human_override")
+                if row.get(k, "").strip()
+            }
+        )
     out_cases = []
     pairs = []
     for case in cases.cases:
@@ -409,25 +422,143 @@ def merge(
                 "case_id": case.case_id,
                 "kind": case.kind,
                 "split": case.split,
+                "goal": case.profile["goal"],
                 "labels": mine,
                 "reconciliation": final.get(case.case_id),
                 "status": status,
                 "reconciled_decision": decision,
             }
         )
-    agreement = {
+    measures = {
         "double_labelled": len(pairs),
         "verdict_agreement": round(sum(a == b for a, b in pairs) / len(pairs), 3)
         if pairs
         else None,
         "verdict_kappa": kappa(pairs),
-        "status": dict(Counter(c["status"] for c in out_cases)),
-        "reconciled_verdicts": dict(
-            Counter(c["reconciled_decision"] for c in out_cases if c["reconciled_decision"])
-        ),
     }
+    independent = all(x["blind"] for c in out_cases for x in c["labels"])
+    agreement: dict[str, Any] = {"independent": independent}
+    if independent:
+        agreement |= measures
+    else:
+        # Reviewers who saw a draft, each other's label or a model first agree partly because
+        # they share a source: the numbers describe the sheets and are NOT inter-reviewer
+        # reliability.
+        agreement |= {
+            "reliability": None,
+            "note": "At least one label was not blind, so agreement and kappa say nothing "
+            "about inter-reviewer reliability.",
+            "concordance_not_reliability": measures,
+        }
+    settled = [c for c in out_cases if c["reconciled_decision"]]
+    agreement["agreement_with_reconciled"] = {
+        who: sum(
+            1
+            for c in settled
+            for x in c["labels"]
+            if x["reviewer"] == who and x["verdict"] == c["reconciled_decision"]
+        )
+        for who in sorted({x["reviewer"] for c in out_cases for x in c["labels"]})
+    }
+    agreement["status"] = dict(Counter(c["status"] for c in out_cases))
+    agreement["reconciled_verdicts"] = dict(Counter(c["reconciled_decision"] for c in settled))
     result = {"schema": SCHEMA, "dataset_id": cases.dataset_id, "cases": out_cases}
     return result | {"agreement": agreement}, errors, warnings
+
+
+def score_check(
+    labels: dict[str, Any], reviewer: str, thresholds: Thresholds | None = None
+) -> list[dict[str, Any]]:
+    """One reviewer's optional dimension scores run through the M11 weights and thresholds.
+
+    Only a reference for a human: it never decides a verdict, and it only covers the cases where
+    that reviewer recorded all six scores. Hard gates (evidence, feasibility, risk, duplicate) and
+    the confidence threshold are not scoring, so a case that a gate settles can differ legitimately.
+    """
+    limits = thresholds or Thresholds()
+    rows = []
+    for case in labels["cases"]:
+        mine = next((x for x in case["labels"] if x["reviewer"] == reviewer), None)
+        if mine is None:
+            continue
+        given = mine["optional"]["scores"]
+        if any(given[d] is None for d in DIMENSIONS):
+            continue
+        goal = Goal(case["goal"])
+        weights = DEFAULT_WEIGHTS[goal]
+        score = float(
+            sum((Fraction(str(given[d])) * weights[Dimension(d)] for d in DIMENSIONS), Fraction(0))
+            / MAX_SCORE
+        )
+        floors = [d.value for d in GO_FLOOR_DIMENSIONS if given[d.value] < limits.floor]
+        if score >= limits.T_go and not floors:
+            implied = "GO"
+        elif score >= limits.T_no:
+            implied = "PIVOT"
+        else:
+            implied = "NO-GO"
+        confidence = mine["optional"]["confidence"]
+        if confidence is not None and confidence < limits.confidence:
+            implied = "INSUFFICIENT_EVIDENCE"
+        decision = case["reconciled_decision"]
+        rows.append(
+            {
+                "case_id": case["case_id"],
+                "goal": goal.value,
+                "weighted_score": round(score, 2),
+                "below_floor": floors,
+                "confidence": confidence,
+                "score_implied_verdict": implied,
+                "reconciled_decision": decision,
+                "matches": implied == decision,
+            }
+        )
+    return rows
+
+
+def reconciliation_rows(
+    approved: Iterable[dict[str, str]], overrides: Iterable[str] = ()
+) -> tuple[list[dict[str, str]], list[str]]:
+    """Turn an approved-reconciliation file into joint rows for merge(). Never changes a verdict.
+
+    Only rows both people approved are used. The submitted notes of both reviewers and the
+    approval provenance are carried over, and the cases named in ``overrides`` are flagged as
+    human judgment overrides.
+    """
+    flagged = set(overrides)
+    rows, problems = [], []
+    for row in approved:
+        case_id = row.get("case_id", "")
+        if row.get("rafay_approval", "").strip().upper() != "APPROVED":
+            problems.append(f"{case_id}: not approved")
+            continue
+        verdict, proposed = row.get("final_verdict", ""), row.get("proposed_verdict", "")
+        if verdict != proposed:
+            problems.append(f"{case_id}: final verdict {verdict} differs from the proposal")
+            continue
+        notes = [row.get("proposed_reconciliation_note", "").strip()]
+        if row.get("rafay_original_reconciliation_note", "").strip():
+            notes.append("Original note: " + row["rafay_original_reconciliation_note"].strip())
+        override = (
+            "approved human judgment override: the verdict differs from the one implied by the "
+            "recorded weighted score"
+            if case_id in flagged
+            else ""
+        )
+        rows.append(
+            {
+                "case_id": case_id,
+                "reviewer": "momin+rafay",
+                "labelled_blind": "no",
+                "expected_verdict": verdict,
+                "reasoning": row.get("proposed_reconciliation_note", "").strip()
+                or "submitted verdicts agree",
+                "reconciliation_note": " | ".join(n for n in notes if n),
+                "approval_provenance": row.get("approval_provenance", "").strip(),
+                "human_override": override,
+            }
+        )
+    return rows, problems
 
 
 def to_calibration(
@@ -544,6 +675,13 @@ def main(argv: Sequence[str] | None = None) -> None:
     p.add_argument("sheets", type=Path, nargs="+")
     p.add_argument("--reconciled", type=Path)
     p.add_argument("--out", type=Path, required=True)
+    p = sub.add_parser("scores", help="weighted score and implied verdict per reviewer scores")
+    p.add_argument("labels", type=Path)
+    p.add_argument("--reviewer", required=True)
+    p = sub.add_parser("reconcile-import", help="approved reconciliation file -> merge input")
+    p.add_argument("approved", type=Path)
+    p.add_argument("--override", action="append", default=[], metavar="CASE_ID")
+    p.add_argument("--out", type=Path, required=True)
     p = sub.add_parser("exclusion")
     p.add_argument("cases", type=Path)
     p.add_argument("--out", type=Path, required=True)
@@ -562,6 +700,26 @@ def main(argv: Sequence[str] | None = None) -> None:
         dataset = to_calibration(labels, inputs, args.split)
         outside_repo(args.out).write_text(dataset.model_dump_json(indent=2), encoding="utf-8")
         print(f"{len(dataset.cases)} {args.split} case(s) -> {args.out}")
+        return
+    if args.command == "reconcile-import":
+        rows, problems = reconciliation_rows(_read(args.approved), args.override)
+        for line in problems:
+            print("error:", line)
+        if problems:
+            raise SystemExit(f"{len(problems)} row(s) need fixing; nothing written.")
+        with outside_repo(args.out).open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
+            writer.writeheader()
+            writer.writerows(rows)
+        print(f"{len(rows)} approved reconciliation row(s) -> {args.out}")
+        return
+    if args.command == "scores":
+        merged = json.loads(args.labels.read_text(encoding="utf-8"))
+        checked = score_check(merged, args.reviewer)
+        print(json.dumps(checked, indent=2))
+        print(
+            f"{sum(bool(r['matches']) for r in checked)} of {len(checked)} implied verdicts match"
+        )
         return
     if args.command == "slots":
         with args.out.open("w", encoding="utf-8-sig", newline="") as handle:

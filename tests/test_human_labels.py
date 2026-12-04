@@ -283,7 +283,7 @@ def test_golden_merge_refuses_bad_compulsory_fields_and_warns_on_gates() -> None
     golden = GoldenCases.model_validate(cases())
     _, errors, warnings = merge(
         golden,
-        [[golden_row("g1", "momin", "GO", labelled_blind="no"),
+        [[golden_row("g1", "momin", "GO", labelled_blind=""),
           golden_row("g2", "momin", "MAYBE"),
           golden_row("g1", "momin+rafay", "GO"),
           golden_row("g2", "rafay", "NO-GO", reasoning=""),
@@ -293,6 +293,32 @@ def test_golden_merge_refuses_bad_compulsory_fields_and_warns_on_gates() -> None
     assert len(errors) == 5 and any("GO although a hard gate" in w for w in warnings)
     assert any("must be GO, PIVOT, NO-GO or INSUFFICIENT_EVIDENCE" in e for e in errors)
     assert any("joint label belongs" in e for e in errors)
+
+
+def test_golden_non_blind_labels_merge_but_are_not_reported_as_reliability() -> None:
+    golden = GoldenCases.model_validate(cases())
+    momin = [
+        golden_row("g1", "momin", "GO", labelled_blind="no"),
+        golden_row("g2", "momin", "NO-GO"),
+    ]
+    rafay = [golden_row("g1", "rafay", "PIVOT"), golden_row("g2", "rafay", "NO-GO")]
+    joint = golden_row(
+        "g1", "momin+rafay", "GO", reconciliation_note="n", human_override="yes",
+        approval_provenance="chat",
+    )  # fmt: skip
+    result, errors, _ = merge(golden, [momin, rafay], [joint])
+    agreement = result["agreement"]
+    assert not errors and agreement["independent"] is False and agreement["reliability"] is None
+    assert agreement["concordance_not_reliability"]["verdict_agreement"] == 0.5
+    assert agreement["agreement_with_reconciled"] == {"momin": 2, "rafay": 1}
+    first = result["cases"][0]
+    assert (
+        first["labels"][0]["blind"] is False and first["reconciliation"]["human_override"] == "yes"
+    )
+    independent, _, _ = merge(
+        golden, [[golden_row("g1", "momin", "GO")], [golden_row("g1", "rafay", "GO")]]
+    )
+    assert independent["agreement"]["independent"] is True
 
 
 def test_the_golden_plan_is_24_cases_with_balanced_splits_and_all_four_gates() -> None:

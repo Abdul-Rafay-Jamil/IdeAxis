@@ -19,11 +19,13 @@ from scripts.golden_set import (
 from scripts.golden_set import (
     GoldenCases,
     cases_from_slots,
+    evidence_summary,
     kappa,
     merge,
     overlaps,
     plan_rows,
     sheet_rows,
+    slot_progress,
 )
 from scripts.m10_benchmark_report import request_key
 from scripts.m10_dev_set import DIMENSIONS, NOT_ASKED, REVIEWER_COLUMNS, brief, combine
@@ -378,3 +380,22 @@ def test_a_paraphrase_without_shared_words_is_caught_only_when_listed_as_a_varia
 def test_dev_and_probe_ideas_are_protected_by_id_and_text() -> None:
     ids, texts = protected_ideas(json.loads((ROOT / "eval/m10/dev-ideas.json").read_text()))
     assert "dev_paraphraser" in ids and len(texts) == len(ids) == 12
+
+
+def test_slot_progress_and_evidence_summary_report_counts_only() -> None:
+    rows = plan_rows()
+    rows[0]["idea_text"] = "A written idea."
+    progress = slot_progress(rows)
+    assert progress["momin"]["filled"] == ["g01"] and len(progress["momin"]["empty"]) == 11
+    assert len(progress["rafay"]["empty"]) == 12 and not progress["rafay"]["filled"]
+    pack = {
+        "g02": [{"evidence_id": "a", "source": "github", "quote": "Q one.", "url": "https://x/1"}],
+        "g01": [
+            {"evidence_id": "b", "source": "devto", "quote": "Q two.", "url": "https://x/2"},
+            {"evidence_id": "c", "source": "github", "quote": "Q three.", "url": "https://x/2"},
+        ],
+    }
+    summary = evidence_summary(pack)
+    assert list(summary) == ["g01", "g02"]
+    assert summary["g01"] == {"items": 2, "platforms": ["devto", "github"], "distinct_urls": 1}
+    assert "Q one" not in str(summary)  # no third-party text leaves the pack

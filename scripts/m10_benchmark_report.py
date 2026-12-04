@@ -336,6 +336,7 @@ def reassess(
             | kept
             | assessed
             | {"target": source.get("target")}
+            | ({"request_key": str(row["request_key"])} if "request_key" in row else {})
         )
     return out
 

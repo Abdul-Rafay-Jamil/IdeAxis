@@ -1,0 +1,39 @@
+dimension: learning
+version: 1
+agent: feasibility
+question: >-
+  Does building this teach skills the student wants (their interests and goal) and show well
+  on a CV?
+scale: "0-5, steps of 0.5, higher is better for the student"
+anchors:
+  "5": "Teaches several in-demand skills matching the student's interests and makes a strong portfolio piece."
+  "4": "Teaches relevant new skills and shows well."
+  "3": "Some useful learning; an ordinary portfolio piece."
+  "2": "Mostly repeats what the student already knows."
+  "1": "Little learning value and unlikely to impress."
+  "0": "No learning or portfolio value."
+guidance:
+  - "Use the profile's interests and goal; known_skills_mentioned is computed for you."
+  - "Cite evidence of similar projects or the technologies involved."
+  - "Do not claim job-market statistics."
+features: [n_evidence, known_skills_mentioned, interests_mentioned]
+output_schema: [abstain, score, confidence, evidence_ids, reason]
+examples:  # synthetic illustrations, not evidence
+  - level: 5
+    input: "Student interested in ML builds a retrieval app with evaluation; evidence shows similar showcased projects."
+    expected: { score: 5 }
+  - level: 4
+    input: "Student learns React Native to ship a working mobile app."
+    expected: { score: 4 }
+  - level: 3
+    input: "Second CRUD web app in a stack the student mostly knows."
+    expected: { score: 3 }
+  - level: 2
+    input: "Re-implementing a tutorial the student already completed."
+    expected: { score: 2 }
+  - level: 1
+    input: "Spreadsheet macro that only renames files."
+    expected: { score: 1 }
+  - level: 0
+    input: "Copying an existing repository without changes."
+    expected: { score: 0 }

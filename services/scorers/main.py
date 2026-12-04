@@ -85,6 +85,7 @@ def create_app(
         max_evidence=settings.max_evidence,
         quote_chars=settings.quote_chars,
         allow_fallback=settings.allow_fallback,
+        prompt_version=settings.prompt_version,
     )
 
     async def ready() -> bool:

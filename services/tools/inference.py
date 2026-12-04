@@ -39,6 +39,11 @@ class HostedConfig:
     daily_requests: int = 200
     max_tokens: int = 600
     timeout_seconds: float = 60.0
+    # Reasoning models (decision D6). A reasoning model can spend the whole budget on hidden
+    # reasoning and return nothing, so the effort is pinned low and the cap is raised.
+    reasoning_effort: str | None = None  # "low", "medium" or "high"; None sends nothing
+    token_param: str = "max_tokens"  # some providers want "max_completion_tokens"
+    strict_schema: bool = True
 
     @property
     def host(self) -> str:
@@ -89,13 +94,19 @@ class HostedInference:
         body: dict[str, object] = {
             "model": config.model,
             "messages": [m.model_dump() for m in request.messages],
-            "max_tokens": min(request.max_tokens, config.max_tokens),
+            config.token_param: min(request.max_tokens, config.max_tokens),
             "temperature": 0,
         }
+        if config.reasoning_effort:
+            body["reasoning_effort"] = config.reasoning_effort
         if request.json_schema is not None:
             body["response_format"] = {
                 "type": "json_schema",
-                "json_schema": {"name": "judgment", "strict": True, "schema": request.json_schema},
+                "json_schema": {
+                    "name": "judgment",
+                    "strict": config.strict_schema,
+                    "schema": request.json_schema,
+                },
             }
         try:
             response = await self._client.post(

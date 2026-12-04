@@ -21,7 +21,8 @@ from shared.schemas.inference import ModelJudgment, ModelScoreRequest
 
 LabelOrigin = Literal["teacher_draft", "human_checked", "human_written"]
 ReviewDecision = Literal["accepted", "corrected", "rejected"]
-Split = Literal["train", "dev"]
+# "dev" is the validation split. "test" is held out from training and checkpoint selection.
+Split = Literal["train", "dev", "test"]
 # How the REQUEST was built, so coverage of hard cases can be counted. It is set by whoever
 # assembles the request (for example one retrieved item is "weak", a supporting plus a
 # contradicting card is "conflicting"); it is not a label and never changes the target.
@@ -50,6 +51,8 @@ class TrainingExample(V1Contract):
     idea_id: Identifier  # splits and golden-set exclusion are by idea, never by example
     request: ModelScoreRequest
     target: ModelJudgment
+    # Additive (schema stays 1). The prompt the target was written for; absent means v2.
+    prompt_version: VersionTag = "m10-prompt@v2"
     origin: LabelOrigin
     teacher: Teacher | None = None
     human_check: HumanCheck | None = None
@@ -70,7 +73,9 @@ class TrainingExample(V1Contract):
             raise ValueError("human_checked needs an accepting or correcting human check")
         if self.origin == "human_written" and self.human_check is None:
             raise ValueError("human_written needs the author recorded as a human check")
-        problems = check_judgment(self.target, self.request)
+        problems = check_judgment(
+            self.target, self.request, allow_profile_basis=self.prompt_version == "m10-prompt@v3"
+        )
         if problems:
             raise ValueError("target fails the M10 output checks: " + "; ".join(problems))
         return self

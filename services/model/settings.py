@@ -27,6 +27,8 @@ class ModelSettings(ServiceSettings):
     model_id: str = "qwen2.5-1.5b-instruct-q4_k_m"
     manifest_path: Path = MANIFEST
     runtime_url: str = "http://127.0.0.1:8080"
+    # v2 is the version benchmarked so far. v3 (decision D1) also needs M9 to be set to v3.
+    prompt_version: Literal["m10-prompt@v2", "m10-prompt@v3"] = "m10-prompt@v2"
     # Only "hosted" exists. It is used after the local model fails validation twice, and,
     # when enabled, when the local runtime is unavailable. Every fallback is labelled.
     fallback: Literal["none", "hosted"] = "none"

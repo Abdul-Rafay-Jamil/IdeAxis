@@ -11,8 +11,11 @@ from typing import Any
 
 from services.tools.sanitize import clean_text
 from shared.schemas.inference import Extra, ModelScoreRequest
+from shared.schemas.verdict import Dimension
 
-PROMPT_VERSION = "m10-prompt@v2"
+PROMPT_VERSION = "m10-prompt@v2"  # the version served and benchmarked so far; frozen
+PROMPT_VERSION_V3 = "m10-prompt@v3"  # D1 behaviour, selected by IDEAXIS_MODEL_PROMPT_VERSION
+PROMPT_VERSIONS = (PROMPT_VERSION, PROMPT_VERSION_V3)
 BEGIN = "<<<EVIDENCE"
 END = "EVIDENCE>>>"
 
@@ -39,8 +42,30 @@ _RULES = (
 )
 SYSTEM_RULES = "\n".join(_RULES)
 
+# v3 (decision D1): v2's rules except 6 and 7, plus 7a and 7b. v2 above is never edited.
+_RULES_V3 = (
+    *_RULES[:9],
+    "6. First pick the evidence ids that bear on this dimension and write the reason. Ignore "
+    "evidence that does not bear on it. If relevant evidence is thin, still give a low score "
+    "with a low confidence.",
+    '7. Set "abstain": true when no supplied evidence is both relevant and informative for this '
+    "dimension; then leave score and confidence null, cite nothing and say what is missing. "
+    "Missing evidence is never a reason to give a low demand score or a high competition score.",
+    "7a. Feasibility is the exception: when no evidence bears on it, you may score it from the "
+    'STUDENT PROFILE alone (skills, hours, weeks, team size, compute). Then set "basis" to '
+    '"profile", cite no evidence id, say in the reason that it rests on the profile, and keep '
+    'confidence at 0.6 or below. Always give estimated_build_hours. Otherwise "basis" is '
+    '"evidence".',
+    "7b. If the idea itself plainly involves a legal or safety problem, name it in "
+    '"legal_or_safety_blocker" in plain words. Do not cite a law, case or figure that is not in '
+    "the input, and never invent an evidence id.",
+    *_RULES[11:],
+)
+SYSTEM_RULES_V3 = "\n".join(_RULES_V3)
+_RULES_BY_VERSION = {PROMPT_VERSION: SYSTEM_RULES, PROMPT_VERSION_V3: SYSTEM_RULES_V3}
 
-def _field_lines(extras: list[Extra]) -> list[str]:
+
+def _field_lines(extras: list[Extra], version: str = PROMPT_VERSION) -> list[str]:
     # Reasoning fields come before the decision: the model writes them first.
     lines = [
         '"evidence_ids": the ids of the evidence that bears on this dimension (at most 6)',
@@ -49,6 +74,12 @@ def _field_lines(extras: list[Extra]) -> list[str]:
         '"score": number 0-5 in steps of 0.5, or null when abstaining',
         '"confidence": number 0-1 (how sure the evidence makes you), or null when abstaining',
     ]
+    if version == PROMPT_VERSION_V3:
+        lines.insert(
+            2,
+            '"basis": "evidence", or "profile" for a feasibility score from the profile alone',
+        )
+        lines[3] = '"abstain": true when no supplied evidence is relevant and informative'
     if Extra.BUILD_HOURS in extras:
         lines.append(
             '"estimated_build_hours": person-hours to build a working version '
@@ -67,14 +98,16 @@ def _field_lines(extras: list[Extra]) -> list[str]:
     return lines
 
 
-def render(request: ModelScoreRequest) -> list[dict[str, str]]:
-    """Chat messages for one dimension call."""
+def render(request: ModelScoreRequest, version: str = PROMPT_VERSION) -> list[dict[str, str]]:
+    """Chat messages for one dimension call under prompt ``version`` (v2 unless asked)."""
+    if version not in _RULES_BY_VERSION:
+        raise ValueError(f"unknown prompt version {version!r}")
     rubric = request.rubric
     anchors = "\n".join(f"  {level}: {rubric.anchors[level]}" for level in sorted(rubric.anchors))
     guidance = "\n".join(f"  - {line}" for line in rubric.guidance)
-    fields = "\n".join(f"  {line}" for line in _field_lines(list(request.extras)))
+    fields = "\n".join(f"  {line}" for line in _field_lines(list(request.extras), version))
     system = (
-        f"{SYSTEM_RULES}\n\n"
+        f"{_RULES_BY_VERSION[version]}\n\n"
         f"Dimension: {rubric.dimension.value} (rubric {rubric.version})\n"
         f"Question: {rubric.question}\n"
         f"Anchors:\n{anchors}\n"
@@ -112,12 +145,24 @@ def _evidence_line(evidence_id: str, source: str, quote: str) -> str:
     return f"[{evidence_id}] ({source}) {' '.join(_inline(quote).split())}"
 
 
-def json_schema(request: ModelScoreRequest) -> dict[str, Any]:
+def _basis_property(request: ModelScoreRequest, version: str) -> dict[str, Any]:
+    """v3 only: whether a score rests on evidence or, for feasibility alone, on the profile."""
+    if version != PROMPT_VERSION_V3:
+        return {}
+    allowed = (
+        ["evidence", "profile"] if request.dimension is Dimension.FEASIBILITY else ["evidence"]
+    )
+    return {"basis": {"enum": allowed}}
+
+
+def json_schema(request: ModelScoreRequest, version: str = PROMPT_VERSION) -> dict[str, Any]:
     """JSON Schema for constrained decoding. Context checks still run after generation.
 
     Property order is generation order: evidence and reason first, the decision last. Cited ids
     are limited to the supplied ones, so a constrained runtime cannot emit a fabricated id.
     """
+    if version not in _RULES_BY_VERSION:
+        raise ValueError(f"unknown prompt version {version!r}")
     extras = list(request.extras)
     ids = [e.evidence_id for e in request.evidence]
     id_item: dict[str, Any] = {"type": "string", "enum": ids} if ids else {"type": "string"}
@@ -127,6 +172,7 @@ def json_schema(request: ModelScoreRequest) -> dict[str, Any]:
             "type": "array", "items": id_item, "maxItems": 6 if ids else 0, "uniqueItems": True,
         },
         "reason": {"type": "string", "minLength": 1, "maxLength": 600},
+        **_basis_property(request, version),
         "abstain": {"type": "boolean"},
         "score": {**number_or_null, "minimum": 0, "maximum": 5},
         "confidence": {**number_or_null, "minimum": 0, "maximum": 1},

@@ -1,0 +1,326 @@
+"""The teacher pipeline: validation, resumable generation, budgets and assembly.
+
+The teacher here is a scripted client. No call leaves the machine and no key is involved.
+"""
+
+import asyncio
+import json
+from pathlib import Path
+from typing import Any
+
+import httpx2
+import pytest
+
+from scripts.m10t_dataset import coverage
+from scripts.m10t_teacher import (
+    ATTEMPTS,
+    Item,
+    M5Client,
+    Reply,
+    Runner,
+    Settings,
+    Store,
+    TeacherError,
+    assemble,
+    benchmark_rows,
+    load_items,
+    main,
+    plan,
+    report,
+    teacher_problems,
+)
+from services.model.prompt import PROMPT_VERSION, PROMPT_VERSION_V3
+from services.tools.inference import HostedConfig, HostedInference
+from services.tools.main import ToolSettings
+from services.tools.main import create_app as tools_app
+from shared.inference_checks import parse_output
+from shared.schemas.inference import Extra, ModelJudgment
+from tests.conftest import INTERNAL_TOKEN
+from tests.test_model_service import GOOD, request
+
+NOW = 1_800_000_000.0
+OK = GOOD | {"confidence": 0.5}  # the fixture request has two items: thin evidence
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = NOW
+        self.slept: list[float] = []
+
+    def time(self) -> float:
+        return self.now
+
+    async def sleep(self, seconds: float) -> None:
+        self.slept.append(seconds)
+        self.now += seconds
+
+
+def reply(data: dict[str, Any] | str, cost: float = 0.01, tokens: int = 100) -> Reply:
+    text = data if isinstance(data, str) else json.dumps(data)
+    return Reply(text, tokens, tokens, cost, "openai/gpt-oss-20b", "api.example.com")
+
+
+class Scripted:
+    """Replays replies or errors in order."""
+
+    def __init__(self, *script: Reply | TeacherError) -> None:
+        self.script = list(script)
+        self.calls: list[list[dict[str, str]]] = []
+
+    async def complete(
+        self, messages: list[dict[str, str]], schema: dict[str, Any], max_tokens: int
+    ) -> Reply:
+        self.calls.append(messages)
+        step = self.script.pop(0)
+        if isinstance(step, TeacherError):
+            raise step
+        return step
+
+
+def item(key: str = "k1", idea: str = "idea_1", **req: Any) -> Item:
+    return Item(request_key=key, idea_id=idea, request=request(**req))
+
+
+def runner(
+    tmp_path: Path, client: Scripted, clock: Clock | None = None, **settings: Any
+) -> tuple[Runner, Store, Clock]:
+    clock = clock or Clock()
+    store = Store(tmp_path / "store")
+    base = {"requests_per_minute": 6000.0, "backoff_seconds": 1.0} | settings
+    return (
+        Runner(client, store, Settings(**base), clock=clock.time, sleep=clock.sleep),
+        store,
+        clock,
+    )
+
+
+def run(r: Runner, items: list[Item]) -> Any:
+    return asyncio.run(r.run(items))
+
+
+# --- validation ---
+
+
+def test_a_valid_draft_is_accepted_and_recorded_with_its_provenance(tmp_path: Path) -> None:
+    r, store, _ = runner(tmp_path, Scripted(reply(OK)))
+    summary = run(r, [item()])
+    assert (summary.accepted, summary.rejected) == (1, 0)
+    record = store.results[0]
+    assert record["status"] == "accepted" and record["prompt_version"] == PROMPT_VERSION_V3
+    assert record["model"] == "openai/gpt-oss-20b" and record["judgment"]["score"] == 3.5
+
+
+def test_fabricated_citations_are_rejected_after_one_corrective_retry(tmp_path: Path) -> None:
+    fake = GOOD | {"evidence_ids": ["card_zzz#c0"], "reason": "card_zzz#c0 shows it."}
+    client = Scripted(reply(fake), reply(fake))
+    r, store, _ = runner(tmp_path, client)
+    summary = run(r, [item()])
+    assert (summary.accepted, summary.rejected) == (0, 1) and len(client.calls) == 2
+    assert "rejected" in client.calls[1][-1]["content"] and "not supplied" in str(store.results)
+    assert "judgment" not in store.results[0]
+
+
+def test_the_retry_can_repair_a_draft(tmp_path: Path) -> None:
+    client = Scripted(reply("not json at all"), reply(OK))
+    r, store, _ = runner(tmp_path, client)
+    assert run(r, [item()]).accepted == 1 and len(client.calls) == 2
+
+
+def test_unsupported_judgments_are_rejected() -> None:
+    req = request()
+    uncited = ModelJudgment.model_validate(GOOD | {"evidence_ids": [], "reason": "Looks fine."})
+    assert any(
+        "at least one evidence id" in p for p in teacher_problems(uncited, req, PROMPT_VERSION_V3)
+    )
+    unmentioned = ModelJudgment.model_validate(GOOD | {"reason": "It shows demand."})
+    assert any(
+        "does not mention" in p for p in teacher_problems(unmentioned, req, PROMPT_VERSION_V3)
+    )
+    thin = request(evidence=request().evidence[:1])
+    confident = ModelJudgment.model_validate(GOOD | {"confidence": 0.9})
+    assert any("not reduced" in p for p in teacher_problems(confident, thin, PROMPT_VERSION_V3))
+    unflagged = ModelJudgment.model_validate(
+        {"abstain": False, "score": 3.0, "confidence": 0.5, "evidence_ids": [],
+         "basis": "profile", "reason": "Fits the hours.", "estimated_build_hours": 50.0}
+    )  # fmt: skip
+    feas = request(
+        agent="feasibility", dimension="feasibility", evidence=[], extras=[Extra.BUILD_HOURS]
+    )
+    assert any(
+        "say in its reason" in p for p in teacher_problems(unflagged, feas, PROMPT_VERSION_V3)
+    )
+    assert not teacher_problems(
+        unflagged.model_copy(update={"reason": "Rests on the profile: 10 h a week."}),
+        feas,
+        PROMPT_VERSION_V3,
+    )
+    # Under v2 a profile-based answer is never valid.
+    assert teacher_problems(unflagged, feas, PROMPT_VERSION)
+
+
+# --- resuming, retries, budgets ---
+
+
+def test_a_resumed_run_skips_finished_requests_and_ignores_a_torn_line(tmp_path: Path) -> None:
+    items = [item("k1", "i1"), item("k2", "i2")]
+    r, store, _ = runner(tmp_path, Scripted(reply(OK)))
+    run(r, items[:1])
+    with (store.directory / ATTEMPTS).open("a", encoding="utf-8") as handle:
+        handle.write('{"request_key": "k9", "tex')  # the run died mid-write
+    client = Scripted(reply(OK))
+    again, store2, _ = runner(tmp_path, client)
+    summary = run(again, items)
+    assert (summary.skipped_done, summary.accepted, len(client.calls)) == (1, 1, 1)
+    assert store2.done == {"k1", "k2"}
+
+
+def test_transport_errors_are_retried_with_backoff_inside_a_budget(tmp_path: Path) -> None:
+    client = Scripted(
+        TeacherError("unavailable"), TeacherError("rate_limited", retry_after=30), reply(OK)
+    )
+    r, store, clock = runner(tmp_path, client)
+    assert run(r, [item()]).accepted == 1
+    assert [s for s in clock.slept if s >= 1][:2] == [1.0, 30]  # backoff, then Retry-After
+    spent = Scripted(*[TeacherError("unavailable")] * 4)
+    r2, store2, _ = runner(tmp_path / "b", spent, transport_retries=3)
+    summary = run(r2, [item()])
+    assert summary.transport_failures == 1 and store2.results == []  # not final: tried again later
+
+
+def test_a_refusal_stops_the_whole_run_without_looping(tmp_path: Path) -> None:
+    client = Scripted(TeacherError("refused_503", fatal=True))
+    r, store, _ = runner(tmp_path, client)
+    summary = run(r, [item("k1"), item("k2")])
+    assert summary.stopped and "refused_503" in summary.stopped and len(client.calls) == 1
+
+
+def test_repeated_failures_trip_a_circuit_breaker(tmp_path: Path) -> None:
+    client = Scripted(*[TeacherError("unavailable")] * 40)
+    r, _, _ = runner(tmp_path, client, transport_retries=0, max_consecutive_failures=3)
+    summary = run(r, [item(f"k{n}", f"i{n}") for n in range(10)])
+    assert summary.stopped == "too_many_consecutive_failures" and len(client.calls) == 3
+
+
+def test_the_cost_cap_stops_the_run_and_the_next_run_still_honours_it(tmp_path: Path) -> None:
+    client = Scripted(reply(OK, cost=0.6), reply(OK, cost=0.6), reply(OK, cost=0.6))
+    r, store, _ = runner(tmp_path, client, max_cost_usd=1.0)
+    summary = run(r, [item(f"k{n}", f"i{n}") for n in range(3)])
+    assert summary.accepted == 2 and summary.stopped == "cost_cap_reached"
+    assert store.spent_usd() == pytest.approx(1.2)
+    again, _, _ = runner(tmp_path, Scripted(), max_cost_usd=1.0)
+    assert run(again, [item("k9", "i9")]).stopped == "cost_cap_reached"
+
+
+def test_the_daily_token_budget_and_request_cap_are_respected(tmp_path: Path) -> None:
+    client = Scripted(reply(OK, tokens=100), reply(OK, tokens=100))
+    r, _, _ = runner(tmp_path, client, daily_token_budget=300)
+    summary = run(r, [item(f"k{n}", f"i{n}") for n in range(5)])
+    assert summary.stopped == "daily_token_budget_reached" and summary.accepted == 2
+    capped, _, _ = runner(tmp_path / "c", Scripted(reply(OK)), max_requests=1)
+    assert run(capped, [item("a", "ia"), item("b", "ib")]).accepted == 1
+
+
+def test_calls_are_paced_to_the_requests_per_minute_limit(tmp_path: Path) -> None:
+    client = Scripted(*[reply(OK)] * 3)
+    r, _, clock = runner(tmp_path, client, requests_per_minute=30.0)
+    run(r, [item(f"k{n}", f"i{n}") for n in range(3)])
+    assert clock.slept == [2.0, 2.0]  # 60 s / 30 per minute, none before the first call
+
+
+# --- assembly, reports, plan ---
+
+
+def test_assembly_produces_teacher_drafts_never_human_labels(tmp_path: Path) -> None:
+    items = [item("k1", "i1"), item("k2", "i2")]
+    r, store, _ = runner(tmp_path, Scripted(reply(OK), reply("bad"), reply("bad")))
+    run(r, items)
+    examples = assemble(items, store, "groq")
+    assert [e.example_id for e in examples] == ["ex_k1"]
+    only = examples[0]
+    assert only.origin == "teacher_draft" and only.human_check is None
+    assert only.teacher is not None and only.teacher.prompt_version == PROMPT_VERSION_V3
+    assert only.prompt_version == PROMPT_VERSION_V3 and coverage(examples)["usable"] == 1
+
+
+def test_the_report_holds_counts_and_costs_but_no_text(tmp_path: Path) -> None:
+    r, store, _ = runner(tmp_path, Scripted(reply(OK, cost=0.02), reply("bad"), reply("bad")))
+    run(r, [item("k1", "i1"), item("k2", "i2")])
+    rep = report(store)
+    assert (rep["accepted"], rep["rejected"], rep["model_calls"]) == (1, 1, 3)
+    assert rep["cost_usd"] == pytest.approx(0.04) and rep["tokens_in"] == 300
+    assert "bad" not in json.dumps(rep) and "Flashcards" not in json.dumps(rep)
+
+
+def test_teacher_answers_export_in_the_benchmark_raw_format_with_their_prompt(
+    tmp_path: Path,
+) -> None:
+    items = [item("k1", "i1")]
+    r, store, _ = runner(tmp_path, Scripted(reply(OK)))
+    run(r, items)
+    rows = benchmark_rows(items, store, "teacher-gpt-oss-20b")
+    assert (
+        rows[0]["candidate"] == "teacher-gpt-oss-20b"
+        and rows[0]["prompt_version"] == PROMPT_VERSION_V3
+    )
+    assert parse_output(rows[0]["text"]).judgment is not None
+
+
+def test_plan_estimates_without_calling_anything() -> None:
+    result = plan([item()], Settings(daily_token_budget=200_000), 0.1, 0.5)
+    assert result["requests"] == 1 and result["estimated_cost_usd"] > 0
+    assert result["days_at_daily_token_budget"] is not None
+
+
+def test_a_live_run_is_refused_without_every_confirmation(tmp_path: Path) -> None:
+    lines = json.dumps(
+        {"idea_id": "i1", "request_key": "k1", "request": request().model_dump(mode="json")}
+    )
+    requests_file = tmp_path / "requests.jsonl"
+    requests_file.write_text(lines + "\n", encoding="utf-8")
+    assert load_items(requests_file)[0].request_key == "k1"
+    base = ["run", str(requests_file), "--store", str(tmp_path.parent / "m10t-store-test")]
+    for flags in ([], ["--live"], ["--live", "--provider-terms-reviewed"]):
+        with pytest.raises(SystemExit, match="Refused"):
+            main([*base, *flags])
+    with pytest.raises(SystemExit, match="inside the repository|outside Git"):
+        main(["assemble", str(requests_file), "--store", str(Path.cwd() / "x"), "--out", "x.jsonl"])
+
+
+# --- through M5 ---
+
+
+def test_m5_client_reaches_the_hosted_model_with_the_d6_settings_and_never_sees_the_key() -> None:
+    seen: list[dict[str, Any]] = []
+
+    def upstream(req: httpx2.Request) -> httpx2.Response:
+        seen.append(json.loads(req.content))
+        body = {"choices": [{"message": {"content": json.dumps(GOOD)}}],
+                "usage": {"prompt_tokens": 800, "completion_tokens": 120}}  # fmt: skip
+        return httpx2.Response(200, json=body)
+
+    async def public(_: str) -> list[str]:
+        return ["93.184.215.14"]
+
+    config = HostedConfig(
+        base_url="https://inference.example.com/v1", model="openai/gpt-oss-20b",
+        api_key="sk-test-key", price_in_per_mtok=0.1, price_out_per_mtok=0.5, max_tokens=4000,
+        reasoning_effort="low", token_param="max_completion_tokens", strict_schema=False,
+    )  # fmt: skip
+    hosted = HostedInference(
+        httpx2.AsyncClient(transport=httpx2.MockTransport(upstream)), config, public
+    )
+    app = tools_app(ToolSettings(internal_token=INTERNAL_TOKEN), hosted=hosted)  # type: ignore[arg-type]
+    http = httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="http://tools")
+    got = asyncio.run(
+        M5Client(http, INTERNAL_TOKEN).complete(
+            [{"role": "user", "content": "x"}], {"type": "object"}, 2000
+        )
+    )
+    assert got.tokens_in == 800 and got.cost_usd > 0 and "sk-test-key" not in repr(got)
+    body = seen[0]
+    assert body["reasoning_effort"] == "low" and body["max_completion_tokens"] == 2000
+    assert "max_tokens" not in body and body["response_format"]["json_schema"]["strict"] is False
+    bad = M5Client(http, "wrong-token-" + "w" * 32)
+    with pytest.raises(TeacherError) as excinfo:
+        asyncio.run(bad.complete([{"role": "user", "content": "x"}], {}, 2000))
+    assert excinfo.value.fatal

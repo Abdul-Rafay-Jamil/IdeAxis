@@ -9,7 +9,6 @@ from typing import Any
 import httpx2
 from fastapi import Depends, FastAPI
 
-from services.model.prompt import PROMPT_VERSION
 from services.model.providers import FixtureProvider, HostedProvider, LlamaCppProvider, Provider
 from services.model.service import (
     Busy,
@@ -77,6 +76,7 @@ def create_app(
         ),
         fallback=fallback,
         fallback_on_unavailable=settings.fallback_on_unavailable,
+        prompt_version=settings.prompt_version,
     )
 
     async def startup() -> None:
@@ -120,7 +120,7 @@ def create_app(
         model: ModelIdentity = service.primary.identity
         return {
             "model": model.model_dump(mode="json"),
-            "prompt_version": PROMPT_VERSION,
+            "prompt_version": settings.prompt_version,
             "fallback": settings.fallback,
             "fallback_on_unavailable": settings.fallback_on_unavailable,
             "max_concurrency": settings.max_concurrency,

@@ -1,4 +1,4 @@
-"""The D1 prompt v3 draft: v2 stays frozen, the scenarios are well formed, the gap is recorded.
+"""Prompt v2 stays frozen, the scenarios are well formed, and v2 behaviour is the default.
 
 Nothing here changes behaviour. The scenarios are a specification for review, not model output.
 """
@@ -22,7 +22,7 @@ SCENARIOS = json.loads((ROOT / "eval/m10/prompt-v3-scenarios.json").read_text(en
 V2_RULES_SHA256 = "537bc0bedc63841b6fd3b26b8a1593db2610a69a62984e290b6652650ca0645f"
 
 
-def test_prompt_v2_is_unchanged_and_v3_is_not_active() -> None:
+def test_prompt_v2_is_unchanged_and_is_the_default() -> None:
     assert PROMPT_VERSION == "m10-prompt@v2"
     assert hashlib.sha256(SYSTEM_RULES.encode()).hexdigest() == V2_RULES_SHA256
 
@@ -30,7 +30,7 @@ def test_prompt_v2_is_unchanged_and_v3_is_not_active() -> None:
 def test_scenarios_cover_each_d1_rule_and_keep_the_guards() -> None:
     items = SCENARIOS["scenarios"]
     assert len({s["id"] for s in items}) == len(items) >= 13
-    assert SCENARIOS["status"].startswith("DRAFT") and "pending Rafay" in SCENARIOS["decision"]
+    assert SCENARIOS["status"].startswith("Implemented") and "approved" in SCENARIOS["decision"]
     rules = " ".join(s["rule"] for s in items).lower()
     topics = (
         "score normally", "weak but relevant", "ignore irrelevant", "abstain", "feasibility",
@@ -39,12 +39,8 @@ def test_scenarios_cover_each_d1_rule_and_keep_the_guards() -> None:
     for topic in topics:
         assert topic in rules
     by_id = {s["id"]: s for s in items}
-    assert by_id["s12_fabricated_id_is_still_rejected"]["needs_change"] is False
-    assert {s["id"] for s in items if s["needs_change"]} == {
-        "s06_feasibility_from_profile_without_evidence",
-        "s07_tight_profile_gives_low_feasibility",
-        "s10_legal_or_safety_risk_is_kept_without_invented_ids_or_laws",
-    }
+    assert by_id["s12_fabricated_id_is_still_rejected"]["implemented"] is True
+    assert all(s["implemented"] and not s["needs_change"] for s in items)
 
 
 def _judgment(**over: Any) -> ModelJudgment:
@@ -56,7 +52,7 @@ def _judgment(**over: Any) -> ModelJudgment:
     return ModelJudgment.model_validate(data)
 
 
-def test_current_checks_reject_a_profile_based_feasibility_score_so_v3_needs_them_changed() -> None:
+def test_default_checks_still_reject_a_profile_based_feasibility_score() -> None:
     feasibility = request(
         agent="feasibility",
         dimension="feasibility",
@@ -65,7 +61,7 @@ def test_current_checks_reject_a_profile_based_feasibility_score_so_v3_needs_the
     )
     problems = check_judgment(_judgment(), feasibility)
     assert any("must abstain" in p for p in problems)
-    # An abstention still passes, which is what both dev models did and D1 wants changed.
+    # Under v2 (the default) an abstention is the only valid answer without evidence.
     assert not check_judgment(_judgment(abstain=True, score=None, confidence=None), feasibility)
 
 

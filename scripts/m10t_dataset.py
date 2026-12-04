@@ -475,6 +475,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     p.add_argument("--golden", type=Path, required=True)
     p.add_argument("--exclude", type=Path, action="append", default=[])
     p.add_argument("--similarity", type=float, default=NEAR_DUPLICATE)
+    p.add_argument("--out", type=Path, help="also write the report here (outside Git)")
     p = sub.add_parser("apply-review")
     p.add_argument("examples", type=Path)
     p.add_argument("sheet", type=Path, nargs="+")
@@ -487,7 +488,10 @@ def main(argv: Sequence[str] | None = None) -> None:
             more_ids, more_texts = protected_ideas(json.loads(path.read_text(encoding="utf-8")))
             p_ids, p_texts = p_ids | more_ids, p_texts | more_texts
         leaks = {p.name: leakage(load(p), p_ids, p_texts, args.similarity) for p in args.examples}
-        print(json.dumps({"protected_texts": len(p_texts), "leaks": leaks}, indent=2))
+        text = json.dumps({"protected_texts": len(p_texts), "leaks": leaks}, indent=2)
+        print(text)
+        if args.out:
+            outside_repo(args.out).write_text(text, encoding="utf-8")
         if any(leaks.values()):
             raise SystemExit("protected ideas found in the training files")
         return

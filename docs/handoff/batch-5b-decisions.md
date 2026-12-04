@@ -5,7 +5,17 @@
 AI wrote no label. Research behind it: [hosted provider options](../architecture/hosted-provider-options.md) and the
 [dataset plan](../architecture/m10t-dataset.md).
 
-## 0. D1 proposed approval (Momin, 2026-12-05; **pending Rafay's agreement**; not implemented)
+## Status update 2026-12-05 (later)
+
+Momin reported that **Rafay approved D1 to D11**, the golden reference verdicts including g02 and g14, and the
+profile-based feasibility representation (an empty evidence list with `basis: "profile"`). That approval is reported, not
+signed. What exists now: D1 and D6 implemented; D2, D4, D5, D7, D9, D10 supported by the pipeline and notebook but
+**nothing has run**; **D3, D4 and D5 still need a person to read the provider's terms, create the account and switch Zero
+Data Retention on before the first live call** (the runner refuses without `--provider-terms-reviewed` and
+`--zdr-confirmed`); D8 (dehydrated data in Git) and D11 (Rafay's deployment wiring) are **not implemented**. Details:
+[M10 prompt v3, teacher pipeline and fine-tuning](../architecture/m10-finetune.md).
+
+## 0. D1 (was: proposed by Momin 2026-12-05, pending Rafay; now approved and implemented)
 
 Score normally when relevant evidence supports the assessment; weak but relevant evidence can support a low score with
 reduced confidence; ignore irrelevant evidence; abstain on evidence-dependent dimensions when no relevant, informative

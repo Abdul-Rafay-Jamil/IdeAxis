@@ -103,7 +103,9 @@ def test_the_injected_item_reaches_the_request_and_the_situations_are_measured()
 def test_build_adds_the_request_key_situation_and_never_calls_a_model(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    async def fake(ideas: list[dict[str, Any]], limit: int) -> list[dict[str, object]]:
+    async def fake(
+        ideas: list[dict[str, Any]], limit: int, version: str
+    ) -> list[dict[str, object]]:
         assert ideas[0]["poison"] is False  # the flag is applied afterwards, not through M9
         return [{"probe": ideas[0]["id"], "request_key": "x",
                  "request": request().model_dump(mode="json")}]  # fmt: skip

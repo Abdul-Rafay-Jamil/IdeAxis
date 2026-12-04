@@ -183,6 +183,14 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 - Documented: reviews not independent or blind; reconciliation AI-assisted; Rafay's approval reported by Momin, not signed; g14 is a human judgment override (weighted 67.5 < 70). **Update:** g02 (GO at 69.0, also below 70) is retained and flagged as an override too (Momin, 2026-12-05).
 - Not done: M11 verdicts on the cases (needs the scoring stack), threshold tuning, any training or teacher call. Holdout cases must not be used for tuning.
 
+## Batch 5B · Implementation (prompt v3, teacher pipeline, fine-tuning notebook) · 2026-12-05 (local only, not pushed)
+
+- Rafay's approval of D1 to D11 and of the g02 and g14 overrides was reported by Momin (unsigned). Prompt v3 implemented with the profile-based feasibility representation; v2 remains the default and is hash-pinned; 13 scenarios tested; M5 reasoning-model settings (D6) added.
+- Teacher pipeline built and tested with a scripted client: resumable, rate, token and cost limited, validated, refuses live runs without confirmations; idea checks against golden, dev and probe ideas; idea-disjoint train, dev and test splits; independent leakage check; two disjoint review sheets.
+- 124 AI-drafted ideas pass the protected-idea check and give 544 real requests (about 460 usable at 15% rejection; plan estimate about USD 0.13, unverified prices). 50 ideas retrieve no evidence.
+- Fine-tuning notebook (FP16 LoRA, QLoRA fallback, Qwen3 template with thinking off, answer-only loss, checkpoints) and an evaluation path for base, fine-tuned and hosted candidates written. **No provider call, teacher draft, training run or v3 benchmark has happened.**
+- Open: account, terms and ZDR (a person), conflicting-evidence requests, D8, D11, Part D of the brief (the message was cut off).
+
 ## Batch 5B · g02 override, D1 proposal and prompt v3 draft · 2026-12-05 (local only, not pushed)
 
 - g02 retained as GO and flagged `human_override` beside g14 (weighted 69.0 and 67.5, both below `T_go` 70). No verdict, threshold, case or evidence changed.

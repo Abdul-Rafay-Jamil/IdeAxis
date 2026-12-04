@@ -1,4 +1,6 @@
-# M10 prompt v3: draft for review (not active)
+# M10 prompt v3 (D1): design record
+
+> **Update 2026-12-05: implemented** behind `IDEAXIS_MODEL_PROMPT_VERSION` (default v2). See [m10-finetune.md](m10-finetune.md). The text below is the review draft; section 3 "companion changes" is now done as described there.
 
 **Status 2026-12-05: DRAFT. Nothing here is wired in.** `m10-prompt@v2` is unchanged (`services/model/prompt.py`,
 rules hash `537bc0be…` guarded by a test) and remains the only prompt that is served or benchmarked. This

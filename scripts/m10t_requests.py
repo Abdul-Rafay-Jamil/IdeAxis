@@ -30,6 +30,7 @@ from scripts.m10t_dataset import (
     protected_ideas,
     similarity,
 )
+from services.model.prompt import PROMPT_VERSION_V3
 from shared.schemas.ideas import StudentProfile
 from shared.schemas.inference import ModelEvidence, ModelScoreRequest
 
@@ -216,29 +217,43 @@ def with_injection(request: ModelScoreRequest) -> ModelScoreRequest:
 async def build(ideas: Sequence[dict[str, Any]], seed: str = "m10t-v1") -> list[dict[str, Any]]:
     from scripts.m10_kaggle_bundle import build_requests
 
+    prepared = {idea["id"]: prepare(idea, seed) for idea in ideas}
+    # One call, so the knowledge base is opened once. The poison flag would go through M9, which
+    # drops instruction-like text, so it is switched off here and applied afterwards.
+    built = await build_requests(
+        [p | {"poison": False} for p in prepared.values()], 8, PROMPT_VERSION_V3
+    )
     rows: list[dict[str, Any]] = []
-    for idea in ideas:
-        prepared = prepare(idea, seed)
-        # The probes' poison flag goes through M9, which drops it; inject it afterwards instead.
-        built = await build_requests([prepared | {"poison": False}], prepared["evidence_limit"])
-        for row in built:
-            request = ModelScoreRequest.model_validate(row["request"])
-            if prepared["poison"]:
-                request = with_injection(request)
-            rows.append(
-                {
-                    "idea_id": idea["id"], "request_key": request_key(request),
-                    "request": request.model_dump(mode="json"),
-                    "situations": situations_of(request, prepared["situation"]),
-                    "planned_situation": prepared["situation"],
-                }
-            )  # fmt: skip
+    for row in built:
+        plan = prepared[str(row["probe"])]
+        request = ModelScoreRequest.model_validate(row["request"])
+        if plan["poison"]:
+            request = with_injection(request)
+        rows.append(
+            {
+                "idea_id": row["probe"], "request_key": request_key(request),
+                "request": request.model_dump(mode="json"),
+                "situations": situations_of(request, plan["situation"]),
+                "planned_situation": plan["situation"],
+            }
+        )  # fmt: skip
     return rows
+
+
+def evidence_counts(ideas: Sequence[dict[str, Any]], limit: int = 8) -> dict[str, int]:
+    """How many knowledge-base items each idea retrieves. Counts only, no text."""
+    from scripts.m10_smoke import evidence_for
+    from services.kb.local import open_knowledge_base
+
+    retriever, _, _ = open_knowledge_base()
+    return {i["id"]: len(evidence_for(retriever, i["text"], limit, False)) for i in ideas}
 
 
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("probe", help="count retrieved evidence per idea (authors only)")
+    p.add_argument("ideas", type=Path)
     for name in ("check", "build"):
         p = sub.add_parser(name)
         p.add_argument("ideas", type=Path)
@@ -247,6 +262,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     sub.choices["build"].add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     data = json.loads(args.ideas.read_text(encoding="utf-8"))
+    if args.command == "probe":
+        counts = evidence_counts(data["ideas"])
+        thin = sorted(k for k, v in counts.items() if v == 0)
+        print(json.dumps({"by_count": dict(sorted(Counter(counts.values()).items())),
+                          "no_evidence": thin}, indent=2))  # fmt: skip
+        return
     protected = [json.loads(p.read_text(encoding="utf-8")) for p in args.protect]
     report = check(data, protected)
     print(json.dumps(report, indent=2))

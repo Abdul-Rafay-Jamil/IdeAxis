@@ -1,0 +1,148 @@
+"""Hosted model access for M10, through the single controlled internet exit (M5).
+
+Disabled unless an operator configures one HTTPS base URL, a model and an API key (a Secret).
+M10 never sees the key or chooses the host. Like ``/internal/fetch``, every call checks that
+the host resolves only to public addresses, never follows redirects, caps the response size and
+counts against a daily quota. Prompts and completions are never logged.
+
+The provider must expose an OpenAI-compatible ``/chat/completions`` endpoint. Which provider
+to use is a project decision recorded in ADR 007; none is configured in the repository.
+"""
+
+import json
+import time
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from urllib.parse import urlsplit
+
+import httpx2
+
+from services.tools.fetcher import FetchError, is_public_address
+from shared.schemas.inference import (
+    HostedIdentity,
+    HostedInferenceRequest,
+    HostedInferenceResponse,
+    Usage,
+)
+
+Resolver = Callable[[str], Awaitable[list[str]]]
+MAX_RESPONSE_BYTES = 200_000
+
+
+@dataclass(frozen=True)
+class HostedConfig:
+    base_url: str
+    model: str
+    api_key: str
+    price_in_per_mtok: float = 0.0
+    price_out_per_mtok: float = 0.0
+    daily_requests: int = 200
+    max_tokens: int = 600
+    timeout_seconds: float = 60.0
+
+    @property
+    def host(self) -> str:
+        return urlsplit(self.base_url).hostname or ""
+
+
+def check_base_url(url: str) -> str:
+    """Reject anything but a plain HTTPS URL with a DNS host name (no IP literal, no userinfo)."""
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    if parts.scheme != "https" or not host or parts.username or parts.password or parts.query:
+        raise ValueError("the inference base URL must be a plain https:// URL")
+    try:
+        is_public_address(host)
+    except ValueError:
+        return url.rstrip("/")
+    raise ValueError("the inference base URL must use a host name, not an IP address")
+
+
+class HostedInference:
+    def __init__(
+        self,
+        client: httpx2.AsyncClient,
+        config: HostedConfig | None,
+        resolver: Resolver,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
+        self._client = client
+        self._config = config
+        self._resolver = resolver
+        self._clock = clock
+        self._day = ""
+        self._count = 0
+
+    def identity(self) -> HostedIdentity:
+        if self._config is None:
+            return HostedIdentity(enabled=False)
+        return HostedIdentity(enabled=True, host=self._config.host, model=self._config.model)
+
+    async def complete(self, request: HostedInferenceRequest) -> HostedInferenceResponse:
+        config = self._config
+        if config is None:
+            raise FetchError("inference_disabled", 503)
+        self._charge(config)
+        addresses = await self._resolver(config.host)
+        if not addresses or not all(is_public_address(a) for a in addresses):
+            raise FetchError("destination_blocked", 403)
+        body: dict[str, object] = {
+            "model": config.model,
+            "messages": [m.model_dump() for m in request.messages],
+            "max_tokens": min(request.max_tokens, config.max_tokens),
+            "temperature": 0,
+        }
+        if request.json_schema is not None:
+            body["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "judgment", "strict": True, "schema": request.json_schema},
+            }
+        try:
+            response = await self._client.post(
+                f"{config.base_url}/chat/completions",
+                content=json.dumps(body),
+                headers={
+                    "Authorization": f"Bearer {config.api_key}",
+                    "Content-Type": "application/json",
+                },
+                timeout=config.timeout_seconds,
+                follow_redirects=False,
+            )
+        except httpx2.TimeoutException as exc:
+            raise FetchError("upstream_timeout", 504) from exc
+        except httpx2.HTTPError as exc:
+            raise FetchError("upstream_unavailable", 502) from exc
+        if 300 <= response.status_code < 400:
+            raise FetchError("redirect_refused", 502)
+        if response.status_code == 429:
+            raise FetchError("rate_limited", 429, 60)
+        if response.status_code != 200 or len(response.content) > MAX_RESPONSE_BYTES:
+            raise FetchError("upstream_error", 502)
+        try:
+            data = response.json()
+            content = str(data["choices"][0]["message"]["content"] or "")
+            usage = data.get("usage") or {}
+            tokens_in = int(usage.get("prompt_tokens") or 0)
+            tokens_out = int(usage.get("completion_tokens") or 0)
+        except (ValueError, KeyError, IndexError, TypeError) as exc:
+            raise FetchError("upstream_bad_response", 502) from exc
+        cost = (
+            tokens_in * config.price_in_per_mtok + tokens_out * config.price_out_per_mtok
+        ) / 1_000_000
+        return HostedInferenceResponse(
+            content=content[:20_000],
+            model=config.model[:256],
+            host=config.host,
+            usage=Usage(tokens_in=tokens_in, tokens_out=tokens_out, cost_usd=round(cost, 6)),
+        )
+
+    def usage(self) -> dict[str, int | str]:
+        return {"day": self._day, "requests": self._count}
+
+    def _charge(self, config: HostedConfig) -> None:
+        day = time.strftime("%Y-%m-%d", time.gmtime(self._clock()))
+        if day != self._day:
+            self._day, self._count = day, 0
+        if self._count >= config.daily_requests:
+            raise FetchError("quota_exhausted", 429, 3600)
+        self._count += 1

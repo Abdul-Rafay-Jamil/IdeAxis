@@ -60,6 +60,18 @@ computes the verdict. Both laptops are CPU-only for serving, and the integration
     tokens, cost, models). This change is additive, so `schema_version` stays 1. M11's request
     and rules are unchanged. New M10 contracts live in `shared/schemas/inference.py`, and the
     M10t example schema lives in `shared/schemas/training.py`.
+11. **Base model for fine-tuning: Qwen3-1.7B (decided 2026-12-05).** It is Apache-2.0 and ran
+    both Kaggle benchmarks without a crash. On 47 labelled dev requests it was clearly better on
+    format and grounding (schema-valid 68.1% against 27.7%, real evidence-id share 99.5% against
+    40.3%) and tied on score error (MAE 1.09 against 1.13 on the 32 requests both answered). Neither model
+    beats a fixed guess of 3 (MAE 0.78), so **the choice rests on format and grounding, not on
+    accuracy**, and the references are provisional and not blind. Fine-tuning uses the chat template
+    with `enable_thinking=false`: the training text equals the inference prompt plus the answer and
+    `<|im_end|>`, so the loss mask is the prompt length (checked at template level, not in a training
+    run). **Not yet demonstrated:** serving the Qwen3 GGUF through llama.cpp with the schema
+    grammar, its CPU latency and its memory at Q8_0 (1.83 GB) against the 3.75 GiB budget. The
+    serving default in `models.json` therefore stays `qwen2.5-1.5b-instruct-q4_k_m` until that
+    is measured. Details and numbers: [model selection](../architecture/model-selection.md).
 
 **Consequences** · Real runs take minutes on a laptop CPU, not seconds (see
 [evidence](../../evidence/batch-5a.md)). M3 timeouts are raised in the overlay. M10 needs about

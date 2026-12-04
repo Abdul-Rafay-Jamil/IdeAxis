@@ -80,3 +80,13 @@ with the denominators the notebook prints. Then confirm or overturn the Qwen3-1.
 GGUF Q8_0 serving form on the laptop. In parallel, after the golden cases, the exclusion file
 and the teacher are approved: write the 60 training ideas and generate the first teacher
 drafts (Batch 5B stages 1–4).
+
+## Update 2026-12-05: model selected, Task B and Batch 5B prepared
+
+- **Issue/branch:** #13, `feat/real-scoring-agents`, PR #14 (open, not merged).
+- **Touched contracts:** `ideaxis.m10.benchmark/2` gained additive fields (`human_reference`, `latency_rows`, `grounding_denominators`); `ideaxis.m10.dev-labels/3` adds `blind` and `grade` (the dev tooling is the only consumer); new `ideaxis.m10.benchmark-compare/1` (aggregates only). No application schema changed.
+- **Done:** labelled dev benchmark verified; Qwen3-1.7B chosen as the fine-tuning base (ADR 007 §11); notebook loader fixed and tested; golden-set assignments and helpers; Batch 5B decisions.
+- **Partial:** serving compatibility (request field accepted by the local build with Qwen2.5 only).
+- **Unverified / not done:** Qwen3 GGUF served through llama.cpp, its CPU latency and Q8_0 memory; the notebook's new loader on Kaggle; hosted CI for the newest commits (see the PR); any provider call; teacher drafts; training; Rafay's review.
+- **Next concrete task:** with your go-ahead, download and checksum the Qwen3 GGUF and run the serving test; meanwhile both developers write the golden cases ([golden tasks](golden-tasks.md)) and settle D1 to D11 ([decisions](batch-5b-decisions.md)).
+

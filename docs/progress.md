@@ -153,3 +153,20 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 
 - Momin: upload the labelled bundle as a private dataset and run the labelled benchmark on Kaggle; return `results-<stamp>.json` and the raw files.
 - A blind relabel of some dev rows by someone who has not seen the draft would firm up the reference. Golden cases and labels are still needed.
+
+## Batch 5A · Final model selection and Batch 5B preparation · 2026-12-05
+
+- **Labelled dev benchmark analysed** (47 requests per model, run by Momin on 2026-12-04, bundle `e0ba70ea4ce7`): every reported metric was re-derived from the raw outputs and matched. The report's MAE (1.250 against 1.438) compares 22 rows with 8, so `scripts/m10_benchmark_compare.py` compares like for like. Qwen3-1.7B is much better on format and grounding (schema-valid 68.1% against 27.7%, real evidence-id share 99.5% against 40.3%) and **tied on score error** (MAE 1.09 against 1.13 on the 32 requests both answered). **Neither beats a fixed guess of 3** (MAE 0.78), both over-score by 0.5 to 0.8, and neither abstained on the 6 human abstentions. The reference is provisional and not blind. [Model selection](architecture/model-selection.md), [evidence §6](../evidence/batch-5a.md)
+- **Base model decided:** Qwen3-1.7B for fine-tuning, on format and grounding, **not accuracy** (ADR 007 §11). Serving default stays Qwen2.5-Q4 until the Qwen3 GGUF is served and measured. **Serving not demonstrated:** the GGUF is not downloaded; only the `chat_template_kwargs` request field was shown to be accepted by the local llama.cpp b12973 (with the Qwen2.5 model). The official Qwen3 template, rendered on a real M10 prompt, gives training text equal to the thinking-disabled inference prompt plus the answer and `<|im_end|>`, so the loss mask is the prompt length. No training run exists.
+- **Notebook loader fixed:** it now lists every attached bundle, uses the single usable one, and **stops** when more than one is usable until `BUNDLE` is set. An outdated bundle is reported as not usable. Tested (`tests/test_notebook_bundle_loader.py`).
+- **Prompt/protocol mismatch found:** the prompt tells the model to abstain with no evidence, so both models abstained on the 5 no-evidence feasibility requests that the humans scored from the profile. This is decision D1 in [Batch 5B decisions](handoff/batch-5b-decisions.md); the prompt was **not** changed.
+- **Golden set (Task B):** slots assigned (Momin odd ids, Rafay even ids), a step-by-step plan, and two helpers (`evidence` prints per-case counts of items and platforms, `import-slots` prints filled and empty slots per author and says INCOMPLETE). No case or label exists. [Golden tasks](handoff/golden-tasks.md)
+- **Teacher and training:** eleven open decisions with recommendations and a gated workflow. No account, key, external call or draft. [Batch 5B decisions](handoff/batch-5b-decisions.md)
+- Checks: see the PR for the final results.
+
+### Pending
+
+- Both: the golden cases and labels; decisions D1 to D11; a blind relabel of some dev rows if you want a firmer reference.
+- Momin: nothing more on Kaggle for the benchmark. Qwen3 GGUF download and serve test needs your go-ahead.
+- Rafay: review of PR #14; fallback deployment wiring (D11).
+

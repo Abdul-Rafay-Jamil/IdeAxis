@@ -1,5 +1,8 @@
 # Human tasks for Momin and Rafay (after Batch 5A)
 
+> **Update 2026-12-05:** the golden-set steps are now in **[golden-tasks.md](golden-tasks.md)** (slots per developer, commands,
+> what counts as done) and the teacher and training decisions in **[batch-5b-decisions.md](batch-5b-decisions.md)**.
+
 **Your judgments are needed now.** No label, score, verdict or approval below was written by the AI
 assistant, and none is pre-filled. Time figures are **estimates**, not measurements.
 

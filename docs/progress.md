@@ -94,3 +94,34 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 - Hosted provider decision (human); the Kaggle benchmark run (Momin, GPU quota); Qwen3-1.7B measurements; the golden verdict set; teacher drafts; ≥60 human-checked examples; fine-tuning; the base/tuned/hosted comparison.
 - Image builds and scans, the cluster run and the memory decision for the 3.75 GiB integration machine (Rafay).
 - M12 support checking (a valid citation is not proof of support), M7, M8, Discover and the UI.
+
+## Batch 5A · Kaggle benchmark completion and Batch 5B preparation · 2026-12-04 (local, not pushed)
+
+- **Kaggle benchmark ran** (Momin; Tesla T4, FP16, greedy, unconstrained, 62 probe requests). Both candidates completed. Checks passed: Qwen2.5-1.5B 16.1% and Qwen3-1.7B 35.5%. Real evidence-id share 31.3% and 99.1%. Median latency 7.2 s and 10.6 s. Peak GPU 3.26 and 3.83 GiB. There are no human labels, so MAE and within-1 are unavailable. **Qwen3-1.7B is the provisional preferred candidate** for grounding and format compliance, not for accuracy. [Model selection](architecture/model-selection.md)
+- **Failure analysis from the private raw outputs:**
+  - Every schema failure was citing more than 6 ids. Both models cite every supplied id, and 36 of the 62 requests carry 8.
+  - All 11 Qwen2.5 JSON failures were code-fenced objects. 207 of its 217 unsupplied ids were real card ids with `#c0` dropped.
+  - Qwen3 had 2 outputs cut off at 400 tokens.
+  - Both models are overconfident.
+  - The 12-request quick pass looked better because it held no 8-evidence request.
+  - The notebook's `fabricated_id_rate` ignored schema-invalid outputs and undercounted (14.5% against 59.7% of parseable Qwen2.5 outputs).
+  - The first attempt's kernel crash has no recorded cause. [Evidence §5](../evidence/batch-5a.md#5-kaggle-benchmark-2026-12-04)
+- `scripts/m10_benchmark_report.py` is one metric definition for the notebook and the local re-analysis. It adds parseable-output citation metrics, real-id share, over-cap, fence and truncation counts, abstention agreement, and MAE and within-1 on human targets. The committed evidence is aggregates only (`evidence/m10/`).
+- **Notebook v2:**
+  - It finds the bundle as a zip or as Kaggle's extracted directory, with no username in any path.
+  - It runs selected candidates one at a time and flushes every row.
+  - It resumes after crashes and imports earlier partial outputs.
+  - It releases model memory and records GPU and host memory per row.
+  - Checked locally by replaying the real outputs with an injected crash (resume and identical metrics). Not yet run on a GPU. [Kaggle guide](architecture/m10-kaggle.md)
+- **Dev comparison set** for model choice (not the golden set, not training): 12 AI-drafted, unlabelled ideas (`eval/m10/dev-ideas.json`). `scripts/m10_dev_set.py` makes blind labelling sheets and merges two independent labels with an agreement report and reconciliation. Targets attach to the bundle only for the exact request labelled.
+- **Golden verdict set** prepared, not started. The requirements are read from Guide §10, §6.1 and §7 and Project §5–6. A 40-case plan covers GO, PIVOT, NO-GO with hard gates, INSUFFICIENT and borderline cases. `scripts/golden_set.py` provides case checks, a private evidence pack, blind worksheets, merge with kappa and reconciliation, exclusion export, and conversion to the M11 calibration format. [Golden set](academic/golden-set.md)
+- Training-split leakage guard: protected ideas (golden, dev, listed variants) are dropped by id, exact text or close variant (lexical similarity ≥ 0.5). Possible paraphrases (0.2–0.5) are listed for a human. Paraphrases that share no wording need to be listed by hand (tested limitation).
+- **Batch 5B pipeline** designed: ideas, profiles, real-evidence requests, teacher drafts, balance, split, review and export. Teacher approaches are compared. [Dataset plan](architecture/m10t-dataset.md). **Hosted fallback options** were researched (no account, key or call): [options](architecture/hosted-provider-options.md).
+- Checks: ruff, format, strict mypy (150 files), pytest **493 passed, 2 skipped**. No validation, rubric or check was relaxed.
+
+### Pending
+
+- Human: write the golden cases and label them blind (both); label the dev set (both); choose the hosted provider and the teacher; decide where the dataset lives (dehydrated examples proposal).
+- Kaggle (Momin present): the dev comparison with human targets once labels exist; the v2 notebook's first GPU run.
+- Qwen3-1.7B GGUF Q8_0 on the laptop (serving form). The serving default in `models.json` stays Qwen2.5 until the choice is final.
+- Unchanged from Batch 5A: image builds and scans, cluster run and memory decision (Rafay), teacher drafts, ≥60 human-checked examples, fine-tuning, base/tuned/hosted comparison.

@@ -42,7 +42,8 @@ computes the verdict. Both laptops are CPU-only for serving, and the integration
    fallback is **disabled by default** and off in `k8s-scoring`. Which provider to use (and so
    whether idea text and profile fields may leave the cluster) is a **human decision still
    open**. Enabling it needs this ADR updated with the provider, its data-use terms, the key
-   location and the price.
+   location and the price. Options researched on 2026-12-04 (no account, key or call):
+   [hosted provider options](../architecture/hosted-provider-options.md).
 7. **No silent fallback to mock.** M3 `scorer_provider` is `mock` or `m9`. With `m9`, a model
    outage fails the run with a stable error (`scorer_unavailable`/`invalid_scorer_output`).
    Fixture scores are never substituted. A run with the `fixture` provider is labelled

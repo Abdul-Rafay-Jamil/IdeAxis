@@ -12,7 +12,10 @@ PR. PR #10 (Jenkins) is untouched and unmerged.
 | M5 `/internal/inference` hosted route | **Completed** offline. **Unverified** against any real provider (none chosen). |
 | M3 `scorer_provider=m9`, scorer identity in the cache key, spend and fallback trace; M2 `scoring_mode=model` labels | **Completed**, tested in-process. |
 | M10t schema and dataset tooling, review sheet, plan | **Completed** (tooling). **No data, labels or training yet.** |
-| Kaggle notebook and private bundle builder | **Partial.** Non-GPU logic verified locally; GPU cells **not run**. |
+| Kaggle notebook and private bundle builder | v1 **ran on Kaggle** for both candidates (Momin, 2026-12-04; [results](../architecture/model-selection.md)). v2 (bundle discovery, crash-safe rows, resume, memory logging) **verified locally only**, not yet on a GPU. |
+| Benchmark analysis, shared metrics module | **Completed** ([evidence §5](../../evidence/batch-5a.md#5-kaggle-benchmark-2026-12-04)). Qwen3-1.7B provisionally preferred; no accuracy measured. |
+| Dev-set labelling tool, golden-set tooling, leakage guard | **Completed** (tooling). **No case, label or human judgment exists.** |
+| Batch 5B pipeline, hosted provider options | **Designed / researched only.** Nothing generated, no account or call. |
 | Dockerfiles, `k8s-scoring` overlay, Compose `scoring` profile, CI matrix | **Written, unverified.** Not built, scanned or deployed. |
 
 ## Touched shared contracts (please review)
@@ -28,8 +31,8 @@ PR. PR #10 (Jenkins) is untouched and unmerged.
 
 ## Exact verification run here
 
-`ruff check .`, `ruff format --check .`, `mypy` (strict, 145 files) and `pytest -q`: **473 passed,
-2 skipped**. Real-model smoke: `python -m scripts.m10_smoke --runtime-url
+`ruff check .`, `ruff format --check .`, `mypy` (strict, 150 files) and `pytest -q`: **493 passed,
+2 skipped** (after the benchmark-completion commits). Real-model smoke: `python -m scripts.m10_smoke --runtime-url
 http://127.0.0.1:18080 --probes 3 --out E:/ideaxis-artifacts/m10/smoke`. Results are in
 [evidence](../../evidence/batch-5a.md).
 
@@ -54,18 +57,31 @@ http://127.0.0.1:18080 --probes 3 --out E:/ideaxis-artifacts/m10/smoke`. Results
 
 ## Human tasks that need you now (Momin and Rafay)
 
-- **Choose the hosted provider** (or decide on none). That sets the fallback, the teacher model
-  and the "hosted" column of the comparison. It decides whether idea text and profile may leave
-  the cluster. Update ADR 007 §6.
-- **Kaggle run.** Momin uploads the private bundle and runs the notebook
-  ([instructions](../architecture/m10-kaggle.md)).
-- **Golden verdict set.** Guide §10 labelled cases are needed before any training split can
-  exclude them.
-- **≥60 human-checked examples.** Each developer reviews about 30 rows once teacher drafts exist
-  ([protocol](../architecture/m10t-dataset.md#human-review-60-guide-61)).
+Human judgments are needed **now**, for items 1–3. The AI has not written or suggested any label.
+
+1. **Golden cases (both, about 1 h).** Write about 20 cases each in `eval/golden/cases.json`,
+   following the plan in [golden set](../academic/golden-set.md), and run `golden_set check`.
+2. **Golden labels (both, independently, about 7 h each for 40 cases).** Build the evidence pack
+   and worksheets, label blind, merge, and reconcile disagreements together, signed `momin+rafay`.
+3. **Dev-set labels (both, independently, about 2–3 h each).** Review or replace the 12
+   AI-drafted ideas in `eval/m10/dev-ideas.json`, build the dev bundle, label blind and merge
+   ([model selection](../architecture/model-selection.md#how-the-choice-will-be-made)).
+4. **Decisions (both).**
+   - The hosted fallback provider, or none ([options](../architecture/hosted-provider-options.md)).
+   - The teacher: hosted API, or an open-weight model on Kaggle.
+   - Whether public KB excerpts may be sent to an API provider.
+   - Whether training data goes in Git in dehydrated form.
+
+   Record each in ADR 007 §6.
+5. **Kaggle (Momin present).** Upload the dev bundle with labels, run notebook v2 for both
+   candidates, and bring back `results-*.json`.
+6. **≥ 60 human-checked examples (later).** Each developer reviews about 30 rows once teacher
+   drafts exist.
 
 ## Next concrete task
 
-Run the Kaggle benchmark for both shortlisted models. Record the results in
-[model selection](../architecture/model-selection.md). Then generate the first teacher drafts
-for about 50 ideas once the provider is chosen.
+Once the dev labels exist: run the labelled dev comparison on Kaggle and record MAE and
+within-1 for both candidates. Then confirm or overturn the Qwen3-1.7B preference, and run its
+GGUF Q8_0 serving form on the laptop. In parallel, after the golden cases, the exclusion file
+and the teacher are approved: write the 60 training ideas and generate the first teacher
+drafts (Batch 5B stages 1–4).

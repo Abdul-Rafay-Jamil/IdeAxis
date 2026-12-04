@@ -2,6 +2,8 @@
 -r requirements.in
 httpx2
 mypy
+# Type-checks services/kb/store.py (the M6 image gets numpy from requirements-kb.txt).
+numpy
 pytest
 ruff
 

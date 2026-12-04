@@ -108,11 +108,15 @@ def test_ingest_search_and_filters_on_pgvector(store: PgKnowledgeStore) -> None:
         SearchRequest(query="budget", filters=SearchFilters(published_after=date(2026, 1, 1)))
     )
     assert all(h.published_at and h.published_at >= date(2026, 1, 1) for h in dated.items)
+    # Keyword mode: this test checks the SQL filters. The fixture hashing embedder cannot clear the
+    # relevance floor of the reranked modes for a one-word query (the real model does).
     niche = retriever.search(
-        SearchRequest(query="flashcards", filters=SearchFilters(niches=["education"]))
+        SearchRequest(
+            query="flashcards", filters=SearchFilters(niches=["education"]), mode="keyword"
+        )
     )
     assert niche.items and all("education" in h.niche_tags for h in niche.items)
-    flashy = retriever.search(SearchRequest(query="flashcards students")).items[0]
+    flashy = retriever.search(SearchRequest(query="flashcards students", mode="keyword")).items[0]
     assert flashy.other_sources == ["hackernews"]
 
 

@@ -33,6 +33,22 @@ eval/m10/dev-labels.json --name ideaxis-m10-dev-bundle` (see [model selection](m
 The manifest records the commit and whether the tree was dirty. Build from a clean, committed
 tree. The bundle contains **third-party excerpts** and must stay private.
 
+### The labelled dev bundle (built 2026-12-05)
+
+```
+python -m scripts.m10_dev_set apply E:/ideaxis-artifacts/m10/dev/ideaxis-m10-dev-bundle.zip \
+    E:/ideaxis-artifacts/m10/dev/dev-sheet-momin-reviewed.csv \
+    E:/ideaxis-artifacts/m10/dev/dev-sheet-rafay-reviewed.csv \
+    --require-complete --out eval/m10/dev-labels.json
+python -m scripts.m10_kaggle_bundle --ideas eval/m10/dev-ideas.json \
+    --labels eval/m10/dev-labels.json --name ideaxis-m10-dev-labelled-bundle \
+    --out E:/ideaxis-artifacts/m10/dev
+```
+
+The result is `E:\ideaxis-artifacts\m10\dev\ideaxis-m10-dev-labelled-bundle.zip` (47 requests,
+each with its `target`, grade `provisional_human_reviewed_development_reference`). Its requests
+are the ones the reviewers saw, so both candidates run on identical requests and references.
+
 ## 2. Upload it as a PRIVATE Kaggle dataset
 
 Kaggle → *Datasets* → *New Dataset* → upload the zip. Set **Visibility: Private**, then
@@ -67,6 +83,37 @@ are **not representative**: they contain none of the 8-evidence-item requests (e
 - **Kaggle "Save Version → Save & Run All"** runs the whole notebook again in the background
   and keeps `/kaggle/working` as that version's output. It spends GPU quota again. It is the
   way to make outputs persist without staying in the session.
+
+### Running the labelled dev benchmark (one candidate per session is fine)
+
+1. Upload `ideaxis-m10-dev-labelled-bundle.zip` as a **new private dataset** (not a new version
+   of the unlabelled one: the notebook names its raw files by the bundle hash, so old and new
+   rows never mix).
+2. Import the notebook, GPU T4, Internet on, add that dataset as input, keep the notebook private.
+3. Set `RUN = ["qwen3-1.7b"]` and run all cells; save the output; then repeat with
+   `RUN = ["qwen2.5-1.5b-instruct"]` (or run both in one session). Leave `MAX_REQUESTS = None`:
+   all **47** requests must run, because the 8-evidence requests are not in the first 12.
+4. The first cells print `human targets on 47 request(s)`. If it prints another number, stop:
+   the wrong bundle is attached.
+5. The last cell prints, per candidate, and saves in `results-<stamp>.json`:
+   - **Schema compliance** (valid JSON, schema valid, checks pass): of all 47 requests.
+   - **Evidence grounding**: real-id share of cited ids (denominator printed) and the share of
+     parseable rows citing an unsupplied id.
+   - **Latency** p50 and p95 over the rows that were timed, and peak GPU and CPU memory.
+   - **Numeric score**, over the **41** requests where the human gave a score: how many got a
+     schema-valid score, how many the model abstained on, how many gave no usable output; **MAE**
+     and mean signed error over the scored rows (denominator printed); **within one point**
+     both over the scored rows and over all 41 (so an abstention or a parse failure counts
+     against the model in the second figure).
+   - **Abstention**, kept apart: agreement over the **readable** rows (unreadable outputs are
+     counted and excluded, and printed); how many of the **6** human abstentions the model
+     matched; how many of the 41 human-scored rows it abstained on.
+6. Download `results-<stamp>.json` (aggregates only; may be committed under `evidence/m10/`)
+   and each `raw-<sha>-<candidate>.jsonl` (**private**, keep under `E:/ideaxis-artifacts/m10/`).
+
+Read the result as agreement with a **provisional, non-blind, human-reviewed reference**. With
+41 scored and 6 abstention rows from 12 ideas it can rank two models roughly. It cannot establish
+accuracy. Report both candidates' numbers with their denominators and no more.
 
 ## 5. Bring results back
 

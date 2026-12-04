@@ -74,8 +74,9 @@ data location; label the 12 dev ideas independently; write and label the 24 gold
 independently; later, check 60 training examples. The AI wrote **no** label.
 ## Next concrete task
 
-Once the dev labels exist: run the labelled dev comparison on Kaggle and record MAE and
-within-1 for both candidates. Then confirm or overturn the Qwen3-1.7B preference, and run its
+The dev labels exist (provisional, not blind; 2026-12-05) and the labelled bundle is built:
+run the labelled dev comparison on Kaggle and record MAE and within-1 for both candidates,
+with the denominators the notebook prints. Then confirm or overturn the Qwen3-1.7B preference, and run its
 GGUF Q8_0 serving form on the laptop. In parallel, after the golden cases, the exclusion file
 and the teacher are approved: write the 60 training ideas and generate the first teacher
 drafts (Batch 5B stages 1–4).

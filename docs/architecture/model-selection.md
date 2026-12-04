@@ -6,8 +6,9 @@ The brief asks for a 1B–3B model fine-tuned with LoRA/QLoRA and served from it
 
 **Status (2026-12-04): Qwen3-1.7B is the provisional preferred candidate** for output
 compliance and evidence grounding (see the Kaggle benchmark below). This is **not** a claim of
-better scoring accuracy: no human-labelled request exists yet, so MAE and within-1 are
-unavailable. The final choice waits for the blind-labelled dev comparison described at the end.
+better scoring accuracy: no labelled run exists yet, so MAE and within-1 are unavailable.
+Provisional human-reviewed references now exist (not blind; see the status near the end), and
+the final choice waits for the labelled dev comparison described there.
 
 ## Candidates (facts from the official Hugging Face model cards, read 2026-12-04)
 
@@ -100,11 +101,14 @@ Q8_0, llama.cpp, CPU) has **not** been run yet.
    | `E:\ideaxis-artifacts\m10\dev\dev-brief.md` | Read-only, the same for both: the six rubrics once, then each idea with its profile, its evidence **once**, and the dimensions to judge. About 290 lines. |
    | `E:\ideaxis-artifacts\m10\dev\dev-sheet-momin.csv` | Momin's entry sheet: **12 rows (one per idea)** with one cell per dimension. |
    | `E:\ideaxis-artifacts\m10\dev\dev-sheet-rafay.csv` | Rafay's identical blank entry sheet. |
-   | `E:\ideaxis-artifacts\m10\dev\ideaxis-m10-dev-bundle.zip` | The 47 exact requests (built at commit `7ddf773`); needed to merge and later for Kaggle. |
+   | `E:\ideaxis-artifacts\m10\dev\ideaxis-m10-dev-bundle.zip` | The 47 exact requests (built at commit `7ddf773`); the labels were merged against it. |
+   | `E:\ideaxis-artifacts\m10\dev\dev-sheet-{momin,rafay}-reviewed.csv` | The completed sheets (see the status below). |
+   | `E:\ideaxis-artifacts\m10\dev\ideaxis-m10-dev-labelled-bundle.zip` | **The Kaggle upload:** the same 47 requests with the reference on each. |
 
    **How to complete it, efficiently (about 1.5-2.5 h each, 12 ideas).** Read the rubric section
    of the brief once. Then, per idea, read the idea, profile and evidence once and fill that
-   row: `reviewer` (your handle), `labelled_blind` = `yes`, and one cell per dimension with a
+   row: `reviewer` (your handle), `labelled_blind` (`yes` only if you saw no draft or model
+   score before scoring, otherwise `no`; the tool accepts both and records which), and one cell per dimension with a
    score 0-5 in steps of 0.5, or `abstain` if no supplied evidence bears on it. The cell is
    pre-marked `n/a` where the scorers never ask (no evidence retrieved): leave it. Optional:
    `opt_evidence_situation` (strong, weak, conflicting, insufficient or none) and `opt_note` (no
@@ -122,11 +126,25 @@ Q8_0, llama.cpp, CPU) has **not** been run yet.
    our own protocol for choosing a model on evidence. It is **needed** before the model choice is
    called final. The ≥60 human-checked training examples (Guide §6.1) and the golden verdict set
    (Guide §10) are separate.
-3. After the dev labels exist: rebuild the bundle with `--labels eval/m10/dev-labels.json` (targets
-   attach only to the exact request each person saw), upload it as a **private** dataset and run
-   notebook v2 for both candidates. The Kaggle benchmark is **not** re-run before that. It reports
-   MAE, within-1, abstention agreement, valid JSON, real-id share, latency and GPU seconds per
-   request.
+   **Status (2026-12-05): labelled, provisional, not blind.** Both developers reviewed all 12
+   ideas and accepted one shared **AI-assisted draft** unchanged, as reported by Momin; the
+   sheets are `dev-sheet-momin-reviewed.csv` and `dev-sheet-rafay-reviewed.csv` in the same
+   private folder. The merge checked both against the bundle (idea text, profile, request keys,
+   n/a cells) and gave **47 judgments: 41 scores and 6 abstentions**, and 25 preserved `n/a`
+   cells per sheet. No score was changed. The two sheets are identical in all 72 cells, so the
+   **100% agreement is not inter-reviewer reliability**: both reviewers started from the same
+   draft and said `labelled_blind = no`. The merged file is `eval/m10/dev-labels.json`, graded
+   `provisional_human_reviewed_development_reference`; its agreement block reports
+   `independent: false`, `reliability: null` and the figures only under
+   `concordance_not_reliability`. Treat the labels as **provisional development references, not
+   independently established ground truth**. A model that scores close to them has matched an
+   AI-assisted draft that two people accepted, not been shown accurate. A blind relabel of a
+   subset by someone who has not seen the draft would be the way to firm this up.
+3. Labelled comparison on Kaggle: the bundle `ideaxis-m10-dev-labelled-bundle.zip` holds the same
+   47 requests the reviewers saw (verified request for request against the first dev bundle, same keys) with the
+   target on each. Both candidates run on identical requests and references. The report keeps
+   **numeric scores and abstention apart** and prints the denominator of every metric (see
+   [Kaggle instructions](m10-kaggle.md)). The comparison is **not** run yet.
 4. Laptop CPU check of the GGUF serving form of the winner (`--runtime-url` smoke test).
 5. Record the decision here with the measurements, the date and both names. The dev ideas never
    enter training (`m10t_dataset split --exclude eval/m10/dev-ideas.json`) and never enter the

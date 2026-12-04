@@ -140,3 +140,16 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 
 - Human: decisions (provider, teacher, data location); dev labels; golden cases and labels; later 60 checked examples.
 - M5 change for a reasoning model, then one live compatibility call (needs approval); teacher pilot and generation (need approval).
+
+## Batch 5A · Labelled development benchmark preparation · 2026-12-05
+
+- **Dev labels merged, provisional.** Both developers reviewed all 12 dev ideas and accepted one shared AI-assisted draft unchanged (as reported by Momin). Both sheets were validated against the original bundle (idea text, profile, request keys, preserved `n/a` cells, no missing idea) and merged without changing a score: **47 judgments, 41 scores and 6 abstentions**. The sheets are identical in all 72 cells and both say `labelled_blind = no`, so the 100% agreement is **not** inter-reviewer reliability. The labels are `provisional_human_reviewed_development_reference`, not independently established ground truth. [Model selection](architecture/model-selection.md)
+- **Tooling:** `m10_dev_set` accepts an honest `labelled_blind` yes or no, records `blind` on each label and target, still checks every other rule, and reports agreement between non-blind labels only as `concordance_not_reliability` with `reliability: null`. `--require-complete` insists on every idea. `m10_benchmark_report.human_reference` reports numeric-score and abstention performance apart with `n of d` for each metric (additive in `benchmark/2`). The notebook prints both blocks with denominators.
+- **Labelled bundle rebuilt:** `E:\ideaxis-artifacts\m10\dev\ideaxis-m10-dev-labelled-bundle.zip`, 47 requests identical to those reviewed (same keys), a target on each. Both candidates run on identical requests and references. Instructions: [Kaggle guide](architecture/m10-kaggle.md).
+- **Not done:** the labelled Kaggle run, any accuracy claim, teacher generation, training, the push.
+- Checks: ruff, format, strict mypy (150 files), pytest **502 passed, 2 skipped**. The notebook's new summary cell was run on synthetic rows to check the printing only; no model was run.
+
+### Pending
+
+- Momin: upload the labelled bundle as a private dataset and run the labelled benchmark on Kaggle; return `results-<stamp>.json` and the raw files.
+- A blind relabel of some dev rows by someone who has not seen the draft would firm up the reference. Golden cases and labels are still needed.

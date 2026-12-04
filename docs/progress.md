@@ -180,8 +180,15 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 
 - Both developers approved 24 final reference verdicts (`E:\ideaxis-artifacts\golden\golden-reconciliation-approved.csv`). Verified: 24 ids, the original verdicts equal both sheets, case text equal, freeze hashes unchanged. Imported with `scripts.golden_set` into `eval/golden/labels.json` (both original labels, the approved verdict and the notes are kept; split unchanged).
 - The tool now accepts `labelled_blind: no` and reports non-blind agreement as concordance (`reliability: null`). New: `reconcile-import` and `scores`. Agreement 16/24 = 0.667, kappa 0.534, **not reliability**. Reference: 6 GO, 4 PIVOT, 10 NO-GO, 4 INSUFFICIENT EVIDENCE.
-- Documented: reviews not independent or blind; reconciliation AI-assisted; Rafay's approval reported by Momin, not signed; g14 is a human judgment override (weighted 67.5 < 70). Found: g02 is GO at 69.0, also below 70, and was not flagged. Needs the developers' confirmation.
+- Documented: reviews not independent or blind; reconciliation AI-assisted; Rafay's approval reported by Momin, not signed; g14 is a human judgment override (weighted 67.5 < 70). **Update:** g02 (GO at 69.0, also below 70) is retained and flagged as an override too (Momin, 2026-12-05).
 - Not done: M11 verdicts on the cases (needs the scoring stack), threshold tuning, any training or teacher call. Holdout cases must not be used for tuning.
+
+## Batch 5B · g02 override, D1 proposal and prompt v3 draft · 2026-12-05 (local only, not pushed)
+
+- g02 retained as GO and flagged `human_override` beside g14 (weighted 69.0 and 67.5, both below `T_go` 70). No verdict, threshold, case or evidence changed.
+- D1 recorded as Momin's **proposed** approval, pending Rafay. Prompt v3 exists only as a draft (`docs/architecture/m10-prompt-v3-draft.md`, 13 scenarios in `eval/m10/prompt-v3-scenarios.json`); v2 is unchanged and guarded by a test. Finding: the validator and `DimensionScore` contract reject a profile-based feasibility score, so the prompt alone is not enough.
+- `m10_benchmark_compare` refuses cross-prompt comparisons unless labelled. Review handoff for Rafay: `docs/handoff/review-rafay-golden-and-d1.md`.
+- Not done: prompt or validator change, v3 benchmark, teacher drafts, holdout evaluation. D2 to D11 open.
 
 ## Batch 5A · Golden dataset revision and freeze · 2026-12-05 (local only, not pushed)
 

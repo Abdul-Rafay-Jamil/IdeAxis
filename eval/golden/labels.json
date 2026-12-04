@@ -173,7 +173,8 @@
           "rafay"
         ],
         "note": "Submitted verdicts agree; retain as proposed reference.",
-        "approval_provenance": "AI-assisted reconciliation; Momin selected verdicts and reported Rafay approval. Reviews not independent."
+        "approval_provenance": "AI-assisted reconciliation; Momin selected verdicts and reported Rafay approval. Reviews not independent.",
+        "human_override": "approved human judgment override: the verdict differs from the one implied by the recorded weighted score"
       },
       "status": "reconciled",
       "reconciled_decision": "GO"

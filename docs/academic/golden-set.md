@@ -39,15 +39,14 @@ no evidence excerpts). The split and kinds are those of the frozen cases and wer
 - **Reference distribution:** 6 GO, 4 PIVOT, 10 NO-GO, 4 INSUFFICIENT EVIDENCE. Each split has 3 GO, 2 PIVOT,
   5 NO-GO and 2 INSUFFICIENT EVIDENCE. The plan intended 3 PIVOT and 4 NO-GO per split, so the approved set
   has fewer PIVOT cases than planned. The intended verdicts were coverage targets, not labels.
-- **g14 is an approved human judgment override.** Rafay's recorded scores give a weighted score of **67.5**
-  (startup weights, below `T_go` 70, no floor breach), which M11 would call PIVOT. The developers approved GO
-  on the strength of the niche family-facing features. The label is flagged `human_override`.
-- **g02 is the same kind of case and was not flagged in the approval file.** Rafay's scores give **69.0**, below 70,
-  yet the approved verdict is GO. It is a deliberate borderline slot. The developers should confirm that this is
-  intended; the verdict was not changed.
+- **g02 and g14 are approved human judgment overrides** (retained by Momin's decision of 2026-12-05). Rafay's recorded scores give weighted scores of **69.0 (g02)** and **67.5 (g14)**, both
+  startup cases and below the current GO threshold `T_go` of 70, with no floor breach, so M11 would call them
+  PIVOT. The approved verdict is GO for both: g02 is a deliberate borderline slot, and g14 was chosen on the
+  niche family-facing features. Both are flagged `human_override` in `labels.json`. The thresholds, the verdicts
+  and the frozen cases were not changed.
 - **Weighted-score check** (`python -m scripts.golden_set scores eval/golden/labels.json --reviewer rafay`): only
   Rafay recorded dimension scores (22 cases; g11 and g23 have none). The score-implied verdict matches the approved
-  one on 18 of 22. The four others are g14, g02, and g09 and g21 (duplicate-gate NO-GOs, 51.5 and 50.0, which a hard
+  one on 18 of 22. The four others are g02 and g14 (the overrides above), and g09 and g21 (duplicate-gate NO-GOs, 51.5 and 50.0, which a hard
   gate settles whatever the score). g06 (49.5) and g18 (48.0) sit just below `T_no`, and their NO-GO matches.
   These are one reviewer's scores, not reconciled ones.
 - **Use.** Do not tune the model or the thresholds on the holdout cases. Tuning cases may be used for threshold work

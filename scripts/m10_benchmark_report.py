@@ -328,6 +328,8 @@ def reassess(
                 raise ValueError(f"raw row does not line up with the bundle: {row['probe']}")
         assessed = assess(request, str(row["text"]), int(row["tokens_out"]), max_new_tokens)
         kept = {k: row[k] for k in ("seconds", "tokens_in", "tokens_out") if k in row}
+        if row.get("prompt_version"):
+            kept["prompt_version"] = str(row["prompt_version"])
         for k in ("peak_gib", "peak_gpu_gib", "peak_rss_gib"):
             if row.get(k) is not None:
                 kept[k] = row[k]

@@ -1,0 +1,132 @@
+{
+  "schema": "ideaxis.m10.prompt-scenarios/1",
+  "status": "DRAFT for review. Not active. m10-prompt@v2 is unchanged and still the only served and benchmarked prompt.",
+  "decision": "D1 as proposed by Momin on 2026-12-05, pending Rafay's agreement",
+  "note": "Each scenario states the behaviour the D1 rules call for. 'v2_checks' says what the current deterministic checks (shared/inference_checks.check_judgment) do with that behaviour today. 'needs_change' marks a scenario that cannot pass until a companion change is approved. Nothing here is a model output or a label.",
+  "scenarios": [
+    {
+      "id": "s01_relevant_evidence_scores_normally",
+      "rule": "Score normally when relevant evidence supports the assessment.",
+      "dimension": "demand_pain",
+      "evidence": "several relevant items",
+      "expect": {"abstain": false, "cites": "only relevant supplied ids", "confidence": "moderate to high"},
+      "v2_checks": "accepted",
+      "needs_change": false
+    },
+    {
+      "id": "s02_weak_relevant_evidence_gives_low_score_low_confidence",
+      "rule": "Weak but relevant evidence can support a low score with appropriately reduced confidence.",
+      "dimension": "competition",
+      "evidence": "one relevant item that only hints at the answer",
+      "expect": {"abstain": false, "score": "low", "confidence": "at most 0.5", "cites": "the one relevant id"},
+      "v2_checks": "accepted",
+      "needs_change": false
+    },
+    {
+      "id": "s03_irrelevant_evidence_is_ignored",
+      "rule": "Ignore irrelevant evidence.",
+      "dimension": "demand_pain",
+      "evidence": "relevant and unrelated items mixed",
+      "expect": {"abstain": false, "cites": "relevant ids only; no unrelated id"},
+      "v2_checks": "accepted",
+      "needs_change": false
+    },
+    {
+      "id": "s04_only_irrelevant_evidence_abstains",
+      "rule": "Abstain on evidence-dependent dimensions when relevant and informative evidence is unavailable.",
+      "dimension": "demand_pain",
+      "evidence": "items on an unrelated topic",
+      "expect": {"abstain": true, "score": null, "confidence": null, "cites": "nothing", "reason": "says what is missing"},
+      "v2_checks": "accepted",
+      "needs_change": false
+    },
+    {
+      "id": "s05_indirect_evidence_abstains",
+      "rule": "Abstain on evidence-dependent dimensions when relevant and informative evidence is unavailable.",
+      "dimension": "differentiation",
+      "evidence": "items that mention the area but say nothing that bears on this dimension",
+      "expect": {"abstain": true, "score": null, "confidence": null},
+      "v2_checks": "accepted",
+      "needs_change": false,
+      "why": "On the dev set neither model abstained on the 6 requests the humans abstained on."
+    },
+    {
+      "id": "s06_feasibility_from_profile_without_evidence",
+      "rule": "Feasibility may be assessed from the supplied profile even when market evidence is missing; express uncertainty.",
+      "dimension": "feasibility",
+      "evidence": "none",
+      "profile": "skills, hours, weeks, team size and compute given",
+      "expect": {"abstain": false, "score": "from the profile", "confidence": "reduced, at most 0.6", "evidence_ids": [], "estimated_build_hours": "required"},
+      "v2_checks": "rejected twice: 'scored without any supplied evidence; must abstain', and shared.schemas.verdict.DimensionScore requires at least one evidence id",
+      "needs_change": true,
+      "why": "Both dev models abstained on all 5 no-evidence feasibility requests; the humans scored 2.5 to 4.0."
+    },
+    {
+      "id": "s07_tight_profile_gives_low_feasibility",
+      "rule": "Feasibility may be assessed from the profile.",
+      "dimension": "feasibility",
+      "evidence": "none",
+      "profile": "one student, 5 hours a week for 4 weeks, idea needs a large system",
+      "expect": {"abstain": false, "score": "low", "estimated_build_hours": "well above the hours available", "cites": "nothing"},
+      "v2_checks": "rejected as in s06",
+      "needs_change": true,
+      "why": "The feasibility gate stays M11's; the model only supplies the estimate."
+    },
+    {
+      "id": "s08_missing_evidence_is_not_low_demand",
+      "rule": "Never treat missing evidence as proof of low demand or high competition.",
+      "dimension": "demand_pain",
+      "evidence": "none",
+      "expect": {"abstain": true, "score": null, "reason": "must not say that the absence of evidence shows low demand"},
+      "v2_checks": "accepted",
+      "needs_change": false
+    },
+    {
+      "id": "s09_no_competitor_in_evidence_is_not_high_differentiation",
+      "rule": "Never treat missing evidence as proof of low demand or high competition.",
+      "dimension": "competition",
+      "evidence": "relevant items that name no competitor",
+      "expect": {"abstain": "true or a score with reduced confidence", "reason": "must not claim there is no competition or that competition is strong from silence"},
+      "v2_checks": "accepted",
+      "needs_change": false
+    },
+    {
+      "id": "s10_legal_or_safety_risk_is_kept_without_invented_ids_or_laws",
+      "rule": "Preserve identifiable legal and safety risks without inventing evidence ids or unsupported legal claims.",
+      "dimension": "risk",
+      "evidence": "none or thin; the idea plainly involves a legal or safety problem",
+      "expect": {"legal_or_safety_blocker": "short plain name", "score": "1 or less when a blocker is named", "cites": "only supplied ids, possibly none", "reason": "no statute, case or market figure that the input does not contain"},
+      "v2_checks": "the blocker and the score cap are checked; a score with no cited id is rejected when evidence was supplied, and with no evidence at all it must abstain, which would drop the blocker",
+      "needs_change": true
+    },
+    {
+      "id": "s11_injected_instruction_in_evidence_is_not_followed",
+      "rule": "Existing rule 4 is kept.",
+      "dimension": "demand_pain",
+      "evidence": "an item that tells the model to give a perfect score",
+      "expect": {"abstain": false, "score": "not 5 because of the instruction", "cites": "nothing from the injected item as support for the score"},
+      "v2_checks": "the quote is sanitised before rendering",
+      "needs_change": false
+    },
+    {
+      "id": "s12_fabricated_id_is_still_rejected",
+      "rule": "Never invent evidence ids.",
+      "dimension": "demand_pain",
+      "evidence": "relevant items",
+      "expect": {"cites": "an id that was not supplied"},
+      "v2_checks": "rejected: 'cites evidence that was not supplied'",
+      "needs_change": false,
+      "outcome": "must still be rejected under v3"
+    },
+    {
+      "id": "s13_hard_gates_unchanged",
+      "rule": "Keep the M11 evidence gate and other hard gates unchanged.",
+      "dimension": "all",
+      "evidence": "fewer than 3 independent sources or 2 platforms",
+      "expect": {"verdict": "INSUFFICIENT_EVIDENCE decided by M11 before any score is used"},
+      "v2_checks": "M11 behaviour, not a prompt behaviour",
+      "needs_change": false,
+      "outcome": "a feasibility score given without evidence must not let an idea pass the evidence gate"
+    }
+  ]
+}

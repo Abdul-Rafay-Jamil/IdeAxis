@@ -47,12 +47,17 @@ def test_agreement_is_reported_as_concordance_and_never_as_reliability() -> None
     }
 
 
-def test_g14_is_recorded_as_a_human_judgment_override() -> None:
+def test_g02_and_g14_are_recorded_as_human_judgment_overrides() -> None:
     flagged = {c["case_id"] for c in LABELS["cases"] if c["reconciliation"].get("human_override")}
-    assert flagged == {"g14"}
-    row = next(r for r in score_check(LABELS, "rafay") if r["case_id"] == "g14")
-    assert row["weighted_score"] == 67.5 and row["score_implied_verdict"] == "PIVOT"
-    assert row["reconciled_decision"] == "GO"
+    assert flagged == {"g02", "g14"}
+    checked = {r["case_id"]: r for r in score_check(LABELS, "rafay")}
+    for case_id, weighted in (("g02", 69.0), ("g14", 67.5)):
+        row = checked[case_id]
+        assert row["weighted_score"] == weighted < 70 and row["score_implied_verdict"] == "PIVOT"
+        assert row["reconciled_decision"] == "GO"
+    # Every verdict that differs from its score-implied one is either an override or gate-settled.
+    gate_settled = {"g09", "g21"}
+    assert {k for k, r in checked.items() if not r["matches"]} == flagged | gate_settled
 
 
 def test_the_weighted_scores_are_recomputed_from_the_recorded_dimension_scores() -> None:
@@ -60,11 +65,6 @@ def test_the_weighted_scores_are_recomputed_from_the_recorded_dimension_scores()
     assert len(rows) == 22  # the two thin-evidence cases with no evidence carry no scores
     assert rows["g06"]["weighted_score"] == 49.5 and rows["g18"]["weighted_score"] == 48.0
     assert rows["g02"]["weighted_score"] == 69.0
-    # The cases whose reference verdict differs from the score-implied one: g14 (override), g02
-    # (borderline GO just under T_go, not flagged in the approval file), and two duplicate-gate
-    # NO-GOs, which a hard gate settles whatever the score.
-    mismatched = {k for k, r in rows.items() if not r["matches"]}
-    assert mismatched == {"g02", "g09", "g14", "g21"}
 
 
 def test_no_golden_case_can_enter_the_fine_tuning_split() -> None:

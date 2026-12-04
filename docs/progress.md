@@ -170,3 +170,9 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 - Momin: nothing more on Kaggle for the benchmark. Qwen3 GGUF download and serve test needs your go-ahead.
 - Rafay: review of PR #14; fallback deployment wiring (D11).
 
+## Batch 5A · Golden dataset preparation · 2026-12-05 (local only, not pushed)
+
+- 24 ChatGPT-drafted cases supplied (`E:\ideaxis-artifacts\golden\case-slots.csv`, copied from `golder\`): slot ids, authors, kinds, intended verdicts and splits match the template exactly. They import cleanly, are distinct, and overlap nothing in the dev, probe or other golden ideas (highest similarity 0.24; threshold 0.5).
+- Real retrieval (limit 8) and M11's evidence gate (3 independent sources, 2 platforms): 18 cases pass, 6 fail. **g03, g09, g18 and g24 contradict their intended scenario** (they would end as INSUFFICIENT_EVIDENCE before any other gate), so they need revising before the set is frozen. g11 and g23 fail as intended.
+- Draft review sheets are blank and carry no kind, intended verdict, provenance or model output. **Not frozen:** regenerate after revisions. No human label exists.
+

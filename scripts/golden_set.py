@@ -481,20 +481,26 @@ async def evidence_pack(cases: GoldenCases, limit: int) -> dict[str, list[dict[s
     return pack
 
 
+def _case_summary(items: list[dict[str, str]]) -> dict[str, Any]:
+    """Counts the way M11's evidence gate does: independent sources are distinct cards."""
+    sources = {e["evidence_id"].split("#")[0] for e in items}
+    platforms = sorted({e["source"] for e in items})
+    return {
+        "items": len(items),
+        "independent_sources": len(sources),
+        "platforms": platforms,
+        "distinct_urls": len({e["url"] for e in items}),
+        "evidence_gate": "pass" if len(sources) >= 3 and len(platforms) >= 2 else "fail",
+    }
+
+
 def evidence_summary(pack: dict[str, list[dict[str, str]]]) -> dict[str, dict[str, Any]]:
     """Counts only (no quotes): how many items each case retrieved and from which platforms.
 
     Authors use it to check that a slot written to be thin or strong actually retrieves that
     way. It is a planning aid for the author, never shown to a labeller.
     """
-    return {
-        case_id: {
-            "items": len(items),
-            "platforms": sorted({e["source"] for e in items}),
-            "distinct_urls": len({e["url"] for e in items}),
-        }
-        for case_id, items in sorted(pack.items())
-    }
+    return {case_id: _case_summary(items) for case_id, items in sorted(pack.items())}
 
 
 def slot_progress(rows: Iterable[dict[str, str]]) -> dict[str, dict[str, Any]]:
@@ -596,8 +602,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         outside_repo(args.out).write_text(json.dumps(pack, indent=2), encoding="utf-8")
         print(f"evidence for {len(pack)} case(s) -> {args.out}")
         for case_id, info in evidence_summary(pack).items():
-            print(f"  {case_id}: {info['items']} item(s), {info['distinct_urls']} url(s), "
-                  f"platforms {', '.join(info['platforms']) or 'none'}")  # fmt: skip
+            print(f"  {case_id}: {info['items']} item(s), {info['independent_sources']} source(s), "
+                  f"platforms {', '.join(info['platforms']) or 'none'}, "
+                  f"evidence gate {info['evidence_gate']}")  # fmt: skip
     elif args.command == "sheet":
         pack = json.loads(args.evidence.read_text(encoding="utf-8")) if args.evidence else {}
         out = outside_repo(args.out)

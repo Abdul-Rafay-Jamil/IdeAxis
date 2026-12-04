@@ -397,5 +397,9 @@ def test_slot_progress_and_evidence_summary_report_counts_only() -> None:
     }
     summary = evidence_summary(pack)
     assert list(summary) == ["g01", "g02"]
-    assert summary["g01"] == {"items": 2, "platforms": ["devto", "github"], "distinct_urls": 1}
+    assert summary["g01"] == {
+        "items": 2, "independent_sources": 2, "platforms": ["devto", "github"],
+        "distinct_urls": 1, "evidence_gate": "fail",
+    }  # fmt: skip
+    assert summary["g02"]["evidence_gate"] == "fail" and summary["g02"]["independent_sources"] == 1
     assert "Q one" not in str(summary)  # no third-party text leaves the pack

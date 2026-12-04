@@ -1,0 +1,111 @@
+"""Real evidence for M3: retrieval from M6 over the authenticated internal API.
+
+Evidence from this provider is genuine public data. The scorers are still mock fixtures, so a
+run that uses it is "real evidence, mock scoring" and M2 labels it that way. Nothing here ever
+substitutes fixture evidence: when M6 is unavailable the run fails; when it finds nothing the
+run continues with no evidence and M11 returns INSUFFICIENT_EVIDENCE.
+"""
+
+import re
+from collections.abc import Sequence
+from datetime import UTC, datetime
+
+import httpx2
+from pydantic import ValidationError
+
+from services.orchestrator.ports import EvidenceUnavailable, TransientError
+from shared.internal import HEADER
+from shared.schemas.ideas import EvidenceItem
+from shared.schemas.kb import ScoutRunRequest, SearchRequest, SearchResponse
+from shared.schemas.scoring import EvidenceMode, EvidenceQuery, EvidenceResult
+
+PROVIDER = "m6-hybrid-rerank@v1"
+QUERY_CHARS = 1000
+_WORD = re.compile(r"[a-zA-Z][a-zA-Z0-9+#-]{2,}")
+_SKIP = frozenset(
+    "the and for with that this from into app apps tool platform students student help helps "
+    "using build built make makes their them they your you our who which will can would "
+    "should about".split()
+)
+
+
+def keywords(text: str, limit: int = 4) -> str:
+    """A short keyword query for scouts, whose search APIs expect a few words, not prose."""
+    seen: list[str] = []
+    for word in _WORD.findall(text.lower()):
+        if word not in _SKIP and word not in seen:
+            seen.append(word)
+    return " ".join(seen[:limit])
+
+
+class M6EvidenceProvider:
+    mode: EvidenceMode = "live"
+
+    def __init__(
+        self,
+        kb: httpx2.AsyncClient,
+        token: str,
+        *,
+        scouts: httpx2.AsyncClient | None = None,
+        min_items: int = 3,
+        scout_sources: Sequence[str] = ("hackernews", "github"),
+    ) -> None:
+        self._kb = kb
+        self._scouts = scouts
+        self._headers = {HEADER: token, "Content-Type": "application/json"}
+        self._min_items = min_items
+        self._scout_sources = tuple(scout_sources)
+        self.name = f"{PROVIDER}:scout-{'on' if scouts else 'off'}"
+
+    async def retrieve(self, query: EvidenceQuery) -> EvidenceResult:
+        request = SearchRequest(query=query.idea_text[:QUERY_CHARS], limit=query.max_items)
+        response = await self._search(request)
+        if len(response.items) < self._min_items and self._scouts is not None:
+            await self._scout(query.idea_text)  # on-demand scouting; failures are non-fatal
+            response = await self._search(request)
+        items = [
+            EvidenceItem(
+                evidence_id=hit.evidence_id,
+                card_id=hit.card_id,
+                quote=hit.quote,
+                source=hit.source,
+                url=hit.url,
+                retrieved_at=response.retrieved_at,
+                # One card is one project. Mentions on several platforms stay one source.
+                independent_source_id=hit.card_id,
+            )
+            for hit in response.items
+        ]
+        return EvidenceResult(
+            provider=self.name, mode="live", retrieved_at=datetime.now(UTC), items=items
+        )
+
+    async def _search(self, request: SearchRequest) -> SearchResponse:
+        try:
+            response = await self._kb.post(
+                "/internal/search", content=request.model_dump_json(), headers=self._headers
+            )
+        except httpx2.HTTPError as exc:
+            raise TransientError("knowledge base unreachable") from exc
+        if response.status_code >= 500 or response.status_code == 429:
+            raise TransientError(f"knowledge base status {response.status_code}")
+        if response.status_code != 200:
+            raise EvidenceUnavailable(f"knowledge base status {response.status_code}")
+        try:
+            return SearchResponse.model_validate_json(response.content)
+        except ValidationError as exc:
+            raise EvidenceUnavailable("knowledge base returned an invalid response") from exc
+
+    async def _scout(self, idea_text: str) -> None:
+        assert self._scouts is not None
+        query = keywords(idea_text)
+        if not query:
+            return
+        for source in self._scout_sources:
+            body = ScoutRunRequest(source=source, query=query, max_records=30)  # type: ignore[arg-type]
+            try:
+                await self._scouts.post(
+                    "/internal/scout/run", content=body.model_dump_json(), headers=self._headers
+                )
+            except httpx2.HTTPError:
+                continue

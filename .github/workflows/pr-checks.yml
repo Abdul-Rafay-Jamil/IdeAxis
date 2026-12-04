@@ -38,7 +38,8 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:17-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+        # The official Postgres 17 image plus the pgvector extension, needed by M6's kb schema.
+        image: pgvector/pgvector:0.8.7-pg17-bookworm@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
         env:
           POSTGRES_USER: ideaxis
           POSTGRES_DB: ideaxis_test
@@ -58,6 +59,7 @@ jobs:
       IDEAXIS_REQUIRE_INTEGRATION: "1"
       IDEAXIS_TEST_DATABASE_URL: postgresql+psycopg://ideaxis:ci-only-ephemeral@localhost:5432/ideaxis_test
       IDEAXIS_TEST_REDIS_URL: redis://localhost:6379/15
+      IDEAXIS_TEST_KB_DATABASE_URL: postgresql+psycopg://ideaxis:ci-only-ephemeral@localhost:5432/ideaxis_test
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -86,7 +88,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [gateway, profile, orchestrator, verdict]
+        service: [gateway, profile, orchestrator, verdict, tools, scouts, kb, scorers, model]
     env:
       IMAGE: ideaxis/${{ matrix.service }}:${{ github.sha }}
     steps:
@@ -94,6 +96,20 @@ jobs:
         with:
           persist-credentials: false
       - run: docker build --file "services/${{ matrix.service }}/Dockerfile" --tag "$IMAGE" .
+      - name: Smoke test the image without network access
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: |
+          docker run --rm --network none "$IMAGE" python -c "import services.${SERVICE}.main"
+          if [ "$SERVICE" = kb ]; then
+            # The pinned model must load from the image alone: no runtime download is possible.
+            docker run --rm --network none "$IMAGE" python -c "
+          from pathlib import Path
+          from services.kb.embedding import FastEmbedEmbedder
+          e = FastEmbedEmbedder(Path('/models'), threads=1)
+          assert len(e.embed_query('student flashcards')) == e.dimension == 768
+          print('embedding ok', e.version)"
+          fi
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           version: v0.75.0
@@ -117,6 +133,8 @@ jobs:
       - name: Render and validate manifests
         run: |
           set -o pipefail
-          kubectl kustomize k8s | docker run --rm -i \
-            ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e \
-            -strict -summary -kubernetes-version 1.36.0
+          for overlay in k8s k8s-knowledge k8s-scoring; do
+            kubectl kustomize "$overlay" | docker run --rm -i \
+              ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e \
+              -strict -summary -kubernetes-version 1.36.0
+          done

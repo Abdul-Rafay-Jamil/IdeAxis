@@ -53,6 +53,11 @@ services:
       IDEAXIS_PROFILE_AUTH_SECRET: ${IDEAXIS_AUTH_SECRET:-}
       IDEAXIS_PROFILE_INTERNAL_TOKEN: ${IDEAXIS_INTERNAL_TOKEN:-}
       IDEAXIS_PROFILE_REDIS_URL: redis://redis:6379/0
+      # "live" labels runs that use real M6 evidence (with mock scorers). Pair with the
+      # orchestrator's evidence provider below.
+      IDEAXIS_PROFILE_EVIDENCE_MODE: ${IDEAXIS_EVIDENCE_MODE:-mock}
+      # "model" labels runs by the model that scored them (use with the scoring profile).
+      IDEAXIS_PROFILE_SCORING_MODE: ${IDEAXIS_SCORING_MODE:-mock}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -72,6 +77,16 @@ services:
       IDEAXIS_ORCHESTRATOR_VERDICT_URL: http://verdict:8000
       # Development only: lets idea text carry [mock:<scenario>] markers. Keep false elsewhere.
       IDEAXIS_ORCHESTRATOR_MOCK_MARKERS_ENABLED: ${IDEAXIS_MOCK_MARKERS_ENABLED:-false}
+      # "m6" retrieves real evidence (requires `--profile kb`); "mock" keeps the fixtures.
+      IDEAXIS_ORCHESTRATOR_EVIDENCE_PROVIDER: ${IDEAXIS_EVIDENCE_PROVIDER:-mock}
+      IDEAXIS_ORCHESTRATOR_KB_URL: http://kb:8000
+      IDEAXIS_ORCHESTRATOR_SCOUTS_URL: ${IDEAXIS_ORCHESTRATOR_SCOUTS_URL:-}
+      # "m9" uses the real agents and model (requires `--profile scoring` and evidence "m6").
+      IDEAXIS_ORCHESTRATOR_SCORER_PROVIDER: ${IDEAXIS_SCORER_PROVIDER:-mock}
+      IDEAXIS_ORCHESTRATOR_SCORERS_URL: http://scorers:8000
+      IDEAXIS_ORCHESTRATOR_RUBRICS_VERSION: ${IDEAXIS_RUBRICS_VERSION:-}
+      IDEAXIS_ORCHESTRATOR_SCORER_TIMEOUT_SECONDS: ${IDEAXIS_SCORER_TIMEOUT_SECONDS:-}
+      IDEAXIS_ORCHESTRATOR_STALE_RUNNING_SECONDS: ${IDEAXIS_STALE_RUNNING_SECONDS:-}
     depends_on:
       profile:
         condition: service_healthy
@@ -126,5 +141,143 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+  # Batch 3C knowledge services. Start with: docker compose --profile app --profile kb up
+  # Requires a Postgres image with pgvector (see docs/architecture/platform.md).
+  tools:
+    <<: *service
+    image: ideaxis/tools:${IDEAXIS_IMAGE_TAG:-foundation}
+    profiles: [kb]
+    build:
+      context: .
+      dockerfile: services/tools/Dockerfile
+    environment:
+      IDEAXIS_TOOLS_LOG_LEVEL: ${IDEAXIS_TOOLS_LOG_LEVEL:-INFO}
+      IDEAXIS_TOOLS_INTERNAL_TOKEN: ${IDEAXIS_INTERNAL_TOKEN:-}
+      IDEAXIS_TOOLS_GITHUB_TOKEN: ${IDEAXIS_TOOLS_GITHUB_TOKEN:-}
+  scouts:
+    <<: *service
+    image: ideaxis/scouts:${IDEAXIS_IMAGE_TAG:-foundation}
+    profiles: [kb]
+    build:
+      context: .
+      dockerfile: services/scouts/Dockerfile
+    environment:
+      IDEAXIS_SCOUTS_LOG_LEVEL: ${IDEAXIS_SCOUTS_LOG_LEVEL:-INFO}
+      IDEAXIS_SCOUTS_INTERNAL_TOKEN: ${IDEAXIS_INTERNAL_TOKEN:-}
+      IDEAXIS_SCOUTS_TOOLS_URL: http://tools:8000
+      IDEAXIS_SCOUTS_KB_URL: http://kb:8000
+    depends_on:
+      tools:
+        condition: service_healthy
+      kb:
+        condition: service_healthy
+  kb:
+    <<: *service
+    image: ideaxis/kb:${IDEAXIS_IMAGE_TAG:-foundation}
+    profiles: [kb]
+    build:
+      context: .
+      dockerfile: services/kb/Dockerfile
+    environment:
+      IDEAXIS_KB_LOG_LEVEL: ${IDEAXIS_KB_LOG_LEVEL:-INFO}
+      IDEAXIS_KB_INTERNAL_TOKEN: ${IDEAXIS_INTERNAL_TOKEN:-}
+      IDEAXIS_KB_DATABASE_URL: ${IDEAXIS_KB_DATABASE_URL:-}
+      IDEAXIS_KB_EMBED_THREADS: ${IDEAXIS_KB_EMBED_THREADS:-2}
+    tmpfs:
+      - /tmp
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=5).close()"]
+      interval: 10s
+      timeout: 8s
+      retries: 12
+      start_period: 120s
+    depends_on:
+      kb-migrate:
+        condition: service_completed_successfully
+  # One-shot migration of M6's own `kb` schema (separate history from M2's migrate service).
+  kb-migrate:
+    <<: *service
+    image: ideaxis/kb:${IDEAXIS_IMAGE_TAG:-foundation}
+    profiles: [kb]
+    command: ["python", "-m", "alembic", "-c", "alembic_kb.ini", "upgrade", "head"]
+    healthcheck:
+      disable: true
+    environment:
+      IDEAXIS_KB_DATABASE_URL: ${IDEAXIS_KB_DATABASE_URL:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+  # Batch 5A scoring services. Start with:
+  #   docker compose --profile app --profile kb --profile scoring up
+  # with IDEAXIS_EVIDENCE_PROVIDER=m6, IDEAXIS_SCORER_PROVIDER=m9, IDEAXIS_SCORING_MODE=model,
+  # IDEAXIS_RUBRICS_VERSION=rubrics@v2, IDEAXIS_SCORER_TIMEOUT_SECONDS=900,
+  # IDEAXIS_STALE_RUNNING_SECONDS=3600 and IDEAXIS_MODEL_WEIGHTS_DIR pointing at a directory
+  # holding the verified GGUF (never inside the repository).
+  scorers:
+    <<: *service
+    image: ideaxis/scorers:${IDEAXIS_IMAGE_TAG:-foundation}
+    profiles: [scoring]
+    build:
+      context: .
+      dockerfile: services/scorers/Dockerfile
+    environment:
+      IDEAXIS_SCORERS_LOG_LEVEL: ${IDEAXIS_SCORERS_LOG_LEVEL:-INFO}
+      IDEAXIS_SCORERS_INTERNAL_TOKEN: ${IDEAXIS_INTERNAL_TOKEN:-}
+      IDEAXIS_SCORERS_MODEL_URL: http://model:8000
+    depends_on:
+      model:
+        condition: service_healthy
+  model:
+    <<: *service
+    image: ideaxis/model:${IDEAXIS_IMAGE_TAG:-foundation}
+    profiles: [scoring]
+    build:
+      context: .
+      dockerfile: services/model/Dockerfile
+    environment:
+      IDEAXIS_MODEL_LOG_LEVEL: ${IDEAXIS_MODEL_LOG_LEVEL:-INFO}
+      IDEAXIS_MODEL_INTERNAL_TOKEN: ${IDEAXIS_INTERNAL_TOKEN:-}
+      IDEAXIS_MODEL_MODEL_ID: ${IDEAXIS_MODEL_MODEL_ID:-qwen2.5-1.5b-instruct-q4_k_m}
+      IDEAXIS_MODEL_RUNTIME_URL: http://127.0.0.1:8080
+      IDEAXIS_MODEL_FALLBACK: none
+      IDEAXIS_MODEL_TOOLS_URL: http://tools:8000
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=5).close()"]
+      interval: 10s
+      timeout: 8s
+      retries: 18
+      start_period: 60s
+    depends_on:
+      model-verify:
+        condition: service_completed_successfully
+  # Refuses to let the runtime start unless the GGUF matches the pinned size and SHA-256.
+  model-verify:
+    <<: *service
+    image: ideaxis/model:${IDEAXIS_IMAGE_TAG:-foundation}
+    profiles: [scoring]
+    command: ["python", "-m", "services.model.verify_weights", "--models-dir", "/models", "--model-id", "${IDEAXIS_MODEL_MODEL_ID:-qwen2.5-1.5b-instruct-q4_k_m}"]
+    healthcheck:
+      disable: true
+    volumes:
+      - ${IDEAXIS_MODEL_WEIGHTS_DIR:-./model-weights}:/models:ro
+  # llama.cpp shares the model container's network namespace, so 127.0.0.1:8080 is private to it.
+  llama:
+    image: ghcr.io/ggml-org/llama.cpp@sha256:e386dd5d4767f6494e321f8c8091264c38521ba8f13077c701b3e1c9623a5e60
+    profiles: [scoring]
+    network_mode: "service:model"
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    command: ["--model", "/models/qwen2.5-1.5b-instruct-q4_k_m.gguf", "--host", "127.0.0.1", "--port", "8080", "--ctx-size", "4096", "--parallel", "1", "--threads", "2", "--jinja", "--no-ui"]
+    volumes:
+      - ${IDEAXIS_MODEL_WEIGHTS_DIR:-./model-weights}:/models:ro
+    tmpfs:
+      - /tmp
+    mem_limit: 2304m
+    depends_on:
+      model-verify:
+        condition: service_completed_successfully
 volumes:
   postgres-data:

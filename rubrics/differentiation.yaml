@@ -1,0 +1,38 @@
+dimension: differentiation
+version: 1
+agent: competition_differentiation
+question: >-
+  Does the idea address a clear gap that the existing products in the evidence do not?
+scale: "0-5, steps of 0.5, higher is better for the student"
+anchors:
+  "5": "A clear, important gap: the evidence shows users asking for exactly what this idea adds."
+  "4": "A clear gap that existing products in the evidence leave open."
+  "3": "A plausible difference (segment, price, platform, workflow) that matters to some users."
+  "2": "A small difference that users may not value."
+  "1": "Cosmetic difference only."
+  "0": "No difference from an existing product in the evidence."
+guidance:
+  - "Compare against the products in the evidence, not products you remember."
+  - "A gap must be stated concretely: what is missing, for whom."
+  - "Differentiation of 3 or more lets a duplicate idea pass the duplicate gate, so be strict."
+features: [n_evidence, n_sources, n_platforms]
+output_schema: [abstain, score, confidence, evidence_ids, reason]
+examples:  # synthetic illustrations, not evidence
+  - level: 5
+    input: "Idea: offline-first flashcards. Evidence shows users complaining that the leading app needs internet."
+    expected: { score: 5 }
+  - level: 4
+    input: "Idea: timetable app with Urdu support. Existing apps in the evidence are English-only."
+    expected: { score: 4 }
+  - level: 3
+    input: "Idea: cheaper student plan of an existing tool."
+    expected: { score: 3 }
+  - level: 2
+    input: "Idea: same habit tracker with a dark theme."
+    expected: { score: 2 }
+  - level: 1
+    input: "Idea: same todo app with a new name and logo."
+    expected: { score: 1 }
+  - level: 0
+    input: "Idea: identical feature list to a product in the evidence."
+    expected: { score: 0 }

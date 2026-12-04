@@ -23,9 +23,11 @@ from services.orchestrator.ports import (
     ClarificationPolicy,
     EvidenceProvider,
     EvidenceUnavailable,
+    FixtureScorerIdentity,
     NoApprovalRequired,
     NoClarification,
     RunStore,
+    ScorerIdentity,
     ScoringCache,
     StepBudget,
     TransientError,
@@ -126,6 +128,7 @@ class ValidateWorkflow:
         clarification: ClarificationPolicy | None = None,
         approvals: ApprovalGate | None = None,
         budget: BudgetGuard | None = None,
+        scorer_identity: ScorerIdentity | None = None,
     ) -> None:
         self._runs = runs
         self._evidence = evidence
@@ -136,6 +139,7 @@ class ValidateWorkflow:
         self._clarification = clarification or NoClarification()
         self._approvals = approvals or NoApprovalRequired()
         self._budget = budget or StepBudget()
+        self._scorer_identity = scorer_identity or FixtureScorerIdentity()
 
     async def execute(self, run_id: str) -> None:
         """Run a queued run to a terminal state. Repeated or concurrent calls are no-ops."""
@@ -189,6 +193,12 @@ class ValidateWorkflow:
         if await self._must_pause(run, recorder, text):
             return
 
+        try:
+            scorer = await self._scorer_identity.identity()
+        except TransientError as exc:
+            raise WorkflowFailure(
+                "scorer_unavailable", "The scoring agents could not be identified."
+            ) from exc
         key = scoring_cache_key(
             user_id=run.user_id,
             idea_id=run.idea_id,
@@ -196,6 +206,7 @@ class ValidateWorkflow:
             profile_version=run.profile_version,
             rubrics_version=self._config.rubrics_version,
             evidence_provider=self._evidence.name,
+            scorer=scorer,
         )
         inputs = await self._cached_inputs(key, recorder)
         if inputs is None:
@@ -391,14 +402,35 @@ class ValidateWorkflow:
             )
             await recorder.event(ProgressKind.AGENT, f"Scoring failed: {code}.", agent=agent.name)
             raise WorkflowFailure(code, f"Scorer {agent.name} failed: {code}.") from exc
+        usage = response.usage
+        models = usage.models if usage is not None else []
+        model = response.scores[0].model if response.scores else (models[0] if models else None)
+        cost = usage.cost_usd if usage is not None else 0.0
+        summary = f"{len(response.scores)} scored, {len(response.abstentions)} abstained"
+        if usage is not None:
+            summary += f"; {usage.model_calls} model call(s), {usage.fallbacks} fallback(s)"
         await recorder.trace(
             agent.name,
             TraceKind.LLM_CALL,
-            output_summary=f"{len(response.scores)} scored, {len(response.abstentions)} abstained",
+            output_summary=summary,
             latency_ms=_ms(started),
             retries=retries,
-            model=response.scores[0].model if response.scores else None,
+            model=model,
+            tokens_in=usage.tokens_in if usage is not None else 0,
+            tokens_out=usage.tokens_out if usage is not None else 0,
+            cost_usd=cost,
         )
+        if cost > 0:
+            await recorder.event(
+                ProgressKind.SPEND, f"Scoring spent ${cost:.4f}.", agent=agent.name
+            )
+        if usage is not None and usage.fallbacks:
+            await recorder.event(
+                ProgressKind.AGENT,
+                f"{usage.fallbacks} dimension(s) used the hosted fallback model.",
+                agent=agent.name,
+            )
+        self._charge(run.id, f"{agent.name}:spend", cost)
         await recorder.event(
             ProgressKind.AGENT,
             f"Scored {len(response.scores)} dimension(s); "
@@ -467,9 +499,9 @@ class ValidateWorkflow:
         )
         return verdict
 
-    def _charge(self, run_id: str, step: str) -> None:
+    def _charge(self, run_id: str, step: str, cost_usd: float = 0.0) -> None:
         try:
-            self._budget.charge(run_id, step, 0.0)
+            self._budget.charge(run_id, step, cost_usd)
         except BudgetExceeded as exc:
             raise WorkflowFailure("budget_exceeded", "The run exceeded its step budget.") from exc
 

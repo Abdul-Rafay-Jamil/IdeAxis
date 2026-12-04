@@ -1,0 +1,203 @@
+"""The four M9 scoring agents (Project section 4): one rubric-scored M10 call per dimension.
+
+- demand_pain: Demand and Pain.
+- competition_differentiation: Competition and Differentiation; may name a duplicate product
+  that appears in the evidence (duplicate gate).
+- feasibility: Feasibility for this student and Learning and portfolio value; always estimates
+  build hours (feasibility gate).
+- risk: Risk; may name a legal or safety blocker (risk gate).
+
+The agents share one M10 service. Each score cites evidence ids that were supplied, or the
+agent abstains. Nothing here invents a default score, and only M11 decides the verdict.
+"""
+
+import asyncio
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Protocol
+
+from services.scorers.features import compute_features, select
+from services.scorers.rubrics import RubricSet
+from services.tools.sanitize import REMOVED, clean_text
+from shared.inference_checks import check_judgment
+from shared.schemas.ideas import EvidenceItem
+from shared.schemas.inference import (
+    Extra,
+    ModelEvidence,
+    ModelScoreRequest,
+    ModelScoreResponse,
+    ScoringUsage,
+)
+from shared.schemas.scoring import Abstention, ScoringRequest, ScoringResponse
+from shared.schemas.verdict import Dimension, DimensionScore
+
+D = Dimension
+
+
+def instruction_like(quote: str) -> bool:
+    """Evidence that is, or was, an injected instruction is withheld from the model.
+
+    Sanitising replaces the instruction with a marker, but the item still carries a citable id;
+    a small model then cites it as if it supported the score. Withholding it keeps every cited
+    id pointing at real content.
+    """
+    cleaned, flagged = clean_text(quote)
+    return flagged or REMOVED in cleaned
+
+
+NO_EVIDENCE = "No evidence was retrieved for this idea, so the agent abstains instead of guessing."
+
+
+@dataclass(frozen=True)
+class AgentSpec:
+    dimensions: tuple[Dimension, ...]
+    extras: Mapping[Dimension, tuple[Extra, ...]] = field(default_factory=dict)
+
+
+AGENTS: dict[str, AgentSpec] = {
+    "demand_pain": AgentSpec((D.DEMAND_PAIN,)),
+    "competition_differentiation": AgentSpec(
+        (D.COMPETITION, D.DIFFERENTIATION), {D.COMPETITION: (Extra.DUPLICATE,)}
+    ),
+    "feasibility": AgentSpec((D.FEASIBILITY, D.LEARNING), {D.FEASIBILITY: (Extra.BUILD_HOURS,)}),
+    "risk": AgentSpec((D.RISK,), {D.RISK: (Extra.BLOCKER,)}),
+}
+
+
+class RequestMismatch(Exception):
+    """The request names an unknown agent, wrong dimensions or another rubric set."""
+
+
+class ModelUnavailable(Exception):
+    """M10 is busy or down. M3 may retry within its bounds."""
+
+
+class ModelOutputInvalid(Exception):
+    """M10 returned no usable judgment, or one that fails M9's own checks."""
+
+
+class ModelClient(Protocol):
+    async def score(self, request: ModelScoreRequest) -> ModelScoreResponse: ...
+
+
+@dataclass
+class _Outcome:
+    score: DimensionScore | None = None
+    abstention: Abstention | None = None
+    response: ModelScoreResponse | None = None
+    hours: float | None = None
+    blocker: str | None = None
+    duplicate: str | None = None
+
+
+class ScoringAgents:
+    def __init__(
+        self,
+        rubrics: RubricSet,
+        model: ModelClient,
+        *,
+        max_evidence: int = 10,
+        quote_chars: int = 600,
+        allow_fallback: bool = True,
+    ) -> None:
+        self._rubrics = rubrics
+        self._model = model
+        self._max_evidence = max_evidence
+        self._quote_chars = quote_chars
+        self._allow_fallback = allow_fallback
+
+    @property
+    def rubrics_version(self) -> str:
+        return self._rubrics.set_version
+
+    async def score(self, request: ScoringRequest) -> ScoringResponse:
+        spec = AGENTS.get(request.agent)
+        if spec is None or tuple(request.dimensions) != spec.dimensions:
+            raise RequestMismatch("unknown agent or dimensions")
+        if request.rubrics_version != self._rubrics.set_version:
+            raise RequestMismatch("rubric set version mismatch")
+        evidence = [item for item in request.evidence if not instruction_like(item.quote)]
+        evidence = evidence[: self._max_evidence]
+        features = compute_features(request.idea_text, request.profile, evidence)
+        outcomes = await asyncio.gather(
+            *(
+                self._dimension(request, spec, dimension, evidence, features)
+                for dimension in spec.dimensions
+            )
+        )
+        responses = [o.response for o in outcomes if o.response is not None]
+        return ScoringResponse(
+            agent=request.agent,
+            scores=[o.score for o in outcomes if o.score is not None],
+            abstentions=[o.abstention for o in outcomes if o.abstention is not None],
+            estimated_build_hours=next((o.hours for o in outcomes if o.hours is not None), None),
+            legal_or_safety_blocker=next((o.blocker for o in outcomes if o.blocker), None),
+            duplicate_product=next((o.duplicate for o in outcomes if o.duplicate), None),
+            usage=ScoringUsage(
+                model_calls=sum(len(r.attempts) for r in responses),
+                fallbacks=sum(1 for r in responses if r.fallback_used),
+                tokens_in=sum(r.usage.tokens_in for r in responses),
+                tokens_out=sum(r.usage.tokens_out for r in responses),
+                cost_usd=round(sum(r.usage.cost_usd for r in responses), 6),
+                models=sorted({r.model.tag for r in responses}),
+            ),
+        )
+
+    async def _dimension(
+        self,
+        request: ScoringRequest,
+        spec: AgentSpec,
+        dimension: Dimension,
+        evidence: Sequence[EvidenceItem],
+        features: dict[str, float],
+    ) -> _Outcome:
+        extras = spec.extras.get(dimension, ())
+        if not evidence and Extra.BUILD_HOURS not in extras:
+            return _Outcome(abstention=Abstention(dimension=dimension, reason=NO_EVIDENCE))
+        rubric = self._rubrics.rubrics[dimension]
+        selected = select(features, self._rubrics.features[dimension])
+        model_request = ModelScoreRequest(
+            run_id=request.run_id,
+            agent=request.agent,
+            dimension=dimension,
+            rubric=rubric,
+            idea_text=request.idea_text,
+            profile=request.profile,
+            features=selected,
+            evidence=[
+                ModelEvidence(
+                    evidence_id=item.evidence_id,
+                    source=item.source,
+                    quote=item.quote[: self._quote_chars],
+                )
+                for item in evidence
+            ],
+            extras=list(extras),
+            allow_fallback=self._allow_fallback,
+        )
+        response = await self._model.score(model_request)
+        judgment = response.judgment
+        # Defence in depth: M9 re-runs the deterministic checks on what M10 returned.
+        if check_judgment(judgment, model_request):
+            raise ModelOutputInvalid("model output failed M9's checks")
+        outcome = _Outcome(
+            response=response,
+            hours=judgment.estimated_build_hours if Extra.BUILD_HOURS in extras else None,
+            blocker=judgment.legal_or_safety_blocker if Extra.BLOCKER in extras else None,
+            duplicate=judgment.duplicate_product if Extra.DUPLICATE in extras else None,
+        )
+        if judgment.abstain or judgment.score is None or judgment.confidence is None:
+            reason = NO_EVIDENCE if not evidence else f"Model abstained: {judgment.reason}"
+            outcome.abstention = Abstention(dimension=dimension, reason=reason)
+            return outcome
+        outcome.score = DimensionScore(
+            dimension=dimension,
+            score=float(judgment.score),
+            confidence=float(judgment.confidence),
+            evidence_ids=list(judgment.evidence_ids),
+            features=selected,
+            reason=judgment.reason,
+            rubric_version=rubric.version,
+            model=response.model.tag,
+        )
+        return outcome

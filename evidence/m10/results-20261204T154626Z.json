@@ -1,0 +1,93 @@
+{
+  "schema": "ideaxis.m10.benchmark/1",
+  "run_at": "20261204T154626Z",
+  "gpus": [
+    {
+      "index": 0,
+      "name": "Tesla T4",
+      "total_mib": 14911,
+      "free_mib": 14806,
+      "capability": "7.5"
+    },
+    {
+      "index": 1,
+      "name": "Tesla T4",
+      "total_mib": 14911,
+      "free_mib": 14806,
+      "capability": "7.5"
+    }
+  ],
+  "versions": {
+    "transformers": "5.20.2",
+    "accelerate": "1.15.0",
+    "huggingface_hub": "1.33.0",
+    "pydantic": "2.14.1",
+    "torch": "2.11.0+cu130"
+  },
+  "licenses": {
+    "qwen2.5-1.5b-instruct": {
+      "repo": "Qwen/Qwen2.5-1.5B-Instruct",
+      "revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+      "license": "apache-2.0",
+      "gated": false
+    },
+    "qwen3-1.7b": {
+      "repo": "Qwen/Qwen3-1.7B",
+      "revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+      "license": "apache-2.0",
+      "gated": false
+    }
+  },
+  "bundle": {
+    "built_at": "2026-12-04T11:26:07.606218+00:00",
+    "git_commit": "1e70f1b6b72ab572b2df0eb6677c3881c1ca0a7c",
+    "working_tree_dirty": false,
+    "requests": 62,
+    "probes": 12,
+    "note": "Probe requests carry no labels. Private: contains third-party excerpts."
+  },
+  "prompt_version": "m10-prompt@v2",
+  "dtype": "float16",
+  "decoding": "greedy, unconstrained",
+  "max_new_tokens": 400,
+  "summary": {
+    "qwen2.5-1.5b-instruct": {
+      "requests": 62,
+      "valid_json_rate": 0.8225806451612904,
+      "schema_valid_rate": 0.3225806451612903,
+      "checks_pass_rate": 0.16129032258064516,
+      "fabricated_id_rate": 0.14516129032258066,
+      "abstain_rate": 0.0,
+      "score_mean": 3.0555555555555554,
+      "score_stdev": 1.3833221775543036,
+      "distinct_scores": 4,
+      "mean_citations": 1.1451612903225807,
+      "latency_p50_s": 7.163907893000101,
+      "latency_p95_s": 9.095678190000058,
+      "tokens_out_per_s": 26.86568631035505,
+      "peak_gpu_gib": 3.26,
+      "labelled_rows": 0,
+      "mae": null,
+      "within_1": null
+    },
+    "qwen3-1.7b": {
+      "requests": 62,
+      "valid_json_rate": 0.967741935483871,
+      "schema_valid_rate": 0.43548387096774194,
+      "checks_pass_rate": 0.3548387096774194,
+      "fabricated_id_rate": 0.016129032258064516,
+      "abstain_rate": 0.03225806451612903,
+      "score_mean": 3.28,
+      "score_stdev": 0.7493997598078078,
+      "distinct_scores": 5,
+      "mean_citations": 1.1451612903225807,
+      "latency_p50_s": 10.594108044999984,
+      "latency_p95_s": 16.7164710510001,
+      "tokens_out_per_s": 22.768094964141397,
+      "peak_gpu_gib": 3.83,
+      "labelled_rows": 0,
+      "mae": null,
+      "within_1": null
+    }
+  }
+}

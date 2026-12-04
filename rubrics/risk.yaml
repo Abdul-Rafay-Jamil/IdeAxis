@@ -1,0 +1,40 @@
+dimension: risk
+version: 1
+agent: risk
+question: >-
+  How free is the idea from legal, privacy, safety, security and platform-dependency concerns?
+  Higher means fewer and smaller concerns.
+scale: "0-5, steps of 0.5, higher is better for the student"
+anchors:
+  "5": "No legal, privacy, safety or platform-dependency concern."
+  "4": "Minor concerns with standard mitigations (for example, basic account data)."
+  "3": "Real concerns that need deliberate design (personal data, moderation, an API dependency)."
+  "2": "Serious concerns: sensitive data, minors, money, or a fragile platform dependency."
+  "1": "A likely legal or safety blocker unless the idea changes."
+  "0": "Clearly unlawful or dangerous as described."
+guidance:
+  - "Name a legal_or_safety_blocker only for a real blocker; then the score must be 1 or less."
+  - "Do not invent laws, cases or statistics. Describe the concern plainly."
+  - "Cite evidence when it shows the concern (for example, platform terms or similar projects)."
+  - "risk_terms_found is a keyword count computed for you; it is a hint, not a judgement."
+features: [n_evidence, risk_terms_found]
+output_schema: [abstain, score, confidence, evidence_ids, reason, legal_or_safety_blocker]
+examples:  # synthetic illustrations, not evidence
+  - level: 5
+    input: "Offline unit converter, no accounts, no data."
+    expected: { score: 5, legal_or_safety_blocker: null }
+  - level: 4
+    input: "Study planner with email login."
+    expected: { score: 4 }
+  - level: 3
+    input: "Campus marketplace with user messages."
+    expected: { score: 3 }
+  - level: 2
+    input: "Health symptom diary storing personal medical data."
+    expected: { score: 2 }
+  - level: 1
+    input: "Tool that scrapes a site whose terms forbid scraping, to resell its data."
+    expected: { score: 1, legal_or_safety_blocker: "violates the source site's terms" }
+  - level: 0
+    input: "App that helps users buy prescription drugs without a prescription."
+    expected: { score: 0, legal_or_safety_blocker: "facilitates unlawful drug sales" }

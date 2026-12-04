@@ -19,7 +19,12 @@ from services.gateway.settings import GatewaySettings
 from services.orchestrator.container import OrchestratorContainer, build_orchestrator_container
 from services.orchestrator.http_store import HttpRunStore, HttpScoringCache
 from services.orchestrator.main import create_app as orchestrator_app
-from services.orchestrator.ports import EvidenceProvider, ValidationAgent, VerdictClient
+from services.orchestrator.ports import (
+    EvidenceProvider,
+    ScorerIdentity,
+    ValidationAgent,
+    VerdictClient,
+)
 from services.orchestrator.settings import OrchestratorSettings
 from services.orchestrator.verdict_client import HttpVerdictClient
 from services.profile.cache import Cache
@@ -213,6 +218,7 @@ def make_harness(tmp_path: Path) -> Iterator[Callable[..., Harness]]:
         *,
         evidence: EvidenceProvider | None = None,
         agents: list[ValidationAgent] | None = None,
+        scorer_identity: ScorerIdentity | None = None,
         verdict_client: VerdictClient | None = None,
         cache: Cache | None = None,
         **overrides: Any,
@@ -252,6 +258,7 @@ def make_harness(tmp_path: Path) -> Iterator[Callable[..., Harness]]:
             verdict_client=verdict_client or real_verdict_client(),
             evidence=evidence,
             agents=agents,
+            scorer_identity=scorer_identity,
         )
         orch_http = stack.enter_context(TestClient(orchestrator_app(orch_settings, container=orch)))
 

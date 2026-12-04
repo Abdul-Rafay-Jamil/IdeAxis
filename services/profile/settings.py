@@ -20,6 +20,9 @@ class ProfileSettings(ServiceSettings):
     password_memory_kib: int = Field(default=65536, ge=1024)
     # Stored on each run so every reader can tell mock output from live evidence.
     evidence_mode: Literal["mock", "live"] = "mock"
+    # What the deployment's M3 uses to score: mock fixtures or the M9/M10 model path. Only
+    # labels runs that have no scores yet; scored runs are labelled from their model tags.
+    scoring_mode: Literal["mock", "model"] = "mock"
 
     @field_validator("auth_secret", "internal_token")
     @classmethod

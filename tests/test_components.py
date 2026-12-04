@@ -147,6 +147,7 @@ def test_cache_keys_isolate_users_and_versions() -> None:
         ("profile_version", 2),
         ("rubrics_version", "rubrics@v2"),
         ("evidence_provider", "live@v1"),
+        ("scorer", "m10-pretrained:qwen@abc"),
     ]:
         assert scoring_cache_key(**{**base, field: other}) != key  # type: ignore[arg-type]
     # Identifiers may contain ":" so naive joining would collide; hashing with a separator does not.

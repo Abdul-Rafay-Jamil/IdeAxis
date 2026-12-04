@@ -1,0 +1,42 @@
+# Batch 5A overlay: the knowledge stack plus M9 (scorers) and M10 (model), with M3 switched to
+# real scoring and M2 labelling scores by the model that produced them. Apply with
+# `kubectl apply -k k8s-scoring` only after the weights volume is provisioned (see
+# docs/architecture/m10-inference.md, "Provisioning weights"). `-k k8s-knowledge` is unchanged.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: ideaxis
+resources:
+  - ../k8s-knowledge
+  - config.yaml
+  - scorers.yaml
+  - model.yaml
+  - network-policy.yaml
+patches:
+  - target:
+      kind: ConfigMap
+      name: orchestrator-config
+    patch: |-
+      - op: add
+        path: /data/IDEAXIS_ORCHESTRATOR_SCORER_PROVIDER
+        value: "m9"
+      - op: add
+        path: /data/IDEAXIS_ORCHESTRATOR_SCORERS_URL
+        value: "http://scorers:8000"
+      # Must equal rubrics/rubrics.yaml set_version, or M9 refuses the request (409).
+      - op: add
+        path: /data/IDEAXIS_ORCHESTRATOR_RUBRICS_VERSION
+        value: "rubrics@v2"
+      # Six dimension calls queue behind one CPU model slot; one agent may wait several minutes.
+      - op: add
+        path: /data/IDEAXIS_ORCHESTRATOR_SCORER_TIMEOUT_SECONDS
+        value: "900"
+      - op: add
+        path: /data/IDEAXIS_ORCHESTRATOR_STALE_RUNNING_SECONDS
+        value: "3600"
+  - target:
+      kind: ConfigMap
+      name: profile-config
+    patch: |-
+      - op: add
+        path: /data/IDEAXIS_PROFILE_SCORING_MODE
+        value: "model"

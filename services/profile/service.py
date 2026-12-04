@@ -35,11 +35,42 @@ from shared.schemas.api import (
 from shared.schemas.ideas import IdeaVersion, StudentProfile
 from shared.schemas.internal import RunRecord
 from shared.schemas.runs import ProgressEvent, RunState, RunStatus, Workflow
+from shared.schemas.verdict import Verdict
+from shared.scoring_kind import describe_scoring, scoring_kind
 
 MOCK_NOTICE = (
     "Evidence and scores for this run come from deterministic mock fixtures. "
     "They are not real market research."
 )
+LIVE_EVIDENCE = (
+    "Evidence for this run is real public data retrieved from the IdeAxis knowledge base."
+)
+# Real evidence with the mock scorers (a deployment without M9/M10).
+LIVE_NOTICE = (
+    f"{LIVE_EVIDENCE} The dimension scores still come from mock scorers, so the verdict "
+    "demonstrates the workflow and is not a real judgement of the idea."
+)
+MODEL_PENDING = (
+    f"{LIVE_EVIDENCE} The dimension scores come from the M9 scoring agents and the M10 model; "
+    "which model produced them is shown once the run has scores."
+)
+MODEL_CAVEAT = (
+    "Only the deterministic verdict engine decides the verdict. Model scores are advice whose "
+    "accuracy is still being evaluated."
+)
+
+
+def notice_for(mode: str, scoring_mode: str = "mock", verdict: Verdict | None = None) -> str:
+    """The run's provenance label. Scored runs are labelled from the model tags they carry."""
+    if mode == "mock":
+        return MOCK_NOTICE
+    if verdict is not None:
+        tags = [score.model for score in verdict.scores]
+        if tags and all(scoring_kind(tag) == "mock" for tag in tags):
+            return LIVE_NOTICE
+        return f"{LIVE_EVIDENCE} {describe_scoring(tags)} {MODEL_CAVEAT}"
+    return LIVE_NOTICE if scoring_mode == "mock" else MODEL_PENDING
+
 
 IdFactory = Callable[[str], str]
 
@@ -116,11 +147,14 @@ class ValidationService:
         runs: RunRepository,
         evidence_mode: str,
         id_factory: IdFactory = new_id,
+        *,
+        scoring_mode: str = "mock",
     ) -> None:
         self._profiles = profiles
         self._ideas = ideas
         self._runs = runs
         self._evidence_mode = evidence_mode
+        self._scoring_mode = scoring_mode
         self._new_id = id_factory
 
     def submit(
@@ -155,7 +189,7 @@ class ValidationService:
             self._evidence_mode,
             idempotency_key,
             fingerprint,
-            "Run queued. " + (MOCK_NOTICE if self._evidence_mode == "mock" else ""),
+            "Run queued. " + notice_for(self._evidence_mode, self._scoring_mode),
         )
         return Submission(run, version, created)
 
@@ -163,9 +197,12 @@ class ValidationService:
 class ReadService:
     """Ownership-checked reads. Other users' resources are reported as not found."""
 
-    def __init__(self, ideas: IdeaRepository, runs: RunRepository) -> None:
+    def __init__(
+        self, ideas: IdeaRepository, runs: RunRepository, *, scoring_mode: str = "mock"
+    ) -> None:
         self._ideas = ideas
         self._runs = runs
+        self._scoring_mode = scoring_mode
 
     def run_view(self, user_id: str, run_id: str) -> RunView:
         record = self._runs.get(run_id, user_id)
@@ -189,7 +226,7 @@ class ReadService:
             idea_version=record.idea_version,
             profile_version=record.profile_version,
             evidence_mode=mode,
-            notice=MOCK_NOTICE if mode == "mock" else None,
+            notice=notice_for(mode, self._scoring_mode, verdict),
         )
 
     def authorize_run(self, user_id: str, run_id: str) -> RunRecord:

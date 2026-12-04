@@ -73,8 +73,10 @@ def build_profile_container(
         engine=engine,
         accounts=AccountService(SqlUserRepository(sessions), hasher, tokens),
         profiles=ProfileService(profiles),
-        validation=ValidationService(profiles, ideas, runs, settings.evidence_mode),
-        reads=ReadService(ideas, runs),
+        validation=ValidationService(
+            profiles, ideas, runs, settings.evidence_mode, scoring_mode=settings.scoring_mode
+        ),
+        reads=ReadService(ideas, runs, scoring_mode=settings.scoring_mode),
         runs=runs,
         ideas=ideas,
         cache=observable,

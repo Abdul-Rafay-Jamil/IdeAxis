@@ -1,0 +1,14 @@
+# Rubric registry for the M9 scoring agents (Project section 5.1, Guide section 10).
+# A change to any rubric file means a new dimension version, a new set version here and a new
+# evaluation. M3 sends `set_version` as `rubrics_version`; M9 refuses any other set.
+set_version: rubrics@v2
+scale: "0-5 in steps of 0.5; higher is always better for the student"
+dimensions:
+  demand_pain: demand_pain.yaml
+  competition: competition.yaml
+  differentiation: differentiation.yaml
+  feasibility: feasibility.yaml
+  risk: risk.yaml
+  learning: learning.yaml
+# The worked examples inside each file are short synthetic illustrations written to explain the
+# anchors. They are not evidence, not market research and not training labels.

@@ -448,7 +448,8 @@ class SqlRunRepository:
             step = session.scalar(
                 update(RunRow)
                 .where(RunRow.id == record.run_id)
-                .values(trace_seq=RunRow.trace_seq + 1)
+                # A trace's cost (for example hosted inference) is added to the run's total.
+                .values(trace_seq=RunRow.trace_seq + 1, cost_usd=RunRow.cost_usd + record.cost_usd)
                 .returning(RunRow.trace_seq)
             )
             if step is None:

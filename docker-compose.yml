@@ -53,6 +53,9 @@ services:
       IDEAXIS_PROFILE_AUTH_SECRET: ${IDEAXIS_AUTH_SECRET:-}
       IDEAXIS_PROFILE_INTERNAL_TOKEN: ${IDEAXIS_INTERNAL_TOKEN:-}
       IDEAXIS_PROFILE_REDIS_URL: redis://redis:6379/0
+      # "live" labels runs that use real M6 evidence (with mock scorers). Pair with the
+      # orchestrator's evidence provider below.
+      IDEAXIS_PROFILE_EVIDENCE_MODE: ${IDEAXIS_EVIDENCE_MODE:-mock}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -72,6 +75,10 @@ services:
       IDEAXIS_ORCHESTRATOR_VERDICT_URL: http://verdict:8000
       # Development only: lets idea text carry [mock:<scenario>] markers. Keep false elsewhere.
       IDEAXIS_ORCHESTRATOR_MOCK_MARKERS_ENABLED: ${IDEAXIS_MOCK_MARKERS_ENABLED:-false}
+      # "m6" retrieves real evidence (requires `--profile kb`); "mock" keeps the fixtures.
+      IDEAXIS_ORCHESTRATOR_EVIDENCE_PROVIDER: ${IDEAXIS_EVIDENCE_PROVIDER:-mock}
+      IDEAXIS_ORCHESTRATOR_KB_URL: http://kb:8000
+      IDEAXIS_ORCHESTRATOR_SCOUTS_URL: ${IDEAXIS_ORCHESTRATOR_SCOUTS_URL:-}
     depends_on:
       profile:
         condition: service_healthy
@@ -123,6 +130,73 @@ services:
       disable: true
     environment:
       IDEAXIS_PROFILE_DATABASE_URL: ${IDEAXIS_PROFILE_DATABASE_URL:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+  # Batch 3C knowledge services. Start with: docker compose --profile app --profile kb up
+  # Requires a Postgres image with pgvector (see docs/architecture/platform.md).
+  tools:
+    <<: *service
+    image: ideaxis/tools:${IDEAXIS_IMAGE_TAG:-foundation}
+    profiles: [kb]
+    build:
+      context: .
+      dockerfile: services/tools/Dockerfile
+    environment:
+      IDEAXIS_TOOLS_LOG_LEVEL: ${IDEAXIS_TOOLS_LOG_LEVEL:-INFO}
+      IDEAXIS_TOOLS_INTERNAL_TOKEN: ${IDEAXIS_INTERNAL_TOKEN:-}
+      IDEAXIS_TOOLS_GITHUB_TOKEN: ${IDEAXIS_TOOLS_GITHUB_TOKEN:-}
+  scouts:
+    <<: *service
+    image: ideaxis/scouts:${IDEAXIS_IMAGE_TAG:-foundation}
+    profiles: [kb]
+    build:
+      context: .
+      dockerfile: services/scouts/Dockerfile
+    environment:
+      IDEAXIS_SCOUTS_LOG_LEVEL: ${IDEAXIS_SCOUTS_LOG_LEVEL:-INFO}
+      IDEAXIS_SCOUTS_INTERNAL_TOKEN: ${IDEAXIS_INTERNAL_TOKEN:-}
+      IDEAXIS_SCOUTS_TOOLS_URL: http://tools:8000
+      IDEAXIS_SCOUTS_KB_URL: http://kb:8000
+    depends_on:
+      tools:
+        condition: service_healthy
+      kb:
+        condition: service_healthy
+  kb:
+    <<: *service
+    image: ideaxis/kb:${IDEAXIS_IMAGE_TAG:-foundation}
+    profiles: [kb]
+    build:
+      context: .
+      dockerfile: services/kb/Dockerfile
+    environment:
+      IDEAXIS_KB_LOG_LEVEL: ${IDEAXIS_KB_LOG_LEVEL:-INFO}
+      IDEAXIS_KB_INTERNAL_TOKEN: ${IDEAXIS_INTERNAL_TOKEN:-}
+      IDEAXIS_KB_DATABASE_URL: ${IDEAXIS_KB_DATABASE_URL:-}
+      IDEAXIS_KB_EMBED_THREADS: ${IDEAXIS_KB_EMBED_THREADS:-2}
+    tmpfs:
+      - /tmp
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=5).close()"]
+      interval: 10s
+      timeout: 8s
+      retries: 12
+      start_period: 120s
+    depends_on:
+      kb-migrate:
+        condition: service_completed_successfully
+  # One-shot migration of M6's own `kb` schema (separate history from M2's migrate service).
+  kb-migrate:
+    <<: *service
+    image: ideaxis/kb:${IDEAXIS_IMAGE_TAG:-foundation}
+    profiles: [kb]
+    command: ["python", "-m", "alembic", "-c", "alembic_kb.ini", "upgrade", "head"]
+    healthcheck:
+      disable: true
+    environment:
+      IDEAXIS_KB_DATABASE_URL: ${IDEAXIS_KB_DATABASE_URL:-}
     depends_on:
       postgres:
         condition: service_healthy

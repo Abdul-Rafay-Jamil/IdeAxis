@@ -40,6 +40,17 @@ MOCK_NOTICE = (
     "Evidence and scores for this run come from deterministic mock fixtures. "
     "They are not real market research."
 )
+# "live" currently means real retrieved evidence with mock scorers (M9/M10 are not built yet).
+LIVE_NOTICE = (
+    "Evidence for this run is real public data retrieved from the IdeAxis knowledge base. "
+    "The dimension scores still come from mock scorers, so the verdict demonstrates the "
+    "workflow and is not a real judgement of the idea."
+)
+
+
+def notice_for(mode: str) -> str:
+    return MOCK_NOTICE if mode == "mock" else LIVE_NOTICE
+
 
 IdFactory = Callable[[str], str]
 
@@ -155,7 +166,7 @@ class ValidationService:
             self._evidence_mode,
             idempotency_key,
             fingerprint,
-            "Run queued. " + (MOCK_NOTICE if self._evidence_mode == "mock" else ""),
+            "Run queued. " + notice_for(self._evidence_mode),
         )
         return Submission(run, version, created)
 
@@ -189,7 +200,7 @@ class ReadService:
             idea_version=record.idea_version,
             profile_version=record.profile_version,
             evidence_mode=mode,
-            notice=MOCK_NOTICE if mode == "mock" else None,
+            notice=notice_for(mode),
         )
 
     def authorize_run(self, user_id: str, run_id: str) -> RunRecord:

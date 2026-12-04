@@ -61,3 +61,20 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 - Added protected internal analysis and an evaluation utility that compares explicit rulesets against reconciled human labels. The shipped weights and thresholds still use the starting configuration.
 - Verified the worked example and enhanced endpoints natively. See exact checks and coverage in the [evidence](../evidence/batch-3b.md), plus the [demo](demo/verdict.md) and [handoff](handoff/batch-3b.md).
 - Remaining work includes real retrieval and scorers, public challenge and apply-and-rerun workflows, the browser card, independent human labels and calibration.
+
+## Batch 3C · Knowledge base, data collection and RAG · 2026-12-02
+
+- Added M5 (`services/tools`), the only internet exit. It uses fixed connectors for three official keyless APIs and enforces robots.txt, private-address and redirect blocking, size caps, spacing, quotas, Retry-After, bounded retries, a cache, an honest User-Agent, redacted traces and an injection sanitiser.
+- Added M4 (`services/scouts`): Show HN, GitHub and DEV.to adapters, budgeted incremental paging, rate-limit stops, CronJobs and an on-demand API.
+- Added M6i/M6 (`services/kb`, `migrations_kb`): canonical-URL dedupe into cards with per-platform sources, stable `card#cN` ids, chunking, pinned BGE base embeddings (CPU ONNX), a `kb` schema with full-text + pgvector HNSW, RRF hybrid, a feature reranker with a relevance floor, source/date/niche filters, citations, coverage and a reproducible snapshot. [ADR 006](decisions/006-knowledge-base-implementation.md)
+- Collected 4,973 genuine records and built 3,541 deduplicated cards. See the [manifest](data/dataset-manifest.json) and [sources](data/sources.md).
+- M3 can now retrieve real evidence from M6. Scorers remain mocks, and those runs are labelled. M11's contract and rules are untouched by this batch (its 3B analysis work is separate).
+- Publication checkpoint (2026-12-04, Momin approved): the retrieval baseline stays a development baseline; the 100 extra candidates stay ungraded; the five open M09 grades stay as they are (documented); no cross-encoder in this batch (plain hybrid beat hybrid + rerank, and that finding is kept). The repository is public, so card excerpts were removed from the committed grading sheets and a test keeps them out; the snapshot is not published. Hosted CI runs the offline fixture checks only. The real-snapshot gate is pending in Jenkins. Verified locally, **not** by hosted CI or a live deployment.
+- Platform artifacts: three images, the Compose `kb` profile, the `k8s-knowledge` overlay and CI changes. They are not yet built or deployed. [Evidence](../evidence/batch-3c.md) · [Handoff](handoff/batch-3c.md) · [Demo](demo/demo-guide.md)
+
+### Pending
+
+- Retrieval benchmark measured on the judged pool (development evaluation): 20 frozen queries, AI-assisted first-pass grades reviewed and corrected by the developers (19 corrections), 10-row cross-review (8/10 exact, 9/10 relevant-or-not). Hybrid best (Recall@5 0.538, MRR 0.928, nDCG@5 0.660); the reranker did not improve on it (0.487, 0.888, 0.611). Development regression baseline recorded, not a final human-evaluated baseline. Pending: human judgments of 100 extra candidates, hosted CI, Rafay's platform checks. See `eval/retrieval/METHODOLOGY.md` and `RESULTS.md`.
+- Hosted CI run (pgvector tests, image scans), Rafay's live Compose/Kubernetes/Calico verification and resource measurement.
+- M7 niches (current niche tags are a provisional keyword taxonomy), M8, M9/M10 real scoring, M12, Discover and UI.
+- Reconcile the 3B M11 analysis outputs with real evidence once real scorers exist.

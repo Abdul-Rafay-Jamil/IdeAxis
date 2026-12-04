@@ -1,0 +1,92 @@
+# M5 Tool Layer: the only workload with an egress route to the internet.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tools
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: tools
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: tools
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: tools
+          image: ideaxis/tools:foundation
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: tools-config
+          env:
+            - name: IDEAXIS_TOOLS_INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: internal-auth
+                  key: token
+            # Optional: raises GitHub's search limit. Absent secret = unauthenticated access.
+            - name: IDEAXIS_TOOLS_GITHUB_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: tools-secrets
+                  key: github-token
+                  optional: true
+          ports:
+            - name: http
+              containerPort: 8000
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 24
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            timeoutSeconds: 5
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 192Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tools
+spec:
+  selector:
+    app: tools
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http

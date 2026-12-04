@@ -161,7 +161,7 @@ def test_live_run_is_refused_by_the_mock_provider(make_harness: Make) -> None:
     headers = harness.with_profile()
     run = harness.validate(headers, "Mode mismatch")
     assert run["status"] == "failed" and run["error"] == "evidence_mode_mismatch"
-    assert run["evidence_mode"] == "live" and run["notice"] is None
+    assert run["evidence_mode"] == "live" and "mock scorers" in run["notice"]
 
 
 # --- agent layout -----------------------------------------------------------------------------

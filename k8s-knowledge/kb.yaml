@@ -1,0 +1,98 @@
+# M6 Knowledge Base. Holds the one shared embedding model (baked into the image at build time).
+# Measured on a developer laptop: ~620 MiB resident after model load, ~715 MiB peak while
+# embedding a batch. Liveness uses /health; readiness waits for the model and the kb schema.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kb
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kb
+  strategy:
+    # One model copy at a time on an 8 GB laptop: stop the old pod before starting the new one.
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: kb
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: kb
+          image: ideaxis/kb:foundation
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: kb-config
+          env:
+            - name: IDEAXIS_KB_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: kb-secrets
+                  key: database-url
+            - name: IDEAXIS_KB_INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: internal-auth
+                  key: token
+          ports:
+            - name: http
+              containerPort: 8000
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 36
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 250m
+              memory: 768Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kb
+spec:
+  selector:
+    app: kb
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http

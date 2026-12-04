@@ -91,7 +91,19 @@ $env:IDEAXIS_REQUIRE_INTEGRATION='1'
 
 ## Pull-request checks
 
-PR checks runs on every PR to main with a read-only token. It runs lint, format, strict type and offline tests, real PostgreSQL and Redis integration, SHA-tagged builds and Trivy scans for the four images, and strict Kubernetes schema validation. The scan gate fails for fixable HIGH or CRITICAL findings. Add Vitest component tests with the UI and a retrieval gate after collecting the hand-labelled queries and baseline.
+PR checks runs on every PR to main with a read-only token. It runs lint, format, strict type and offline tests, real PostgreSQL (pgvector image) and Redis integration including the `kb` schema, SHA-tagged builds, an offline (`--network none`) smoke run and Trivy scans for the seven images, and strict Kubernetes schema validation of both `k8s` and `k8s-knowledge`. The scan gate fails for fixable HIGH or CRITICAL findings. Add Vitest component tests with the UI. The retrieval gate (`python -m scripts.eval_retrieval --gate`) is ready but needs the human judgments and an agreed way to give CI the snapshot (see Knowledge base below).
+
+## Knowledge base (Batch 3C) — platform steps for Rafay
+
+The base `k8s/` and the Compose `app` profile are unchanged. The new modules are in the `k8s-knowledge/` overlay and the Compose `kb` profile.
+
+1. **Postgres image with pgvector.** Replace `postgres:17-bookworm@sha256:1eff563f…` in `k8s/postgres.yaml` and `docker-compose.yml` with `pgvector/pgvector:0.8.7-pg17-bookworm@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd`. This is the official Postgres 17 Debian image plus the extension. Data directory, user and entrypoint are the same, so the existing PVC is reused. The `kb` migration runs `CREATE EXTENSION IF NOT EXISTS vector`, which needs the database owner (the current `ideaxis` user is the image superuser).
+2. **Secrets.** `kubectl -n ideaxis create secret generic kb-secrets --from-literal=database-url='postgresql+psycopg://ideaxis:<password>@postgres:5432/ideaxis'`. Optional: `tools-secrets` with key `github-token` (a no-scope token). Compose: set `IDEAXIS_KB_DATABASE_URL` in `.env`.
+3. **Images.** `docker build -f services/{tools,scouts,kb}/Dockerfile -t ideaxis/<name>:foundation .`. The kb build downloads the pinned model (~218 MB) once and verifies checksums. The image runs with `HF_HUB_OFFLINE=1`.
+4. **Deploy.** `kubectl apply -k k8s-knowledge` (adds 21 resources: tools, scouts plus 3 CronJobs, kb, kb-migrate Job, 3 ConfigMaps and 8 additive NetworkPolicies, and switches M3 to `evidence_provider=m6` and M2 to `evidence_mode=live`). Compose: `docker compose --profile app --profile kb up -d` with `IDEAXIS_EVIDENCE_PROVIDER=m6` and `IDEAXIS_EVIDENCE_MODE=live`.
+5. **Load the dataset** (no re-embedding): copy the snapshot folder to a pod or the host and run `python -m services.kb.snapshot load --snapshot <dir>` with `IDEAXIS_KB_DATABASE_URL` set (the kb image contains the code).
+6. **Resources (measured on Momin's laptop, to be confirmed on Rafay's):** M6 peaks at about 715 MiB RSS (request 768Mi, limit 1Gi), and M4 and M5 are small (64Mi/192Mi). Expect roughly +0.9–1.1 GiB on the node. With the measured ~1.98 GiB baseline working set this should fit in 3.75 GiB, but it is tight, so measure it. If it does not fit, keep the base stack up, set `kb` replicas to 0 when you are not demonstrating, or fall back to `bge-small-en-v1.5`, which needs a new manifest, revision and migration.
+7. **Verify:** kb pod ready only after the model loads and `kb-migrate` completes; `tools` can reach `https://hn.algolia.com` while `kb`, `scouts`, `orchestrator` pods cannot reach the internet; scouts→tools, scouts→kb, orchestrator→kb, orchestrator→scouts, kb→postgres allowed; other paths (e.g. gateway→kb, tools→postgres) denied; one CronJob triggered manually (`kubectl create job --from=cronjob/scout-devto scout-devto-manual`) ingests without duplicates on a second run.
 
 ## Future Jenkins delivery and cluster
 

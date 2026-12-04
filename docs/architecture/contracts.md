@@ -20,6 +20,9 @@ All modules exchange JSON. `shared/schemas/` is the canonical source. Top-level 
 | M1 gateway (application mode) | `POST /auth/register` (201), `POST /auth/login`, `GET/PUT /profile`, `POST /validate` (202), `GET /runs/{id}`, `GET /runs/{id}/events` (SSE), `GET /ideas`, `GET /ideas/{id}/versions`. Contracts are in `shared/schemas/api.py`. The only public entrance. |
 | M2 profile (internal) | Probes plus `/internal/*`: auth (register, login, authenticate), per-user profile, submissions, run views, events, ideas and versions, the run store used by M3, `/internal/cache/{key}` and `/internal/ratelimit`. Contracts in `shared/schemas/internal.py`. |
 | M3 orchestrator (internal) | Probes plus `POST /internal/runs/{id}/execute` (202, idempotent). |
+| M5 tools (internal) | Probes plus `POST /internal/fetch` (`FetchRequest`: source, named endpoint, validated params; never a URL) returning sanitized `FetchResponse`; `GET /internal/sources` (connectors and quota use). Errors: `unknown_endpoint`, `invalid_params`, `robots_disallowed`, `destination_blocked`, `redirect_blocked`, `rate_limited` (with `Retry-After`), `quota_exhausted`, `response_too_large`, `malformed_response`, `upstream_*`. Contracts in `shared/schemas/kb.py`. |
+| M4 scouts (internal) | Probes plus `POST /internal/scout/run` (`ScoutRunRequest` → `ScoutRunReport`), on demand with a capped budget. Scheduled runs are CronJobs (`python -m services.scouts.collect`). |
+| M6 kb (internal) | Probes (readiness waits for the model and the `kb` schema) plus `POST /internal/search` (`SearchRequest`: query, `filters` {sources, published_after/before, niches}, `limit`, `mode` keyword/semantic/hybrid/hybrid_rerank → `SearchResponse` with `card#cN` evidence ids, URLs, freshness, per-stage `signals` and `empty_reason`), `POST /internal/ingest` (`IngestRequest` → `IngestionReport`), `GET /internal/coverage`, `GET /internal/sources/{source}/latest`, `GET /internal/evidence/{evidence_id}` (percent-encode `#`). Errors: `model_not_loaded` (503), `embedding_model_mismatch` (409). |
 | M11 verdict (internal) | Probes and OpenAPI. `POST /verdict` takes a `VerdictRequest` and returns the existing `Verdict` shape. The authenticated `?analysis=true` form adds scenario details. Token-protected `POST /whatif` accepts the same request and returns a score proposal or blocker. Token-protected `POST /challenge` accepts a baseline and critic-reviewed objections. [Examples and algorithms](verdict.md). |
 
 Not implemented yet: `/discover`, `/runs/{id}/answer`, `/runs/{id}/approve`, `/ideas/{id}/challenge`, `/ideas/{id}/whatif`, `/compare`, `/metrics`. The guide's endpoint names are used unchanged. The only mapping is that the guide's `GET /ideas/{id}/versions` also returns each version's latest verdict.
@@ -72,7 +75,10 @@ Application settings. Empty values count as unset. Secrets belong in the environ
 | --- | --- |
 | M1 | `IDEAXIS_GATEWAY_`: `PROFILE_URL` (setting it enables application mode), `ORCHESTRATOR_URL`, `INTERNAL_TOKEN` (secret, 32+ characters), `UPSTREAM_TIMEOUT_SECONDS`, `AUTH_`, `LOGIN_`, `VALIDATE_` and `EVENTS_RATE_LIMIT_PER_MINUTE`, `SSE_POLL_SECONDS`, `SSE_MAX_SECONDS`. |
 | M2 | `IDEAXIS_PROFILE_`: `DATABASE_URL`, `AUTH_SECRET`, `INTERNAL_TOKEN` (secrets), `REDIS_URL`, `TOKEN_TTL_SECONDS`, `PASSWORD_TIME_COST`, `PASSWORD_MEMORY_KIB`, `EVIDENCE_MODE`. |
-| M3 | `IDEAXIS_ORCHESTRATOR_`: `INTERNAL_TOKEN` (secret), `PROFILE_URL`, `VERDICT_URL`, timeouts, `RETRY_ATTEMPTS`, `RETRY_BACKOFF_SECONDS`, `CACHE_TTL_SECONDS`, `RUBRICS_VERSION`, `MAX_CONCURRENT_RUNS`, `EVIDENCE_PROVIDER` (only `mock`), `MOCK_DEFAULT_SCENARIO`, `MOCK_MARKERS_ENABLED` (default false), `RECOVERY_INTERVAL_SECONDS`, `STALE_QUEUED_SECONDS`, `STALE_RUNNING_SECONDS`. |
+| M3 | `IDEAXIS_ORCHESTRATOR_`: `INTERNAL_TOKEN` (secret), `PROFILE_URL`, `VERDICT_URL`, timeouts, `RETRY_ATTEMPTS`, `RETRY_BACKOFF_SECONDS`, `CACHE_TTL_SECONDS`, `RUBRICS_VERSION`, `MAX_CONCURRENT_RUNS`, `EVIDENCE_PROVIDER` (`mock` or `m6` for real retrieval with mock scorers), `KB_URL`, `SCOUTS_URL` (optional), `KB_TIMEOUT_SECONDS`, `EVIDENCE_MIN_ITEMS`, `MOCK_DEFAULT_SCENARIO`, `MOCK_MARKERS_ENABLED` (default false), `RECOVERY_INTERVAL_SECONDS`, `STALE_QUEUED_SECONDS`, `STALE_RUNNING_SECONDS`. |
+| M5 | `IDEAXIS_TOOLS_`: `INTERNAL_TOKEN` (secret), `TIMEOUT_SECONDS`, `MAX_RESPONSE_BYTES`, `ATTEMPTS`. Optional `IDEAXIS_TOOLS_GITHUB_TOKEN` (secret, no scopes). |
+| M4 | `IDEAXIS_SCOUTS_`: `INTERNAL_TOKEN` (secret), `TOOLS_URL`, `KB_URL`, `ON_DEMAND_MAX_RECORDS`, `TIMEOUT_SECONDS`. |
+| M6 | `IDEAXIS_KB_`: `DATABASE_URL`, `INTERNAL_TOKEN` (secrets), `MODELS_DIR`, `EMBED_THREADS`, `EMBED_BATCH`, `MIN_SIMILARITY`, `STALE_AFTER_DAYS`. |
 
 ## Planned boundaries
 
@@ -80,8 +86,7 @@ Application settings. Empty values count as unset. Secrets belong in the environ
 | --- | --- |
 | M1 | `POST /auth/register`, `POST /auth/login`; `GET/PUT /profile`; `POST /discover`, `POST /validate` return run ID; `GET /runs/{id}` and `GET /runs/{id}/events` expose status and SSE; `POST /runs/{id}/answer` and `POST /runs/{id}/approve` resume through an authorized wait. |
 | M1 | `POST /ideas/{id}/challenge`, `POST /ideas/{id}/whatif`; `GET /ideas`, `GET /ideas/{id}/versions`, `GET /compare`, and `GET /metrics`. All user-specific operations enforce ownership. |
-| M5 | Internal `POST /fetch` accepts a connector request and budget context; returns sanitized data and fetch provenance. |
-| M6 | Internal `POST /search` with date, source and niche filters returns ranked EvidenceItems. |
+| M5, M6 | Implemented in Batch 3C under `/internal/*` (see above). The guide's `POST /fetch` and `POST /search` are `POST /internal/fetch` and `POST /internal/search`, following the existing internal-route convention. |
 | M10 | Internal `POST /score` takes rubric, idea and evidence. Returns a validated DimensionScore or a typed abstention. |
 | M3 and M11 | When a user applies a what-if proposal, M3 will create a version, rerun affected scorers and call M11 with the fresh inputs. |
 | M12 | Internal `POST /check` takes claims with citations and returns supported/unsupported plus reasons per claim. |

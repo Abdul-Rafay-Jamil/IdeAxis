@@ -1,0 +1,45 @@
+# One-shot migration of the M6 ``kb`` schema (separate Alembic history from M2's migrate Job).
+# Needs the pgvector extension in the Postgres image. Delete the finished Job before re-applying.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kb-migrate
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app: kb-migrate
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: kb-migrate
+          image: ideaxis/kb:foundation
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "alembic", "-c", "alembic_kb.ini", "upgrade", "head"]
+          env:
+            - name: IDEAXIS_KB_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: kb-secrets
+                  key: database-url
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              cpu: 250m
+              memory: 192Mi

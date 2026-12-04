@@ -1,0 +1,6 @@
+﻿query_id,query,filters,card_id,title,source,published,url,text,grade,notes
+R02,Is there a tool that can automatically find bugs in my code before I push it to GitHub?,,card_70f2f92949522903,"How to monitor GitHub bounty programs automatically (n8n workflow, $50-250/issue)",devto,2026-11-18,https://dev.to/tony_cerundolotony87pis/how-to-monitor-github-bounty-programs-automatically-n8n-workflow-50-250issue-4m3d,,,
+R02,Is there a tool that can automatically find bugs in my code before I push it to GitHub?,,card_44050d5df9eda595,cli,github,2019-10-03,https://github.com/cli/cli,,,
+R04,Self-hosted password managers for small development teams.,,card_cf4122978f7caf21,Sharing Office Garden: a small self-hosted 3D virtual office for teams of 6–20,devto,2026-11-30,https://dev.to/sangln/sharing-office-garden-a-small-self-hosted-3d-virtual-office-for-teams-of-6-20-k7g,,,
+R05,How can students run large language models on laptops without powerful GPUs?,,card_61412f059188616b,pytorch,github,2016-08-13,https://github.com/pytorch/pytorch,,,
+R09,Tools for making websites usable without an internet connection.,,card_f0aae0c85d25126b,I built 133 browser tools where your files never leave your device: what I learned,devto,2026-11-30,https://dev.to/milan_bagiya_92ee0ad9be74/i-built-133-browser-tools-where-your-files-never-leave-your-device-what-i-learned-1loe,,,

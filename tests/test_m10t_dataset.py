@@ -63,7 +63,9 @@ def test_split_is_by_idea_text_and_excludes_the_golden_set() -> None:
     # The same idea text under another id must land in the same split.
     examples.append(example(999, idea="Idea number 7 for STUDENTS "))
     golden_text = "Idea number 3 for students"
-    kept, excluded = assign_splits(examples, 0.2, {"idea_5"}, {golden_text})
+    # These synthetic texts differ only by a number, so the lexical variant check (tested in
+    # test_human_labels) would treat them all as variants; threshold 1.0 keeps exact matching.
+    kept, excluded = assign_splits(examples, 0.2, {"idea_5"}, {golden_text}, threshold=1.0)
     assert excluded == 2
     ids = {e.idea_id for e in kept}
     assert "idea_5" not in ids and "idea_3" not in ids
@@ -71,7 +73,7 @@ def test_split_is_by_idea_text_and_excludes_the_golden_set() -> None:
     assert split_of["idea_7"] == split_of["idea_999"]
     dev = sum(1 for e in kept if e.split == "dev")
     assert 20 < dev < 60  # roughly 20 percent, deterministic
-    again, _ = assign_splits(examples, 0.2, {"idea_5"}, {golden_text})
+    again, _ = assign_splits(examples, 0.2, {"idea_5"}, {golden_text}, threshold=1.0)
     assert [e.split for e in again] == [e.split for e in kept]
 
 

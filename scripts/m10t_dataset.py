@@ -17,6 +17,7 @@ import csv
 import hashlib
 import json
 import random
+import re
 import unicodedata
 from collections import Counter
 from collections.abc import Iterable, Sequence
@@ -60,25 +61,84 @@ def fingerprint(text: str) -> str:
     return hashlib.sha256(" ".join(folded.split()).encode()).hexdigest()
 
 
+_STOPWORDS = frozenset(
+    "a an and app application for from in into is it of on or so that the their them they this "
+    "to tool using which who with without when where each can will your our my".split()
+)
+
+
+def _content_tokens(text: str) -> set[str]:
+    folded = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().casefold()
+    words = re.findall(r"[a-z0-9]+", folded)
+    # A crude stem (plural and -ing/-ed endings) so "quizzes"/"quiz" and "turns"/"turning" meet.
+    stems = {re.sub(r"(ing|ed|es|s)$", "", w) if len(w) > 4 else w for w in words}
+    return {w for w in stems if w not in _STOPWORDS}
+
+
+def _trigrams(text: str) -> set[str]:
+    folded = " ".join(sorted(_content_tokens(text)))
+    return {folded[i : i + 3] for i in range(max(0, len(folded) - 2))}
+
+
+def similarity(a: str, b: str) -> float:
+    """Lexical closeness of two idea texts, 0 to 1: the larger of word and trigram Jaccard.
+
+    It catches reworded copies and close variants that share most content words. It does not
+    catch a paraphrase that shares no wording; those must be listed as variants by hand.
+    """
+
+    def jaccard(x: set[str], y: set[str]) -> float:
+        return len(x & y) / len(x | y) if x and y else 0.0
+
+    return max(jaccard(_content_tokens(a), _content_tokens(b)), jaccard(_trigrams(a), _trigrams(b)))
+
+
+NEAR_DUPLICATE = 0.5  # rewordings scored 0.5-0.9 in calibration; unrelated ideas at most 0.19
+REVIEW_BAND = 0.2  # from here up to the threshold, a human decides (paraphrases can sit here)
+
+
+def review_candidates(
+    examples: Sequence[TrainingExample], protected: Iterable[str], threshold: float
+) -> list[dict[str, Any]]:
+    """Training ideas that are not excluded automatically but resemble a protected idea."""
+    texts = list(protected)
+    found: dict[str, dict[str, Any]] = {}
+    for example in examples:
+        text = example.request.idea_text
+        best = max((similarity(text, t) for t in texts), default=0.0)
+        if REVIEW_BAND <= best < threshold:
+            found[example.idea_id] = {"idea_id": example.idea_id, "similarity": round(best, 3)}
+    return sorted(found.values(), key=lambda row: -row["similarity"])
+
+
 def assign_splits(
     examples: Sequence[TrainingExample],
     dev_share: float,
     golden_ids: set[str],
     golden_texts: set[str],
+    threshold: float = NEAR_DUPLICATE,
 ) -> tuple[list[TrainingExample], int]:
-    """Deterministic split by idea text, after dropping every golden-set idea.
+    """Deterministic split by idea text, after dropping every protected idea and its variants.
 
-    All dimensions of one idea, and any idea whose text matches another's, share a split, so dev
-    ideas are never seen in training. Returns the kept examples and the number excluded.
+    Protected ideas are the golden verdict set and the model-selection dev set. An example is
+    dropped when its idea id is protected, its normalised text matches, or it is lexically
+    close (``similarity >= threshold``) to a protected text. All dimensions of one idea, and any
+    idea whose text matches another's, share a split, so dev ideas are never seen in training.
+    Returns the kept examples and the number excluded.
     """
     if not 0 < dev_share < 1:
         raise ValueError("dev_share must be between 0 and 1")
     golden_prints = {fingerprint(t) for t in golden_texts}
     kept: list[TrainingExample] = []
     excluded = 0
+    verdicts: dict[str, bool] = {}
     for example in examples:
         key = fingerprint(example.request.idea_text)
-        if example.idea_id in golden_ids or key in golden_prints:
+        if key not in verdicts:
+            verdicts[key] = key in golden_prints or any(
+                similarity(example.request.idea_text, t) >= threshold for t in golden_texts
+            )
+        if example.idea_id in golden_ids or verdicts[key]:
             excluded += 1
             continue
         bucket = int(hashlib.sha256(key.encode()).hexdigest()[:8], 16) / 0xFFFFFFFF
@@ -232,6 +292,17 @@ def apply_review(
     return [by_id[e.example_id] for e in examples], outcome
 
 
+def protected_ideas(data: dict[str, Any]) -> tuple[set[str], set[str]]:
+    """Ids and texts from a golden exclusion file or an ideas file (``{"ideas": [...]}``)."""
+    ids = set(data.get("idea_ids", []))
+    texts = set(data.get("idea_texts", []))
+    for idea in data.get("ideas", []):
+        ids.add(idea["id"])
+        texts.add(idea["text"])
+        texts.update(idea.get("variants", []))
+    return ids, texts
+
+
 def outside_repo(path: Path) -> Path:
     resolved = path.resolve()
     if ROOT in (resolved, *resolved.parents):
@@ -252,6 +323,14 @@ def main(argv: Sequence[str] | None = None) -> None:
         action="store_true",
         help="state explicitly that no labelled verdict set exists yet (recorded in the output)",
     )
+    p.add_argument(
+        "--exclude",
+        type=Path,
+        action="append",
+        default=[],
+        help="other protected ideas, e.g. eval/m10/dev-ideas.json (repeatable)",
+    )
+    p.add_argument("--similarity", type=float, default=NEAR_DUPLICATE)
     p.add_argument("--dev-share", type=float, default=0.2)
     p.add_argument("--out", type=Path, required=True)
     p = sub.add_parser("export")
@@ -276,17 +355,24 @@ def main(argv: Sequence[str] | None = None) -> None:
         return
     out = outside_repo(args.out)
     if args.command == "split":
-        golden: dict[str, list[str]] = {"idea_ids": [], "idea_texts": []}
-        if args.golden:
-            golden |= json.loads(args.golden.read_text(encoding="utf-8"))
-        elif not args.no_golden_set_yet:
+        if not args.golden and not args.no_golden_set_yet:
             raise SystemExit("Pass --golden so the labelled verdict set is never trained on.")
-        kept, excluded = assign_splits(
-            examples, args.dev_share, set(golden["idea_ids"]), set(golden["idea_texts"])
-        )
+        ids: set[str] = set()
+        texts: set[str] = set()
+        for path in [*([args.golden] if args.golden else []), *args.exclude]:
+            more_ids, more_texts = protected_ideas(json.loads(path.read_text(encoding="utf-8")))
+            ids |= more_ids
+            texts |= more_texts
+        kept, excluded = assign_splits(examples, args.dev_share, ids, texts, args.similarity)
         out.write_text(dump(kept), encoding="utf-8")
-        report = {"golden_set": "given" if args.golden else "none exists yet"}
-        print(json.dumps(report | {"excluded_golden": excluded} | coverage(kept), indent=2))
+        report = {
+            "golden_set": "given" if args.golden else "none exists yet",
+            "other_protected_files": [p.name for p in args.exclude],
+            "similarity_threshold": args.similarity,
+            # Decide each by hand; list real variants in the golden/dev file and split again.
+            "review_for_paraphrase": review_candidates(kept, texts, args.similarity),
+        }
+        print(json.dumps(report | {"excluded_protected": excluded} | coverage(kept), indent=2))
     elif args.command == "export":
         records = export(examples, args.split, set(args.origins.split(",")))
         out.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")

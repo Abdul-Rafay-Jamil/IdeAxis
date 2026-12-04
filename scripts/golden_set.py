@@ -20,13 +20,14 @@ Worksheets and the evidence pack quote third-party text and are written outside 
 import argparse
 import asyncio
 import csv
+import hashlib
 import json
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, ValidationError, model_validator
 
 from scripts.evaluate_verdicts import CalibrationSet, CaseKind
 from scripts.m10t_dataset import (
@@ -43,11 +44,21 @@ from shared.schemas.verdict import Decision, Dimension, VerdictRequest
 SCHEMA = "ideaxis.golden-labels/1"
 DIMENSIONS = [d.value for d in Dimension]
 CONTEXT_COLUMNS = ["case_id", "idea_text", "profile", "evidence_context"]
-REVIEWER_COLUMNS = [
-    "reviewer", "labelled_blind",
-    *(f"score_{d}" for d in DIMENSIONS),
-    "expected_confidence", "evidence_gate", "feasibility_gate", "risk_blocker",
-    "duplicate_product", "expected_verdict", "borderline", "reasoning", "reconciliation_note",
+# Guide section 10 asks for "a human verdict for each" case and a note of who labelled what.
+# Those four columns are the COMPULSORY judgment. Everything prefixed opt_ is our optional
+# extra: it explains a disagreement or a wrong M11 verdict, but no requirement asks for it.
+REQUIRED_COLUMNS = ["reviewer", "labelled_blind", "expected_verdict", "reasoning"]
+OPTIONAL_COLUMNS = [
+    *(f"opt_score_{d}" for d in DIMENSIONS),
+    "opt_confidence", "opt_evidence_gate", "opt_feasibility_gate", "opt_risk_blocker",
+    "opt_duplicate_product", "opt_borderline",
+]  # fmt: skip
+# Filled only in the reconciliation sheet, signed by both handles joined with "+".
+REVIEWER_COLUMNS = [*REQUIRED_COLUMNS, *OPTIONAL_COLUMNS, "reconciliation_note"]
+SLOT_COLUMNS = [
+    "case_id", "split", "kind", "intended_verdict", "must_exercise", "author",
+    "idea_text", "skills", "hours_per_week", "weeks_available", "team_size", "compute", "goal",
+    "interests", "source", "variants",
 ]  # fmt: skip
 _YES, _NO = {"yes", "y", "true"}, {"no", "n", "false"}
 
@@ -94,6 +105,98 @@ def load_cases(path: Path) -> GoldenCases:
     return GoldenCases.model_validate_json(path.read_bytes())
 
 
+# The coverage plan for ONE split (12 cases). The golden set is two such splits, tuning and
+# holdout: 24 cases, 6 per verdict class except NO-GO (8) and INSUFFICIENT (4). It covers each
+# of the four hard gates once per split and two borderline cases per split. "intended_verdict"
+# is the authors' design intent for coverage, never a label: the independent human labels
+# decide, and the labellers never see it.
+SPLIT_PLAN: list[tuple[str, str, str]] = [
+    ("clear_go", "GO",
+     "strong evidence (3+ sources, 2+ platforms) and a build that fits the hours with margin"),
+    ("borderline", "GO",
+     "weighted score near T_go 70, or GO that flips to PIVOT under the sensitivity check"),
+    ("clear_go", "GO",
+     "a different goal and team size than the other GO cases (course project or team of 3-4)"),
+    ("clear_pivot", "PIVOT", "one clearly weakest dimension that the card can name; gates pass"),
+    ("clear_pivot", "PIVOT",
+     "one dimension below the 1.5 floor although the weighted score is above T_no"),
+    ("borderline", "PIVOT", "weighted score near T_no 50, where PIVOT or NO-GO can be argued"),
+    ("clear_no_go", "NO-GO",
+     "FEASIBILITY gate: the build needs more hours than the student has"),
+    ("clear_no_go", "NO-GO", "RISK gate: a named legal, privacy or safety blocker"),
+    ("clear_no_go", "NO-GO",
+     "DUPLICATE gate: an existing product with the same core features for the same users"),
+    ("clear_no_go", "NO-GO", "score below T_no 50 with every hard gate passing"),
+    ("thin_evidence", "INSUFFICIENT_EVIDENCE",
+     "EVIDENCE gate: fewer than 3 independent sources or fewer than 2 platforms"),
+    ("thin_evidence", "INSUFFICIENT_EVIDENCE", "gates pass but overall confidence is below 0.5"),
+]  # fmt: skip
+
+
+def plan_rows() -> list[dict[str, str]]:
+    """The blank slot sheet: one row per planned case. Authors fill the right-hand columns."""
+    rows = []
+    for s, split in enumerate(("tuning", "holdout")):
+        for i, (kind, verdict, exercise) in enumerate(SPLIT_PLAN):
+            planned = {
+                "case_id": f"g{s * len(SPLIT_PLAN) + i + 1:02d}", "split": split, "kind": kind,
+                "intended_verdict": verdict, "must_exercise": exercise,
+                "author": ("momin", "rafay")[i % 2],
+            }  # fmt: skip
+            rows.append(planned | dict.fromkeys(SLOT_COLUMNS[len(planned) :], ""))
+    return rows
+
+
+def _list(value: str, sep: str) -> list[str]:
+    return [part.strip() for part in value.split(sep) if part.strip()]
+
+
+def cases_from_slots(
+    rows: Iterable[dict[str, str]], dataset_id: str = "golden-v1"
+) -> tuple[dict[str, Any], list[str], list[str]]:
+    """Validate filled slot rows into a case file. Returns it, errors and unfilled case ids.
+
+    A row counts as filled when ``idea_text`` is not blank. Lists use ``;`` (skills,
+    interests) and ``|`` (variants). ``source`` is required: say who wrote the idea, and if an
+    AI assistant drafted it, say that.
+    """
+    cases: list[dict[str, Any]] = []
+    errors: list[str] = []
+    unfilled: list[str] = []
+    for row in rows:
+        case_id = row.get("case_id", "").strip()
+        if not row.get("idea_text", "").strip():
+            unfilled.append(case_id)
+            continue
+        try:
+            case = {
+                "case_id": case_id, "kind": row["kind"].strip(), "split": row["split"].strip(),
+                "idea_text": row["idea_text"].strip(), "source": row.get("source", "").strip(),
+                "variants": _list(row.get("variants", ""), "|"),
+                "profile": {
+                    "skills": _list(row.get("skills", ""), ";"),
+                    "hours_per_week": float(row["hours_per_week"]),
+                    "weeks_available": int(row["weeks_available"]),
+                    "team_size": int(row["team_size"]),
+                    "compute": row["compute"].strip(), "goal": row["goal"].strip(),
+                    "interests": _list(row.get("interests", ""), ";"),
+                },
+            }  # fmt: skip
+            GoldenCase.model_validate(case)
+        except ValidationError as exc:
+            problems = "; ".join(
+                f"{'.'.join(str(p) for p in e['loc']) or 'case'}: {e['msg']}"[:160]
+                for e in exc.errors()[:4]
+            )
+            errors.append(f"{case_id}: {problems}")
+            continue
+        except (KeyError, ValueError) as exc:
+            errors.append(f"{case_id}: {exc}")
+            continue
+        cases.append(case)
+    return {"schema_version": 1, "dataset_id": dataset_id, "cases": cases}, errors, unfilled
+
+
 def balance(cases: GoldenCases) -> dict[str, Any]:
     return {
         "cases": len(cases.cases),
@@ -128,9 +231,15 @@ def _profile_text(profile: dict[str, Any]) -> str:
 def sheet_rows(
     cases: GoldenCases, evidence: dict[str, list[dict[str, str]]]
 ) -> list[dict[str, str]]:
-    """One blank row per case. The tool never fills a reviewer column."""
+    """One blank row per case. The tool never fills a reviewer column.
+
+    Rows come in a fixed pseudo-random order, not plan order, so the position of a case does
+    not hint at which situation it was written to exercise. Case ids still identify the plan;
+    labellers must not look them up.
+    """
     rows = []
-    for case in cases.cases:
+    shuffled = sorted(cases.cases, key=lambda c: hashlib.sha256(c.case_id.encode()).hexdigest())
+    for case in shuffled:
         items = evidence.get(case.case_id, [])
         context = "\n".join(f"[{e['evidence_id']}] ({e['source']}) {e['quote']}" for e in items)
         rows.append(
@@ -156,47 +265,58 @@ def _flag(value: str, field: str, default: bool | None = None) -> bool:
     raise ValueError(f"{field} must be yes or no")
 
 
-def _gate(value: str, field: str) -> str:
+def _gate(value: str, field: str) -> str | None:
     folded = value.strip().casefold()
+    if not folded:
+        return None
     if folded not in {"pass", "fail"}:
         raise ValueError(f"{field} must be pass or fail")
     return folded
 
 
 def parse_label(row: dict[str, str]) -> tuple[dict[str, Any], list[str]]:
-    """Validate one reviewer row. Returns the label and consistency warnings (not errors)."""
-    verdict = Decision(row["expected_verdict"].strip().upper().replace(" ", "_"))
-    scores: dict[str, float | None] = {}
-    for d in DIMENSIONS:
-        raw = row.get(f"score_{d}", "").strip()
-        value = float(raw) if raw else None
-        if value is not None and (not 0 <= value <= 5 or (value * 2) % 1):
-            raise ValueError(f"score_{d} must be 0 to 5 in steps of 0.5")
-        scores[d] = value
-    if verdict is not Decision.INSUFFICIENT_EVIDENCE and None in scores.values():
-        raise ValueError("all six scores are required unless the verdict is INSUFFICIENT_EVIDENCE")
-    raw_conf = row.get("expected_confidence", "").strip()
-    confidence = float(raw_conf) if raw_conf else None
-    if confidence is not None and not 0 <= confidence <= 1:
-        raise ValueError("expected_confidence must be between 0 and 1")
+    """Validate one reviewer row. Returns the label and consistency warnings (not errors).
+
+    Compulsory: reviewer, labelled_blind, expected_verdict, reasoning. Every ``opt_`` cell may
+    stay blank; a filled one is validated, and gate and verdict contradictions only warn.
+    """
+    try:
+        verdict = Decision(row["expected_verdict"].strip().upper().replace(" ", "_"))
+    except ValueError:
+        raise ValueError(
+            "expected_verdict must be GO, PIVOT, NO-GO or INSUFFICIENT_EVIDENCE"
+        ) from None
     if not row.get("reasoning", "").strip():
         raise ValueError("reasoning is required")
     if not _flag(row.get("labelled_blind", ""), "labelled_blind"):
         raise ValueError("labelled_blind must be yes: label before seeing the other label or M11")
+    scores: dict[str, float | None] = {}
+    for d in DIMENSIONS:
+        raw = row.get(f"opt_score_{d}", "").strip()
+        value = float(raw) if raw else None
+        if value is not None and (not 0 <= value <= 5 or (value * 2) % 1):
+            raise ValueError(f"opt_score_{d} must be 0 to 5 in steps of 0.5")
+        scores[d] = value
+    raw_conf = row.get("opt_confidence", "").strip()
+    confidence = float(raw_conf) if raw_conf else None
+    if confidence is not None and not 0 <= confidence <= 1:
+        raise ValueError("opt_confidence must be between 0 and 1")
     gates: dict[str, str | None] = {
-        "evidence": _gate(row["evidence_gate"], "evidence_gate"),
-        "feasibility": _gate(row["feasibility_gate"], "feasibility_gate"),
-        "risk_blocker": row.get("risk_blocker", "").strip() or None,
-        "duplicate_product": row.get("duplicate_product", "").strip() or None,
+        "evidence": _gate(row.get("opt_evidence_gate", ""), "opt_evidence_gate"),
+        "feasibility": _gate(row.get("opt_feasibility_gate", ""), "opt_feasibility_gate"),
+        "risk_blocker": row.get("opt_risk_blocker", "").strip() or None,
+        "duplicate_product": row.get("opt_duplicate_product", "").strip() or None,
     }
     label: dict[str, Any] = {
         "reviewer": row["reviewer"].strip(),
-        "scores": scores,
-        "confidence": confidence,
-        "gates": gates,
         "verdict": verdict.value,
-        "borderline": _flag(row.get("borderline", ""), "borderline", default=False),
         "reasoning": row["reasoning"].strip()[:1500],
+        "optional": {
+            "scores": scores,
+            "confidence": confidence,
+            "gates": gates,
+            "borderline": _flag(row.get("opt_borderline", ""), "opt_borderline", default=False),
+        },
     }
     warnings = []
     if gates["evidence"] == "fail" and verdict is not Decision.INSUFFICIENT_EVIDENCE:
@@ -369,6 +489,12 @@ def _read(path: Path) -> list[dict[str, str]]:
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("slots", help="write the blank 24-slot sheet that authors fill in")
+    p.add_argument("--out", type=Path, required=True)
+    p = sub.add_parser("import-slots", help="validate a filled slot sheet into cases.json")
+    p.add_argument("slots", type=Path)
+    p.add_argument("--dataset-id", default="golden-v1")
+    p.add_argument("--out", type=Path, required=True)
     p = sub.add_parser("check")
     p.add_argument("cases", type=Path)
     p.add_argument("--against", type=Path, action="append", default=[])
@@ -403,6 +529,30 @@ def main(argv: Sequence[str] | None = None) -> None:
         dataset = to_calibration(labels, inputs, args.split)
         outside_repo(args.out).write_text(dataset.model_dump_json(indent=2), encoding="utf-8")
         print(f"{len(dataset.cases)} {args.split} case(s) -> {args.out}")
+        return
+    if args.command == "slots":
+        with args.out.open("w", encoding="utf-8-sig", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=SLOT_COLUMNS)
+            writer.writeheader()
+            writer.writerows(plan_rows())
+        print(f"{len(plan_rows())} blank slots -> {args.out}")
+        return
+    if args.command == "import-slots":
+        with args.slots.open(encoding="utf-8-sig", newline="") as handle:
+            data, errors, unfilled = cases_from_slots(csv.DictReader(handle), args.dataset_id)
+        for line in errors:
+            print("error:", line)
+        if errors:
+            raise SystemExit(f"{len(errors)} slot(s) need fixing; nothing written.")
+        try:
+            GoldenCases.model_validate(data)  # distinct ideas; holdout never a variant of tuning
+        except ValueError as exc:
+            raise SystemExit(f"error: {exc}") from None
+        args.out.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        filled = len(data["cases"])
+        print(f"{filled} of {filled + len(unfilled)} slots filled -> {args.out}")
+        if unfilled:
+            print("still empty:", ", ".join(unfilled))
         return
     cases = load_cases(args.cases)
     if args.command == "check":

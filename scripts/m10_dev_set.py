@@ -1,18 +1,26 @@
 """Blind human labels for the M10 model-selection development set (not the golden verdict set).
 
-Each developer labels the exact M10 requests in a dev bundle without seeing any model output:
+Two private files per developer, built from the exact M10 requests in a dev bundle. Neither
+shows any model output:
+
+* ``brief``: one read-only Markdown file with the six rubrics once, then each idea with its
+  profile, its evidence (read once) and the dimensions to judge.
+* ``sheet``: one CSV row per IDEA (not per request) with one cell per dimension.
 
     python -m scripts.m10_kaggle_bundle --ideas eval/m10/dev-ideas.json \
         --name ideaxis-m10-dev-bundle --out E:/ideaxis-artifacts/m10/dev
+    python -m scripts.m10_dev_set brief E:/.../ideaxis-m10-dev-bundle.zip --out E:/.../dev-brief.md
     python -m scripts.m10_dev_set sheet E:/.../ideaxis-m10-dev-bundle.zip \
         --out E:/.../dev-<handle>.csv
     python -m scripts.m10_dev_set apply E:/.../ideaxis-m10-dev-bundle.zip \
         E:/.../dev-momin.csv E:/.../dev-rafay.csv [--reconciled E:/.../dev-reconciled.csv] \
         --out eval/m10/dev-labels.json
 
-Sheets hold third-party evidence excerpts, so they are written OUTSIDE Git. The labels file
-holds request keys, scores, ids, handles and short reasons only, so it may be committed; keep
-reasons free of quotes from the evidence.
+Every dimension of one idea sees the same evidence (checked on the bundle). A dimension that the
+scorers never send to the model, because no evidence was retrieved for the idea, is pre-marked
+``n/a`` and is not judged. The brief and sheets hold third-party excerpts, so they are written
+OUTSIDE Git. The labels file holds request keys, scores, handles and short notes only, so it
+may be committed; keep notes free of quotes from the evidence.
 
 Target policy (documented in docs/architecture/model-selection.md): two labels that agree on
 abstention and lie within 0.5 give ``agreed`` and the mean score; one label gives ``single``;
@@ -31,104 +39,164 @@ from typing import Any
 
 from scripts.m10_benchmark_report import load_bundle_rows
 from scripts.m10t_dataset import outside_repo
-from shared.schemas.inference import Extra, ModelScoreRequest
+from shared.schemas.inference import ModelScoreRequest
+from shared.schemas.verdict import Dimension
 
-SCHEMA = "ideaxis.m10.dev-labels/1"
-CONTEXT_COLUMNS = [
-    "request_key", "idea_id", "agent", "dimension", "idea_text", "profile", "features",
-    "rubric", "evidence", "gate_fields_asked",
-]  # fmt: skip
-REVIEWER_COLUMNS = [
-    "reviewer", "expected_abstain", "expected_score", "expected_confidence",
-    "relevant_evidence_ids", "expected_build_hours", "expected_blocker",
-    "expected_duplicate_evidence_id", "evidence_situation", "reason",
-]  # fmt: skip
+SCHEMA = "ideaxis.m10.dev-labels/2"
+DIMENSIONS = [d.value for d in Dimension]
+CONTEXT_COLUMNS = ["idea_id", "idea_text", "profile"]
+# Compulsory: reviewer, labelled_blind and one cell per asked dimension. Optional: opt_*.
+REVIEWER_COLUMNS = ["reviewer", "labelled_blind", *DIMENSIONS, "opt_evidence_situation", "opt_note"]
 SITUATIONS = {"strong", "weak", "conflicting", "insufficient", "none"}
-_YES, _NO = {"yes", "y", "true"}, {"no", "n", "false"}
+NOT_ASKED = "n/a"
+_YES = {"yes", "y", "true"}
+
+
+def _profile(request: ModelScoreRequest) -> str:
+    p = request.profile
+    return (
+        f"skills={', '.join(p.skills) or 'none'}; {p.hours_per_week:g} h/week x "
+        f"{p.weeks_available} weeks; team {p.team_size}; {p.compute.value}; goal {p.goal.value}; "
+        f"interests={', '.join(p.interests) or 'none'}"
+    )
+
+
+def _by_idea(bundle: Sequence[dict[str, Any]]) -> dict[str, list[tuple[str, ModelScoreRequest]]]:
+    """Requests grouped by idea, in bundle order, as (request_key, request)."""
+    ideas: dict[str, list[tuple[str, ModelScoreRequest]]] = {}
+    for item in bundle:
+        request = ModelScoreRequest.model_validate(item["request"])
+        ideas.setdefault(str(item["probe"]), []).append((str(item["request_key"]), request))
+    for idea_id, requests in ideas.items():
+        if len({tuple(e.evidence_id for e in r.evidence) for _, r in requests}) != 1:
+            raise ValueError(f"{idea_id}: dimensions differ in evidence; use a per-request sheet")
+    return ideas
 
 
 def sheet_rows(bundle: Sequence[dict[str, Any]]) -> list[dict[str, str]]:
-    """One row per request with everything a reviewer needs. Reviewer columns stay blank."""
+    """One row per idea. Reviewer cells are blank, except ``n/a`` for dimensions not asked."""
     rows = []
-    for item in bundle:
-        r = ModelScoreRequest.model_validate(item["request"])
-        p = r.profile
-        rows.append(
-            {
-                "request_key": str(item["request_key"]),
-                "idea_id": str(item["probe"]),
-                "agent": r.agent,
-                "dimension": r.dimension.value,
-                "idea_text": r.idea_text,
-                "profile": (
-                    f"skills={', '.join(p.skills)}; {p.hours_per_week:g} h/week x "
-                    f"{p.weeks_available} weeks; team {p.team_size}; {p.compute.value}; "
-                    f"goal {p.goal.value}"
-                ),
-                "features": "; ".join(f"{k}={v:g}" for k, v in sorted(r.features.items())),
-                "rubric": f"{r.rubric.question} | "
-                + " | ".join(f"{k}: {v}" for k, v in sorted(r.rubric.anchors.items())),
-                "evidence": "\n".join(
-                    f"[{e.evidence_id}] ({e.source}) {e.quote}" for e in r.evidence
-                )
-                or "(no evidence supplied)",
-                "gate_fields_asked": " ".join(x.value for x in r.extras),
-            }
-            | dict.fromkeys(REVIEWER_COLUMNS, "")
-        )
+    for idea_id, requests in _by_idea(bundle).items():
+        asked = {r.dimension.value for _, r in requests}
+        first = requests[0][1]
+        row = {"idea_id": idea_id, "idea_text": first.idea_text, "profile": _profile(first)}
+        row |= dict.fromkeys(REVIEWER_COLUMNS, "")
+        row |= {d: "" if d in asked else NOT_ASKED for d in DIMENSIONS}
+        rows.append(row)
     return rows
 
 
-def _flag(value: str, field: str) -> bool:
+def brief(bundle: Sequence[dict[str, Any]]) -> str:
+    """The read-only reading material: rubrics once, then each idea with its evidence once."""
+    ideas = _by_idea(bundle)
+    rubrics: dict[str, ModelScoreRequest] = {}
+    for requests in ideas.values():
+        for _, r in requests:
+            rubrics.setdefault(r.dimension.value, r)
+    lines = [
+        "# M10 dev set: reading brief (PRIVATE: quotes third-party text, keep outside Git)",
+        "",
+        "Judge every idea and dimension from the supplied evidence and the profile only. Scores "
+        "are 0 to 5 in steps of 0.5, higher is better for the student. Write `abstain` when no "
+        "supplied evidence bears on the dimension at all. This brief shows no model output.",
+        "",
+        "## Rubrics",
+    ]
+    for dim in DIMENSIONS:
+        if dim not in rubrics:
+            continue
+        rubric = rubrics[dim].rubric
+        lines += ["", f"### {dim} ({rubric.version})", f"{rubric.question}", ""]
+        lines += [f"- **{level}**: {text}" for level, text in sorted(rubric.anchors.items())]
+        lines += [f"- *note*: {g}" for g in rubric.guidance]
+    lines += ["", "## Ideas"]
+    for idea_id, requests in ideas.items():
+        first = requests[0][1]
+        asked = [r.dimension.value for _, r in requests]
+        lines += [
+            "",
+            f"### {idea_id}",
+            f"**Idea:** {first.idea_text}",
+            f"**Profile:** {_profile(first)}",
+            f"**Judge:** {', '.join(asked)}"
+            + ("" if len(asked) == 6 else "  (others are `n/a`: no evidence was retrieved)"),
+            "",
+            f"**Evidence ({len(first.evidence)}):**" if first.evidence else "**Evidence:** none",
+        ]
+        lines += [f"- [{e.evidence_id}] ({e.source}) {e.quote}" for e in first.evidence]
+        features = [
+            f"{r.dimension.value}: "
+            + ", ".join(f"{k}={v:g}" for k, v in sorted(r.features.items()))
+            for _, r in requests
+            if r.features
+        ]
+        if features:
+            lines += ["", "**Computed features (from code, not a model):**"]
+            lines += [f"- {f}" for f in features]
+    return "\n".join(lines) + "\n"
+
+
+def _cell(value: str, dimension: str) -> tuple[bool, float | None]:
+    """(abstain, score) from one dimension cell."""
     folded = value.strip().casefold()
-    if folded in _YES:
-        return True
-    if folded in _NO:
-        return False
-    raise ValueError(f"{field} must be yes or no, not {value!r}")
+    if folded == "abstain":
+        return True, None
+    try:
+        score = float(folded)
+    except ValueError:
+        raise ValueError(f"{dimension}: write a number 0-5 (steps of 0.5) or abstain") from None
+    if not 0 <= score <= 5 or (score * 2) % 1:
+        raise ValueError(f"{dimension}: score must be 0 to 5 in steps of 0.5")
+    return False, score
 
 
-def _float(value: str) -> float | None:
-    return float(value) if value.strip() else None
-
-
-def parse_label(row: dict[str, str], request: ModelScoreRequest) -> dict[str, Any]:
-    """Validate one filled reviewer row against the request it labels."""
-    abstain = _flag(row["expected_abstain"], "expected_abstain")
-    score = _float(row["expected_score"])
-    confidence = _float(row.get("expected_confidence", ""))
-    if abstain and score is not None:
-        raise ValueError("an abstaining label has no score")
-    if not abstain and (score is None or not 0 <= score <= 5 or (score * 2) % 1):
-        raise ValueError("expected_score must be 0 to 5 in steps of 0.5")
-    if confidence is not None and not 0 <= confidence <= 1:
-        raise ValueError("expected_confidence must be between 0 and 1")
-    supplied = {e.evidence_id for e in request.evidence}
-    ids = row.get("relevant_evidence_ids", "").split()
-    if unknown := [i for i in ids if i not in supplied]:
-        raise ValueError(f"relevant_evidence_ids were not supplied: {', '.join(unknown)}")
-    situation = row.get("evidence_situation", "").strip().casefold() or "none"
-    if situation not in SITUATIONS:
-        raise ValueError(f"evidence_situation must be one of {sorted(SITUATIONS)}")
-    label: dict[str, Any] = {
-        "reviewer": row["reviewer"].strip(),
-        "abstain": abstain,
-        "score": score,
-        "confidence": confidence,
-        "evidence_ids": ids,
-        "evidence_situation": situation,
-        "reason": row.get("reason", "").strip()[:600],
-    }
-    if Extra.BUILD_HOURS in request.extras:
-        label["estimated_build_hours"] = _float(row.get("expected_build_hours", ""))
-    if Extra.BLOCKER in request.extras:
-        label["legal_or_safety_blocker"] = row.get("expected_blocker", "").strip() or None
-    if Extra.DUPLICATE in request.extras:
-        dup = row.get("expected_duplicate_evidence_id", "").strip() or None
-        if dup is not None and dup not in supplied:
-            raise ValueError("expected_duplicate_evidence_id was not supplied")
-        label["duplicate_evidence_id"] = dup
-    return label
+def expand(
+    bundle: Sequence[dict[str, Any]], rows: Iterable[dict[str, str]]
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """Turn filled idea rows into per-request labels. Blank reviewer rows are skipped."""
+    ideas = _by_idea(bundle)
+    labels: list[dict[str, Any]] = []
+    errors: list[str] = []
+    for row in rows:
+        reviewer = row.get("reviewer", "").strip()
+        if not reviewer:
+            continue  # not labelled yet
+        idea_id = row.get("idea_id", "")
+        if idea_id not in ideas:
+            errors.append(f"{idea_id}: not in this bundle")
+            continue
+        if row.get("labelled_blind", "").strip().casefold() not in _YES:
+            errors.append(f"{idea_id} ({reviewer}): labelled_blind must be yes")
+            continue
+        situation = row.get("opt_evidence_situation", "").strip().casefold()
+        if situation and situation not in SITUATIONS:
+            errors.append(f"{idea_id} ({reviewer}): opt_evidence_situation must be one of "
+                          f"{sorted(SITUATIONS)}")  # fmt: skip
+            continue
+        asked = {r.dimension.value: key for key, r in ideas[idea_id]}
+        stray = [d for d in DIMENSIONS if d not in asked and row.get(d, "").strip() != NOT_ASKED]
+        if stray:
+            errors.append(f"{idea_id} ({reviewer}): {', '.join(stray)} is not asked; leave n/a")
+            continue
+        problems: list[str] = []
+        parsed: list[dict[str, Any]] = []
+        for dim, key in asked.items():
+            try:
+                abstain, score = _cell(row.get(dim, ""), dim)
+            except ValueError as exc:
+                problems.append(str(exc))
+                continue
+            parsed.append({
+                "request_key": key, "idea_id": idea_id, "dimension": dim, "reviewer": reviewer,
+                "abstain": abstain, "score": score, "confidence": None,
+                "evidence_situation": situation or "none",
+                "reason": row.get("opt_note", "").strip()[:600],
+            })  # fmt: skip
+        if problems:
+            errors.append(f"{idea_id} ({reviewer}): " + "; ".join(problems))
+        else:
+            labels += parsed
+    return labels, errors
 
 
 def _target(labels: list[dict[str, Any]], status: str) -> dict[str, Any]:
@@ -146,41 +214,31 @@ def combine(
     sheets: Iterable[Iterable[dict[str, str]]],
     reconciled: Iterable[dict[str, str]] = (),
 ) -> tuple[dict[str, Any], list[str]]:
-    """Merge filled sheets into the labels file. Returns it and the row errors found."""
+    """Merge filled idea sheets into the labels file. Returns it and the row errors found."""
     requests = {
         str(b["request_key"]): (b, ModelScoreRequest.model_validate(b["request"])) for b in bundle
     }
     by_key: dict[str, list[dict[str, Any]]] = {}
     errors: list[str] = []
     for sheet in sheets:
-        for row in sheet:
-            if not row.get("reviewer", "").strip():
-                continue  # not labelled yet
-            key = row.get("request_key", "")
-            if key not in requests:
-                errors.append(f"{key}: not in this bundle (evidence changed?)")
-                continue
-            try:
-                label = parse_label(row, requests[key][1])
-            except ValueError as exc:
-                errors.append(f"{key} ({row['reviewer']}): {exc}")
-                continue
-            existing = by_key.setdefault(key, [])
+        labels, found = expand(bundle, sheet)
+        errors += found
+        for label in labels:
+            existing = by_key.setdefault(label["request_key"], [])
             if any(x["reviewer"] == label["reviewer"] for x in existing):
-                errors.append(f"{key}: {label['reviewer']} labelled it twice")
+                errors.append(f"{label['idea_id']}: {label['reviewer']} labelled it twice")
                 continue
             existing.append(label)
     final: dict[str, dict[str, Any]] = {}
-    for row in reconciled:
-        key, reviewer = row.get("request_key", ""), row.get("reviewer", "").strip()
-        if key in requests and reviewer:
-            if "+" not in reviewer:
-                errors.append(f"{key}: a reconciliation is signed by both handles, a+b")
-                continue
-            try:
-                final[key] = parse_label(row, requests[key][1])
-            except ValueError as exc:
-                errors.append(f"{key} (reconciliation): {exc}")
+    joint, found = expand(bundle, [r for r in reconciled if "+" in r.get("reviewer", "")])
+    errors += found
+    errors += [
+        f"{r.get('idea_id', '')}: a reconciliation is signed by both handles, a+b"
+        for r in reconciled
+        if r.get("reviewer", "").strip() and "+" not in r["reviewer"]
+    ]
+    for label in joint:
+        final[label["request_key"]] = label
     rows = []
     for key, (item, request) in requests.items():
         labels = by_key.get(key, [])
@@ -231,16 +289,17 @@ def agreement(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
 
 
 def _read(path: Path) -> list[dict[str, str]]:
-    with path.open(encoding="utf-8", newline="") as handle:
+    with path.open(encoding="utf-8-sig", newline="") as handle:
         return list(csv.DictReader(handle))
 
 
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-    p = sub.add_parser("sheet")
-    p.add_argument("bundle", type=Path)
-    p.add_argument("--out", type=Path, required=True)
+    for name in ("brief", "sheet"):
+        p = sub.add_parser(name)
+        p.add_argument("bundle", type=Path)
+        p.add_argument("--out", type=Path, required=True)
     p = sub.add_parser("apply")
     p.add_argument("bundle", type=Path)
     p.add_argument("sheets", type=Path, nargs="+")
@@ -250,25 +309,30 @@ def main(argv: Sequence[str] | None = None) -> None:
     bundle = load_bundle_rows(args.bundle)
     if any("request_key" not in b for b in bundle):
         raise SystemExit("Rebuild the bundle: rows need request_key (scripts.m10_kaggle_bundle).")
-    if args.command == "sheet":
+    if args.command == "brief":
         out = outside_repo(args.out)
-        with out.open("w", encoding="utf-8", newline="") as handle:
+        out.write_text(brief(bundle), encoding="utf-8")
+        print(f"brief for {len(_by_idea(bundle))} idea(s) -> {out}")
+    elif args.command == "sheet":
+        out = outside_repo(args.out)
+        # utf-8-sig so that Excel reads accents and symbols correctly.
+        with out.open("w", encoding="utf-8-sig", newline="") as handle:
             writer = csv.DictWriter(handle, fieldnames=CONTEXT_COLUMNS + REVIEWER_COLUMNS)
             writer.writeheader()
             writer.writerows(sheet_rows(bundle))
-        print(f"{len(bundle)} requests to label -> {out}")
-        return
-    labels, errors = combine(
-        bundle,
-        [_read(s) for s in args.sheets],
-        _read(args.reconciled) if args.reconciled else [],
-    )
-    for error in errors:
-        print("error:", error)
-    if errors:
-        raise SystemExit(f"{len(errors)} row(s) need fixing; nothing written.")
-    args.out.write_text(json.dumps(labels, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps(labels["agreement"], indent=2))
+        print(f"{len(_by_idea(bundle))} idea row(s) to label -> {out}")
+    else:
+        labels, errors = combine(
+            bundle,
+            [_read(s) for s in args.sheets],
+            _read(args.reconciled) if args.reconciled else [],
+        )
+        for error in errors:
+            print("error:", error)
+        if errors:
+            raise SystemExit(f"{len(errors)} row(s) need fixing; nothing written.")
+        args.out.write_text(json.dumps(labels, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps(labels["agreement"], indent=2))
 
 
 if __name__ == "__main__":

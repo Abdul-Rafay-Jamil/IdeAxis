@@ -21,7 +21,9 @@ are never mixed into this file.
 ## Workflow
 1. Write the queries in `queries.human.yaml` using the template. Leave `judgments` empty.
 2. Run `python -m scripts.eval_candidates`. It writes `candidates.md`: the top results from every
-   retrieval mode, pooled and shuffled, with the mode hidden.
+   retrieval mode, pooled and shuffled, with the mode hidden. The generated files contain card
+   excerpts, so blank the `text` column (or write them outside the repo) before committing; the
+   repository is public and a test rejects excerpts. Use `scripts.eval_fill_text` to read them.
 3. A human opens each candidate card (the URL is listed) and sets a grade per **card id** in
    `queries.human.yaml`: `2` = clearly relevant, `1` = partly relevant, `0` = not relevant.
    Unlisted cards count as 0. Search returns one result per card, so cards are what is graded.

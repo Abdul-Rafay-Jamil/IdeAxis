@@ -30,5 +30,13 @@ which fixes the host, path and allowed parameters of every request.
 - The raw records and the embedded snapshot are kept **outside Git**, on the developer drive
   and deployment volumes. Only the snapshot manifest (counts, checksums) is committed. Do not
   publish the snapshot file without re-reading each platform's current terms.
+- **Public repository, so nothing third-party is republished.** The repository is public. The
+  committed grading sheets (`eval/retrieval/*.csv`, `candidates.md`, `extra-candidates.md`)
+  therefore keep only identifiers: card id, title, source, date, URL and the grade. The
+  `text` column (excerpts of up to 500 characters) is blank and a test fails if it is filled.
+  Reviewers restore the excerpts from the permitted local snapshot with
+  `python -m scripts.eval_fill_text --out <folder outside the repo>`. **Unresolved:** whether
+  the platforms' terms allow republishing excerpts or the snapshot in a public repository or
+  release. Until a human confirms that, neither goes into Git, a release asset or a CI cache.
 - **Human task:** Momin and Rafay should each skim the current API terms of the three platforms
   once and tick this box in the PR: [ ] terms re-read by a human.

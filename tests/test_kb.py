@@ -472,3 +472,19 @@ def test_evaluation_reports_per_query_metrics_latency_and_filter_violations() ->
     assert keyword["filter_violations"] == 0
     assert keyword["latency_ms"]["searches"] == 2 and keyword["latency_ms"]["median"] >= 0
     assert keyword["expected_empty"]["q2"]["returned"] == 0
+
+
+def test_committed_grading_sheets_carry_no_third_party_excerpts() -> None:
+    """Excerpt redistribution is unconfirmed (docs/data/sources.md): the text column stays empty."""
+    import csv
+
+    folder = Path(__file__).resolve().parents[1] / "eval" / "retrieval"
+    checked = 0
+    for sheet in folder.glob("*.csv"):
+        with sheet.open(encoding="utf-8-sig", newline="") as handle:
+            reader = csv.DictReader(handle)
+            if "text" not in (reader.fieldnames or []):
+                continue
+            checked += 1
+            assert not [r for r in reader if r["text"].strip()], f"{sheet.name} contains excerpts"
+    assert checked >= 6

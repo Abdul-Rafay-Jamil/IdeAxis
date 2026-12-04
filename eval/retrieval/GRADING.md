@@ -28,6 +28,12 @@ Do not describe the grades as fully human-authored unless that becomes true.
 | `extra-searches.csv` | Log of the searches that were actually run. |
 | `candidates.md` | The candidates as a readable list, for reference only. |
 
+The committed sheets keep the `text` column **empty** because the repository is public and the
+platforms' redistribution terms are unconfirmed ([sources](../../docs/data/sources.md)). To read
+the excerpts, run `python -m scripts.eval_fill_text --out <folder outside the repo>` against the
+local snapshot and grade in those copies, or open each card's URL. Copy only the grades back
+(`query_id`, `card_id`, `grade`) into the committed sheets. A test fails if excerpts are committed.
+
 Each candidate row is one card for one query. Search modes and ranks are hidden in the
 candidate sheets, so grades cannot favour a mode.
 
@@ -44,7 +50,7 @@ Expected-empty queries (R10, M10) are graded on the evidence, not assumed 0.
 
 ## If you review the extra candidates
 Open `extra-review.csv`. For each card you judge relevant, add it to **your own** candidate sheet
-as a new row (copy `card_id`, `title`, `source`, `published`, `url`, `text`) with your grade, and
+as a new row (copy `card_id`, `title`, `source`, `published`, `url`; leave `text` blank) with your grade, and
 note it in `extra-searches.csv` (`new_relevant_cards`). Cards you do not add count as not
 relevant. Keep `published` as `YYYY-MM-DD`: Excel rewrites dates in CSV files (it did so once;
 the sheet was restored), so import the column as text. Then re-run:

@@ -403,3 +403,13 @@ def test_slot_progress_and_evidence_summary_report_counts_only() -> None:
     }  # fmt: skip
     assert summary["g02"]["evidence_gate"] == "fail" and summary["g02"]["independent_sources"] == 1
     assert "Q one" not in str(summary)  # no third-party text leaves the pack
+
+
+def test_the_frozen_golden_cases_follow_the_plan_and_keep_their_provenance() -> None:
+    cases = GoldenCases.model_validate_json((ROOT / "eval/golden/cases.json").read_bytes())
+    plan = {r["case_id"]: r for r in plan_rows()}
+    assert [c.case_id for c in cases.cases] == list(plan) and len(cases.cases) == 24
+    for case in cases.cases:
+        assert (case.kind, case.split) == (plan[case.case_id]["kind"], plan[case.case_id]["split"])
+        assert "AI-drafted by ChatGPT" in case.source and "review pending" in case.source
+    assert Counter(c.split for c in cases.cases) == {"tuning": 12, "holdout": 12}

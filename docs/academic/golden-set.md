@@ -4,6 +4,19 @@
 (`scripts/golden_set.py`, tested in `tests/test_human_labels.py`). **No case has been written and no
 human judgment exists.** Both developers are needed from step 1.
 
+## Case selection and freeze (2026-12-05)
+
+The 24 cases in [`eval/golden/cases.json`](../../eval/golden/cases.json) were **drafted by ChatGPT** and then
+revised once by Claude Code (the `source` field of each case says which; the original draft is kept privately).
+**They were selected with knowledge-base coverage in mind.** An idea whose topic the local knowledge base does not
+cover retrieves nothing, and M11's evidence gate (3 independent sources on 2 platforms) runs before every other gate,
+so a case meant to be a GO, PIVOT or NO-GO would end as INSUFFICIENT EVIDENCE. Ten cases were therefore replaced or
+reworded, topics were tried once against the real retrieval, and the choice was made for relevance of the retrieved
+items, not only for the count. Nothing was injected into the knowledge base, no threshold was changed and no
+retrieval result was edited. This means the **set is biased towards topics the knowledge base covers**; the report
+should say so. The intended verdicts are coverage targets, not labels, and the freeze hashes are in the private
+`golden-freeze.json`.
+
 ## What the requirements actually say
 
 | Source | Requirement |

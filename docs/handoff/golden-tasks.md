@@ -1,7 +1,10 @@
 # Golden verdict set: your tasks (Task B)
 
-**Status 2026-12-05: not started.** `eval/golden/case-slots.csv` has 24 blank slots. No case, label
-or verdict exists, and the AI wrote none. The set is **not finished** until every step below is done.
+**Status 2026-12-05: cases written and frozen for review, no labels.** The 24 cases (ChatGPT-drafted, revised once by Claude Code
+to fit knowledge-base coverage) are in `eval/golden/cases.json` and the blank review sheets are
+`E:\ideaxis-artifacts\golden\golden-momin.csv` and `golden-rafay.csv`. **Steps 1-4 below are done; start at step 5.**
+Each of you should still read the 12 cases you own and say if you want one changed (then it needs a new freeze). No
+label or verdict exists, and the AI wrote none. The set is **not finished** until labelling, merging and reconciling are done.
 Time figures are estimates. Background and requirements: [golden set](../academic/golden-set.md).
 
 ## 1. Who writes which slot

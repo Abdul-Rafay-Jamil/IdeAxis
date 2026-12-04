@@ -176,3 +176,9 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 - Real retrieval (limit 8) and M11's evidence gate (3 independent sources, 2 platforms): 18 cases pass, 6 fail. **g03, g09, g18 and g24 contradict their intended scenario** (they would end as INSUFFICIENT_EVIDENCE before any other gate), so they need revising before the set is frozen. g11 and g23 fail as intended.
 - Draft review sheets are blank and carry no kind, intended verdict, provenance or model output. **Not frozen:** regenerate after revisions. No human label exists.
 
+## Batch 5A · Golden dataset revision and freeze · 2026-12-05 (local only, not pushed)
+
+- Ten cases revised in one pass (g01, g03, g06, g09, g18, g24 replaced; g05, g17, g21, g22 reworded neutrally), all 24 ids, authors, splits and kinds kept. Replacements were chosen against the real retrieval for **relevance**, not only counts; the original ChatGPT draft is kept privately. g12, g13, g14 and the rest were reviewed and kept.
+- Final verification: 24 of 24 import, no overlap with the dev or probe ideas (max similarity 0.18) and highest golden pair 0.26 (threshold 0.5). Evidence gate: 22 pass, 2 fail as intended (g11 with 0 items, g23 with 1 item). Frozen: `cases.json`, `evidence.json`, both sheets, hashes in the private `golden-freeze.json`.
+- Known limits: g03 has only 4 sources and g18's evidence is partly relevant (about 3 of 8). The set favours topics the knowledge base covers.
+

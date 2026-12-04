@@ -1,0 +1,40 @@
+dimension: feasibility
+version: 1
+agent: feasibility
+question: >-
+  Can this student build a working version with their skills, hours, team and compute, with
+  margin? Estimate the build effort in person-hours.
+scale: "0-5, steps of 0.5, higher is better for the student"
+anchors:
+  "5": "Estimated effort is well under half of the available hours and uses skills the student has."
+  "4": "Fits the available hours with clear margin; at most one new skill to learn."
+  "3": "Fits, but with little margin or several new skills."
+  "2": "Only a reduced version fits the available hours."
+  "1": "Needs far more hours, skills or compute than available."
+  "0": "Impossible for this student (for example, needs resources they cannot get)."
+guidance:
+  - "available_person_hours = hours_per_week x weeks_available x team_size is computed for you."
+  - "Always return estimated_build_hours, even when you abstain on the score."
+  - "Use similar projects in the evidence to judge complexity, and cite them."
+  - "Do not assume skills that are not in the profile."
+features: [n_evidence, available_person_hours, team_size, compute_level, known_skills_mentioned]
+output_schema: [abstain, score, confidence, evidence_ids, reason, estimated_build_hours]
+examples:  # synthetic illustrations, not evidence
+  - level: 5
+    input: "Static study-planner site; student knows HTML and JS; 240 available hours; estimate 60."
+    expected: { score: 5, estimated_build_hours: 60 }
+  - level: 4
+    input: "Flask CRUD app with login; student knows Python; 240 hours; estimate 120."
+    expected: { score: 4, estimated_build_hours: 120 }
+  - level: 3
+    input: "Mobile app with sync; student knows web only; 240 hours; estimate 200."
+    expected: { score: 3, estimated_build_hours: 200 }
+  - level: 2
+    input: "Marketplace with payments; 120 hours; estimate 300; a reduced version fits."
+    expected: { score: 2, estimated_build_hours: 300 }
+  - level: 1
+    input: "Self-driving robot; solo student, laptop only, 60 hours; estimate 800."
+    expected: { score: 1, estimated_build_hours: 800 }
+  - level: 0
+    input: "Train a frontier-scale language model on a laptop."
+    expected: { score: 0, estimated_build_hours: 20000 }

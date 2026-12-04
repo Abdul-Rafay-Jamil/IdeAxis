@@ -87,7 +87,7 @@ Application settings. Empty values count as unset. Secrets belong in the environ
 | M1 | `POST /auth/register`, `POST /auth/login`; `GET/PUT /profile`; `POST /discover`, `POST /validate` return run ID; `GET /runs/{id}` and `GET /runs/{id}/events` expose status and SSE; `POST /runs/{id}/answer` and `POST /runs/{id}/approve` resume through an authorized wait. |
 | M1 | `POST /ideas/{id}/challenge`, `POST /ideas/{id}/whatif`; `GET /ideas`, `GET /ideas/{id}/versions`, `GET /compare`, and `GET /metrics`. All user-specific operations enforce ownership. |
 | M5, M6 | Implemented in Batch 3C under `/internal/*` (see above). The guide's `POST /fetch` and `POST /search` are `POST /internal/fetch` and `POST /internal/search`, following the existing internal-route convention. |
-| M10 | Internal `POST /score` takes rubric, idea and evidence. Returns a validated DimensionScore or a typed abstention. |
+| M10 | Internal `POST /internal/score` takes a `ModelScoreRequest` (rubric, idea, profile, features, evidence, requested gate fields) and returns a validated `ModelScoreResponse` (judgment or abstention, model identity, usage, attempts, fallback label); `shared/schemas/inference.py`. M9 turns judgments into `DimensionScore`s and abstentions; `ScoringResponse.usage` is an optional additive field (schema version 1). |
 | M3 and M11 | When a user applies a what-if proposal, M3 will create a version, rerun affected scorers and call M11 with the fresh inputs. |
 | M12 | Internal `POST /check` takes claims with citations and returns supported/unsupported plus reasons per claim. |
 | M13 | Internal `POST /trace`, `GET /runs/{id}/trace`; writes and reads trace records with authorization through M1 for display. |

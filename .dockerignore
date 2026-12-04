@@ -22,6 +22,13 @@
 !services/kb/
 !services/kb/*.py
 !services/kb/model_manifest.json
+!services/scorers/
+!services/scorers/*.py
+!services/model/
+!services/model/*.py
+!services/model/models.json
+!rubrics/
+!rubrics/*.yaml
 !scripts/
 !scripts/provision_model.py
 !migrations_kb/

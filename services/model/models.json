@@ -1,0 +1,31 @@
+{
+  "comment": "Pinned M10 model artifacts. Weights are never in Git or images: they are provisioned privately and verified against these checksums. Sources: official Hugging Face repositories, read 2026-12-04.",
+  "models": {
+    "qwen2.5-1.5b-instruct-q4_k_m": {
+      "kind": "pretrained",
+      "base_model": "Qwen/Qwen2.5-1.5B-Instruct",
+      "base_revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+      "repository": "Qwen/Qwen2.5-1.5B-Instruct-GGUF",
+      "revision": "91cad51170dc346986eccefdc2dd33a9da36ead9",
+      "artifact": "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+      "sha256": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+      "bytes": 1117320736,
+      "parameters": "1.54B",
+      "license": "Apache-2.0",
+      "chat_template_kwargs": {}
+    },
+    "qwen3-1.7b-q8_0": {
+      "kind": "pretrained",
+      "base_model": "Qwen/Qwen3-1.7B",
+      "base_revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+      "repository": "Qwen/Qwen3-1.7B-GGUF",
+      "revision": "90862c4b9d2787eaed51d12237eafdfe7c5f6077",
+      "artifact": "Qwen3-1.7B-Q8_0.gguf",
+      "sha256": "061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a",
+      "bytes": 1834426016,
+      "parameters": "1.7B",
+      "license": "Apache-2.0",
+      "chat_template_kwargs": {"enable_thinking": false}
+    }
+  }
+}

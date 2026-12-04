@@ -15,6 +15,7 @@ from shared.schemas.common import (
     VersionTag,
 )
 from shared.schemas.ideas import EvidenceItem, StudentProfile
+from shared.schemas.inference import ScoringUsage
 from shared.schemas.verdict import Dimension, DimensionScore
 
 EvidenceMode = Literal["mock", "live"]
@@ -62,6 +63,8 @@ class ScoringResponse(V1Contract):
     estimated_build_hours: NonNegative | None = None
     legal_or_safety_blocker: ShortText | None = None
     duplicate_product: ShortText | None = None
+    # Added in Batch 5A (additive, schema_version stays 1): accounting from real M9 agents.
+    usage: ScoringUsage | None = None
 
     @model_validator(mode="after")
     def check_unique_dimensions(self) -> Self:

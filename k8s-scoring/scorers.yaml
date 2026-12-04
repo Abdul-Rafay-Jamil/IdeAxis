@@ -1,0 +1,87 @@
+# M9 Scoring Agents: rubrics, feature computation and citation checks. Holds no weights; every
+# judgment comes from M10. Small footprint (FastAPI plus YAML rubrics).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scorers
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: scorers
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: scorers
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: scorers
+          image: ideaxis/scorers:foundation
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: scorers-config
+          env:
+            - name: IDEAXIS_SCORERS_INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: internal-auth
+                  key: token
+          ports:
+            - name: http
+              containerPort: 8000
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 24
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+          # Ready only while M10 is ready, so M3 sees a scoring outage before it starts a run.
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            timeoutSeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 80Mi
+            limits:
+              cpu: 250m
+              memory: 192Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: scorers
+spec:
+  selector:
+    app: scorers
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http

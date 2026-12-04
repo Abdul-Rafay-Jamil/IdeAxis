@@ -53,6 +53,9 @@ class RunRecorder:
         model: str | None = None,
         cache_hit: bool = False,
         error: str | None = None,
+        tokens_in: int = 0,
+        tokens_out: int = 0,
+        cost_usd: float = 0.0,
     ) -> None:
         record = TraceRecord(
             run_id=self._run_id,
@@ -63,6 +66,9 @@ class RunRecorder:
             input=input_summary,
             output=output_summary,
             latency_ms=latency_ms,
+            tokens_in=tokens_in,
+            tokens_out=tokens_out,
+            cost_usd=cost_usd,
             retries=retries,
             model=model,
             cache_hit=cache_hit,

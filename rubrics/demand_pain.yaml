@@ -1,0 +1,40 @@
+dimension: demand_pain
+version: 1
+agent: demand_pain
+question: >-
+  How strong, frequent and widespread is the problem this idea solves, judged only from the
+  supplied evidence?
+scale: "0-5, steps of 0.5, higher is better for the student"
+anchors:
+  "5": "Five or more independent sources on two or more platforms show the same strong, recurring problem, with recent mentions."
+  "4": "Three or four independent sources show the problem clearly; people describe real effort or cost."
+  "3": "Two or three sources show the problem, but it is moderate or not clearly recurring."
+  "2": "One clear source or several vague ones; the pain is plausible but weakly shown."
+  "1": "A single weak, old or indirect mention."
+  "0": "No supplied evidence shows the problem at all."
+guidance:
+  - "Count independent sources, not chunks: n_sources and n_platforms are computed for you."
+  - "A product existing for the problem is evidence that someone has the problem."
+  - "Do not invent user counts, market sizes or statistics."
+  - "If no evidence relates to the problem, abstain instead of guessing."
+features: [n_evidence, n_sources, n_platforms]
+output_schema: [abstain, score, confidence, evidence_ids, reason]
+examples:  # synthetic illustrations, not evidence
+  - level: 5
+    input: "Idea: shared grocery list for flatmates. Six independent posts on three platforms complain about duplicate shopping."
+    expected: { score: 5, note: "many independent, recurring complaints" }
+  - level: 4
+    input: "Idea: exam timetable clash checker. Three posts on two platforms describe manual checking every term."
+    expected: { score: 4 }
+  - level: 3
+    input: "Idea: recipe scaler. Two projects exist for it; no complaints describe the pain."
+    expected: { score: 3 }
+  - level: 2
+    input: "Idea: plant watering reminder. One hobby post mentions forgetting to water."
+    expected: { score: 2 }
+  - level: 1
+    input: "Idea: fax-to-email bridge for students. One old, indirect mention."
+    expected: { score: 1 }
+  - level: 0
+    input: "Idea: anything. The supplied evidence is about unrelated products."
+    expected: { abstain: true, note: "no relevant evidence: abstain rather than score 0" }

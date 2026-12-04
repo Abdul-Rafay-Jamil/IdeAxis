@@ -70,6 +70,21 @@ class ValidationAgent(Protocol):
     async def score(self, request: ScoringRequest) -> Mapping[str, object]: ...
 
 
+class ScorerIdentity(Protocol):
+    """Names the scorer behind the agents (model, revision, rubric set) for cache keys.
+
+    Raises ``TransientError`` when it cannot be determined; the run then fails rather than
+    reusing scores produced by a different model.
+    """
+
+    async def identity(self) -> str: ...
+
+
+class FixtureScorerIdentity:
+    async def identity(self) -> str:
+        return "mock-scorer@v1"
+
+
 class VerdictClient(Protocol):
     async def evaluate(self, request: VerdictRequest) -> Verdict: ...
 

@@ -78,3 +78,65 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 - Hosted CI run (pgvector tests, image scans), Rafay's live Compose/Kubernetes/Calico verification and resource measurement.
 - M7 niches (current niche tags are a provisional keyword taxonomy), M8, M9/M10 real scoring, M12, Discover and UI.
 - Reconcile the 3B M11 analysis outputs with real evidence once real scorers exist.
+
+## Batch 5A · Real scoring agents and model inference · 2026-12-04 (local, not pushed)
+
+- Added M10 (`services/model`), the inference service. It serves a pinned, checksum-verified Qwen2.5-1.5B-Instruct GGUF on llama.cpp b12973 with schema-constrained output and runs the shared deterministic output checks. It retries once and then uses a labelled hosted fallback through a new M5 route; the fallback is disabled and the provider is undecided. It also has a bounded queue, cancellation, token/cost accounting and pretrained/fine-tuned/hosted/fixture labels. [ADR 007](decisions/007-scoring-agents-and-model-inference.md) · [M10](architecture/m10-inference.md)
+- Added M9 (`services/scorers`): the four agents over six versioned rubrics (`rubrics@v2`, worked example per level), computed features, rechecks, withholding of injected evidence and abstention without evidence. [Agents, rubrics and prompt](architecture/scoring-agents.md)
+- M3 can run the real agents (`scorer_provider=m9`). A model outage fails the run and is never replaced with mock scores. The scorer identity is in the cache key, and model spend counts against the run budget. M2 labels each run by the model that scored it. M11 is unchanged.
+- **Genuine inference verified natively** on the laptop: 17/18 dimension outputs were valid on the first attempt, no fabricated ids, about 2.2 GiB, about 15 tokens/s, 20–65 s per dimension. Two real defects were found and fixed: abstention driven by field order (prompt v2) and citation of neutralised injected evidence (now withheld). The untuned model is overconfident, which is the baseline fine-tuning must beat. [Evidence](../evidence/batch-5a.md)
+- M10t preparation: the training-example schema with label provenance, a split by idea with golden exclusion, chat export with the serving template, the human review sheet and import, a ≥300-example plan, and the Kaggle benchmark notebook with its private bundle builder. [Dataset plan](architecture/m10t-dataset.md) · [Kaggle](architecture/m10-kaggle.md) · [Model selection](architecture/model-selection.md)
+- Platform: Dockerfiles, the `k8s-scoring` overlay (llama.cpp sidecar pinned by digest, non-root, read-only, weights PVC with an init-container check, no internet route), the Compose `scoring` profile and the CI matrix. All are **unverified**: nothing has been built, scanned or deployed. [Handoff](handoff/batch-5a.md)
+- Checks: ruff, format, strict mypy, and pytest **473 passed, 2 skipped**.
+
+### Pending
+
+- Hosted provider decision (human); the Kaggle benchmark run (Momin, GPU quota); Qwen3-1.7B measurements; the golden verdict set; teacher drafts; ≥60 human-checked examples; fine-tuning; the base/tuned/hosted comparison.
+- Image builds and scans, the cluster run and the memory decision for the 3.75 GiB integration machine (Rafay).
+- M12 support checking (a valid citation is not proof of support), M7, M8, Discover and the UI.
+
+## Batch 5A · Kaggle benchmark completion and Batch 5B preparation · 2026-12-04 (local, not pushed)
+
+- **Kaggle benchmark ran** (Momin; Tesla T4, FP16, greedy, unconstrained, 62 probe requests). Both candidates completed. Checks passed: Qwen2.5-1.5B 16.1% and Qwen3-1.7B 35.5%. Real evidence-id share 31.3% and 99.1%. Median latency 7.2 s and 10.6 s. Peak GPU 3.26 and 3.83 GiB. There are no human labels, so MAE and within-1 are unavailable. **Qwen3-1.7B is the provisional preferred candidate** for grounding and format compliance, not for accuracy. [Model selection](architecture/model-selection.md)
+- **Failure analysis from the private raw outputs:**
+  - Every schema failure was citing more than 6 ids. Both models cite every supplied id, and 36 of the 62 requests carry 8.
+  - All 11 Qwen2.5 JSON failures were code-fenced objects. 207 of its 217 unsupplied ids were real card ids with `#c0` dropped.
+  - Qwen3 had 2 outputs cut off at 400 tokens.
+  - Both models are overconfident.
+  - The 12-request quick pass looked better because it held no 8-evidence request.
+  - The notebook's `fabricated_id_rate` ignored schema-invalid outputs and undercounted (14.5% against 59.7% of parseable Qwen2.5 outputs).
+  - The first attempt's kernel crash has no recorded cause. [Evidence §5](../evidence/batch-5a.md#5-kaggle-benchmark-2026-12-04)
+- `scripts/m10_benchmark_report.py` is one metric definition for the notebook and the local re-analysis. It adds parseable-output citation metrics, real-id share, over-cap, fence and truncation counts, abstention agreement, and MAE and within-1 on human targets. The committed evidence is aggregates only (`evidence/m10/`).
+- **Notebook v2:**
+  - It finds the bundle as a zip or as Kaggle's extracted directory, with no username in any path.
+  - It runs selected candidates one at a time and flushes every row.
+  - It resumes after crashes and imports earlier partial outputs.
+  - It releases model memory and records GPU and host memory per row.
+  - Checked locally by replaying the real outputs with an injected crash (resume and identical metrics). Not yet run on a GPU. [Kaggle guide](architecture/m10-kaggle.md)
+- **Dev comparison set** for model choice (not the golden set, not training): 12 AI-drafted, unlabelled ideas (`eval/m10/dev-ideas.json`). `scripts/m10_dev_set.py` makes blind labelling sheets and merges two independent labels with an agreement report and reconciliation. Targets attach to the bundle only for the exact request labelled.
+- **Golden verdict set** prepared, not started. The requirements are read from Guide §10, §6.1 and §7 and Project §5–6. A case plan covers GO, PIVOT, NO-GO with hard gates, INSUFFICIENT and borderline cases (first drafted as 40 cases, then reduced to 24 on 2026-12-04; see below). `scripts/golden_set.py` provides case checks, a private evidence pack, blind worksheets, merge with kappa and reconciliation, exclusion export, and conversion to the M11 calibration format. [Golden set](academic/golden-set.md)
+- Training-split leakage guard: protected ideas (golden, dev, listed variants) are dropped by id, exact text or close variant (lexical similarity ≥ 0.5). Possible paraphrases (0.2–0.5) are listed for a human. Paraphrases that share no wording need to be listed by hand (tested limitation).
+- **Batch 5B pipeline** designed: ideas, profiles, real-evidence requests, teacher drafts, balance, split, review and export. Teacher approaches are compared. [Dataset plan](architecture/m10t-dataset.md). **Hosted fallback options** were researched (no account, key or call): [options](architecture/hosted-provider-options.md).
+- Checks: ruff, format, strict mypy (150 files), pytest **493 passed, 2 skipped**. No validation, rubric or check was relaxed.
+
+### Pending
+
+- Human: write the golden cases and label them blind (both); label the dev set (both); choose the hosted provider and the teacher; decide where the dataset lives (dehydrated examples proposal).
+- Kaggle (Momin present): the dev comparison with human targets once labels exist; the v2 notebook's first GPU run.
+- Qwen3-1.7B GGUF Q8_0 on the laptop (serving form). The serving default in `models.json` stays Qwen2.5 until the choice is final.
+- Unchanged from Batch 5A: image builds and scans, cluster run and memory decision (Rafay), teacher drafts, ≥60 human-checked examples, fine-tuning, base/tuned/hosted comparison.
+
+## Batch 5A · Publication and human-evaluation preparation · 2026-12-04
+
+- **Published for review:** issue #13 and PR #14, `feat/real-scoring-agents` (not merged, review requested from Rafay). Hosted CI passed 12 of 12 checks on the first push with no fix needed, including Trivy (0 HIGH/CRITICAL in the new `scorers` and `model` images) and kubeconform on `k8s-scoring` (63 objects, 0 invalid). Nothing was deployed. The PR states that the model is pretrained and untuned, calibration is poor, accuracy is unmeasured, and hosted inference and live Kubernetes deployment are unverified.
+- **Golden set reduced to 24 cases** (12 tuning, 12 holdout) at the developers' proposal. The Guide and Project documents set **no minimum size**, so it satisfies the written requirements. The limits of so few cases are stated, and the set is designed to grow. Plan: 3 GO, 3 PIVOT, 4 NO-GO and 2 INSUFFICIENT per split, each hard gate once per split and two borderline cases per split. `eval/golden/case-slots.csv` is the blank template (authors fill it in a spreadsheet; `import-slots` validates it). The labelling sheet separates **four compulsory fields** (`reviewer`, `labelled_blind`, `expected_verdict`, `reasoning`) from optional `opt_` fields and lists cases in a fixed pseudo-random order. [Golden set](academic/golden-set.md)
+- **Dev evaluation prepared, existing 12 ideas kept.** The dev bundle gives 47 requests (5 ideas retrieve no evidence, so only feasibility reaches the model). A read-only brief (rubrics once, evidence once) and a 12-row per-idea sheet per developer replace per-request sheets. No model output is shown. The Kaggle benchmark has **not** been re-run. [Model selection](architecture/model-selection.md)
+- **Training plan raised to at least 360 usable examples** with guards against padding: near-duplicate idea detection, an optional `situations` field to count weak, conflicting, no-evidence and poisoned requests, and `coverage --targets`. About 75 ideas are needed for 360 usable rows. Teacher generation has **not** started. [Dataset plan](architecture/m10t-dataset.md)
+- **Teacher and fallback research (no account, key or call):** Groq `gpt-oss-20b` and a private Kaggle teacher. Facts are marked docs, third party, code or unverified. Two code gaps were found in M5 (no `reasoning_effort`, no deployment wiring for the key). [Options](architecture/hosted-provider-options.md)
+- **Human task handoff:** [human-tasks.md](handoff/human-tasks.md).
+- Checks: ruff, format, strict mypy (150 files), pytest results in the PR.
+
+### Pending
+
+- Human: decisions (provider, teacher, data location); dev labels; golden cases and labels; later 60 checked examples.
+- M5 change for a reasoning model, then one live compatibility call (needs approval); teacher pilot and generation (need approval).

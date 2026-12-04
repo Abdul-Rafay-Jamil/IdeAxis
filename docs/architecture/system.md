@@ -53,9 +53,9 @@ Internal communication uses versioned JSON over HTTP and Kubernetes Service DNS.
 | M6i | `services/kb/ingest.py` (runs inside M6, which holds the one embedding model; bulk loads via `services/kb/snapshot.py`). Dedupe canonical URLs and equivalent sources, chunk, embed and upsert by stable IDs, keep run counts and freshness. | M4, M6 |
 | M7 | `services/analyst`. Cluster, name and track monthly niches, classify rising/flat/saturated trends, derive gaps. | M6 snapshots and metadata |
 | M8 | `services/ideation`. Ideator, Gap Analyst and Skeptic with bounded rounds and cited objections. | M6, M7, M12; model access via M5 |
-| M9 | `services/validators`. Four parallel scorer agents with individual tools, rubrics and output schemas; six dimension outputs. | M6, M7, M10 |
-| M10 | `services/scorer`. Fine-tuned 1B–3B model in its own container, schema validation, one retry on invalid output and logged hosted fallback. | Model artifact from M10t and hosted calls through M5 |
-| M10t | `jobs/finetune`. Versioned examples, by-idea train/test split, cloud PEFT/TRL LoRA or QLoRA, export/import and model comparison. | M6 and rubric registry |
+| M9 | `services/scorers` (Batch 5A; see [scoring agents](scoring-agents.md)). Four parallel scorer agents with individual tools, rubrics and output schemas; six dimension outputs. | M6, M7, M10 |
+| M10 | `services/model` (Batch 5A; see [M10 inference](m10-inference.md); pretrained until fine-tuning). Fine-tuned 1B–3B model in its own container, schema validation, one retry on invalid output and logged hosted fallback. | Model artifact from M10t and hosted calls through M5 |
+| M10t | `scripts/m10t_dataset.py` and `jobs/m10/` (Batch 5A preparation; see [dataset plan](m10t-dataset.md)). Versioned examples, by-idea train/test split, cloud PEFT/TRL LoRA or QLoRA, export/import and model comparison. | M6 and rubric registry |
 | M11 | `services/verdict`. Fixed gates, weights, thresholds, floors, confidence, challenge adjustments, sensitivity and what-if. | Typed inputs from M3 and deployment configuration |
 | M12 | `services/critic`. Input rail, claim verification, correct/reject unsupported claims, injection defence and approval enforcement. | M6, M3/M5 budget state |
 | M13 | `services/agentops`, `jobs/evaluation`. Tracing, replay, metrics/dashboard, budget signals, version registry, evaluation harness, drift. | Module telemetry, trace volume, M2 index, versioned references |

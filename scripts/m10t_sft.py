@@ -17,9 +17,12 @@ the prompt is encoded alone and the model continues it.
 """
 
 import json
+import re
+import shutil
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field
+from pathlib import Path
 from typing import Any, Protocol
 
 IGNORE = -100  # the label value PyTorch's cross-entropy skips
@@ -177,3 +180,49 @@ def dataset_counts(records: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         "records": len(records),
         "origins": dict(Counter(str(r.get("origin")) for r in records)),
     }
+
+
+_CHECKPOINT = re.compile(r"^checkpoint-(\d+)$")
+
+
+def latest_checkpoint(directory: Path) -> str | None:
+    """The newest COMPLETE trainer checkpoint in ``directory``, or ``None``.
+
+    The trainer writes ``trainer_state.json`` last, so a checkpoint without a readable one was
+    cut off by a crash and is skipped: resuming from it would load a half-written state.
+    """
+    best: tuple[int, Path] | None = None
+    if not directory.is_dir():
+        return None
+    for child in directory.iterdir():
+        match = _CHECKPOINT.match(child.name)
+        if not (match and child.is_dir()):
+            continue
+        try:
+            json.loads((child / "trainer_state.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        step = int(match.group(1))
+        if best is None or step > best[0]:
+            best = (step, child)
+    return str(best[1]) if best else None
+
+
+def import_checkpoint(roots: Sequence[Path], destination: Path) -> str | None:
+    """Copy the newest complete checkpoint found under ``roots`` (for example a dataset that
+    holds a checkpoint saved by an earlier, interrupted session) into ``destination``."""
+    candidates: list[tuple[int, Path]] = []
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for path in root.rglob("checkpoint-*"):
+            found = latest_checkpoint(path.parent)
+            if found and Path(found) == path:
+                candidates.append((int(path.name.split("-")[1]), path))
+    if not candidates:
+        return None
+    step, source = max(candidates)
+    target = destination / source.name
+    if not target.exists():
+        shutil.copytree(source, target)
+    return latest_checkpoint(destination)

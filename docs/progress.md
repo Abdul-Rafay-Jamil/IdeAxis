@@ -191,6 +191,14 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 - Fine-tuning notebook (FP16 LoRA, QLoRA fallback, Qwen3 template with thinking off, answer-only loss, checkpoints) and an evaluation path for base, fine-tuned and hosted candidates written. **No provider call, teacher draft, training run or v3 benchmark has happened.**
 - Open: account, terms and ZDR (a person), conflicting-evidence requests, D8, D11, Part D of the brief (the message was cut off).
 
+## Batch 5B · Part D: offline verification, coverage, D8 and the runbook · 2026-12-05 (local only, not pushed)
+
+- End-to-end offline tests on synthetic fixtures (resume, retries, quotas, rejection, pilot, review, splits, leakage, masking, dehydration). No claim of real GPU, model or provider behaviour.
+- 132 ideas, **592 requests** (no-evidence share 16.9%); all request-side targets met except **conflicting evidence, 6 of 15**: this knowledge base rarely holds contradictory evidence, and none was manufactured.
+- D8 implemented: dehydrated requests and ideas committed, exact rehydration verified on all 592, private artifacts gitignored and guarded by tests. Review corrections now keep `basis`; unknown review rows fail loudly.
+- `compat` command and the runbook for provider verification, the pilot, the full run, resuming and Kaggle. Frozen golden and v2 benchmark artifacts pinned by hash tests.
+- Not ready for live generation until a person completes the provider steps (terms, ZDR, key, quotas) and approves the compatibility call.
+
 ## Batch 5B · g02 override, D1 proposal and prompt v3 draft · 2026-12-05 (local only, not pushed)
 
 - g02 retained as GO and flagged `human_override` beside g14 (weighted 69.0 and 67.5, both below `T_go` 70). No verdict, threshold, case or evidence changed.

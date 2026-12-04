@@ -482,6 +482,54 @@ def plan(
     }
 
 
+def synthetic_request() -> ModelScoreRequest:
+    """An invented request for the first hosted-model compatibility test. No real data."""
+    from shared.schemas.verdict import Dimension
+
+    return ModelScoreRequest.model_validate(
+        {
+            "run_id": "compat", "agent": "demand_pain", "dimension": Dimension.DEMAND_PAIN,
+            "rubric": {
+                "dimension": "demand_pain", "version": "demand_pain@v1",
+                "question": "How strong is the problem?",
+                "anchors": {str(i): f"anchor {i}" for i in range(6)},
+            },
+            "idea_text": "A synthetic test idea: a to-do list for imaginary gardens.",
+            "profile": {"user_id": "compat", "skills": ["python"], "hours_per_week": 5,
+                        "weeks_available": 4, "team_size": 1, "compute": "laptop",
+                        "goal": "portfolio", "interests": ["testing"]},
+            "features": {"n_sources": 2.0},
+            "evidence": [
+                {"evidence_id": "card_t1#c0", "source": "github",
+                 "quote": "Synthetic evidence one."},
+                {"evidence_id": "card_t2#c0", "source": "devto",
+                 "quote": "Synthetic evidence two."},
+            ],
+        }
+    )  # fmt: skip
+
+
+async def compat_check(client: TeacherClient, settings: Settings) -> dict[str, Any]:
+    """One call on the synthetic request: does the provider return a draft that passes?"""
+    request = synthetic_request()
+    reply = await client.complete(
+        render(request, settings.prompt_version),
+        json_schema(request, settings.prompt_version),
+        settings.max_output_tokens,
+    )
+    parsed = parse_output(reply.text)
+    problems = list(parsed.problems)
+    if parsed.judgment is not None:
+        problems += teacher_problems(parsed.judgment, request, settings.prompt_version)
+    return {
+        "model": reply.model, "host": reply.host, "tokens_in": reply.tokens_in,
+        "tokens_out": reply.tokens_out, "cost_usd": reply.cost_usd,
+        "empty_reply": not reply.text.strip(), "valid_json": parsed.valid_json,
+        "passes_all_checks": parsed.judgment is not None and not problems,
+        "problems": problems[:5],
+    }  # fmt: skip
+
+
 def _settings(args: argparse.Namespace) -> Settings:
     return Settings(
         provider=args.provider,
@@ -493,6 +541,22 @@ def _settings(args: argparse.Namespace) -> Settings:
         max_requests=args.max_requests,
         concurrency=args.concurrency,
     )
+
+
+def _require_live(args: argparse.Namespace) -> None:
+    if not (args.live and args.provider_terms_reviewed and args.zdr_confirmed):
+        raise SystemExit(
+            "Refused: a live call sends excerpts to a third party. Pass --live, "
+            "--provider-terms-reviewed and --zdr-confirmed after reading the provider's terms "
+            "and switching Zero Data Retention on (docs/handoff/batch-5b-runbook.md)."
+        )
+
+
+def _token(args: argparse.Namespace) -> str:
+    token = os.environ.get(args.token_env, "")
+    if len(token) < 32:
+        raise SystemExit(f"Set {args.token_env} to M5's internal token (at least 32 characters).")
+    return token
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -522,6 +586,15 @@ def main(argv: Sequence[str] | None = None) -> None:
     p.add_argument("--live", action="store_true")
     p.add_argument("--provider-terms-reviewed", action="store_true")
     p.add_argument("--zdr-confirmed", action="store_true")
+    p = sub.add_parser("compat", help="one live call on an invented request (after approval)")
+    p.add_argument("--provider", default="groq")
+    p.add_argument("--prompt-version", default=PROMPT_VERSION_V3)
+    p.add_argument("--max-output-tokens", type=int, default=2000)
+    p.add_argument("--m5-url", default="http://127.0.0.1:8005")
+    p.add_argument("--token-env", default="IDEAXIS_TOOLS_INTERNAL_TOKEN")
+    p.add_argument("--live", action="store_true")
+    p.add_argument("--provider-terms-reviewed", action="store_true")
+    p.add_argument("--zdr-confirmed", action="store_true")
     p = sub.add_parser("report")
     p.add_argument("--store", type=Path, required=True)
     p = sub.add_parser("assemble")
@@ -537,6 +610,23 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     if args.command == "report":
         print(json.dumps(report(Store(outside_repo(args.store))), indent=2))
+        return
+    if args.command == "compat":
+        _require_live(args)
+        token = _token(args)
+
+        async def one() -> dict[str, Any]:
+            async with httpx2.AsyncClient(base_url=args.m5_url, timeout=120) as http:
+                config = Settings(
+                    provider=args.provider, prompt_version=args.prompt_version,
+                    max_output_tokens=args.max_output_tokens,
+                )  # fmt: skip
+                return await compat_check(M5Client(http, token), config)
+
+        try:
+            print(json.dumps(asyncio.run(one()), indent=2))
+        except TeacherError as exc:
+            raise SystemExit(f"The compatibility call failed: {exc.code}") from exc
         return
     items = load_items(args.requests)
     settings = _settings(args)
@@ -557,15 +647,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         )
         print(f"{len(rows)} rows -> {args.out}")
         return
-    if not (args.live and args.provider_terms_reviewed and args.zdr_confirmed):
-        raise SystemExit(
-            "Refused: a live run sends public evidence excerpts to a third party. Pass --live, "
-            "--provider-terms-reviewed and --zdr-confirmed after reading the provider's terms "
-            "and switching Zero Data Retention on (docs/handoff/batch-5b-decisions.md D3, D5)."
-        )
-    token = os.environ.get(args.token_env, "")
-    if len(token) < 32:
-        raise SystemExit(f"Set {args.token_env} to M5's internal token (at least 32 characters).")
+    _require_live(args)
+    token = _token(args)
 
     async def go() -> Summary:
         async with httpx2.AsyncClient(base_url=args.m5_url, timeout=120) as http:

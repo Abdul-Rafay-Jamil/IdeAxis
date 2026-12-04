@@ -1,0 +1,1065 @@
+{
+ "dataset_id": "m10t-ideas-v1",
+ "comment": "Training ideas for the M10 teacher dataset. AI-drafted, labelled as such. They carry no labels. Keep out of the golden, dev and probe sets.",
+ "ideas": [
+  {
+   "id": "t001",
+   "text": "A spaced-repetition vocabulary trainer that builds daily quizzes from words a learner saves while reading web articles.",
+   "category": "education",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t002",
+   "text": "A peer tutoring marketplace where university students book paid one-hour sessions in the courses they passed.",
+   "category": "education",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t003",
+   "text": "A fully adaptive curriculum engine that rewrites a whole degree programme for each learner using live exam data from every university.",
+   "category": "education",
+   "difficulty": "impossible",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t004",
+   "text": "A classroom seating planner that rearranges desks to separate groups of students who often talk during lessons.",
+   "category": "education",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t005",
+   "text": "A tool that turns a lecturer's slide deck into a set of practice questions with worked answers for each topic.",
+   "category": "education",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t006",
+   "text": "A reading-speed tracker for primary school children that logs pages read and reports weekly progress to parents.",
+   "category": "education",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t007",
+   "text": "A lab-report checker that flags missing sections, unit mistakes and unreferenced figures before submission.",
+   "category": "education",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t008",
+   "text": "A system that proctors online exams by watching every student's room through their webcam and scoring suspicion.",
+   "category": "education",
+   "difficulty": "impossible",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t009",
+   "text": "A meeting cost clock that shows in real time how much a meeting costs from attendee salaries.",
+   "category": "productivity",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t010",
+   "text": "A browser extension that groups open tabs by task and saves each group as a resumable workspace.",
+   "category": "productivity",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t011",
+   "text": "A shared packing-list app for group trips where each member claims items so nothing is bought twice.",
+   "category": "productivity",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t012",
+   "text": "An email triage assistant that drafts short replies and sorts incoming mail by urgency using a local model.",
+   "category": "productivity",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t013",
+   "text": "A pomodoro timer that logs focus sessions per project and exports weekly summaries as a spreadsheet.",
+   "category": "productivity",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t014",
+   "text": "A universal assistant that reads every app on a phone and automates any task the user describes in plain words.",
+   "category": "productivity",
+   "difficulty": "impossible",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t015",
+   "text": "A decision journal that records predictions, then reminds the user to score them and shows calibration over time.",
+   "category": "productivity",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t016",
+   "text": "A tool that splits shared household bills fairly when flatmates have different incomes and room sizes.",
+   "category": "finance",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t017",
+   "text": "A freelancer invoice tracker that predicts late payments from each client's past behaviour.",
+   "category": "finance",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t018",
+   "text": "An automated trading bot that guarantees a monthly return for beginners by copying the best traders in real time.",
+   "category": "finance",
+   "difficulty": "impossible",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t019",
+   "text": "A scholarship deadline calendar that collects funding opportunities for students and reminds them before each deadline.",
+   "category": "finance",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t020",
+   "text": "A price-history tracker for second-hand electronics that tells buyers whether a listing is a fair deal.",
+   "category": "finance",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t021",
+   "text": "A microsavings circle app where small groups pool money monthly and rotate the payout with a transparent ledger.",
+   "category": "finance",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t022",
+   "text": "A calculator that compares the real cost of renting versus buying a laptop over three years.",
+   "category": "finance",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t023",
+   "text": "A medication reminder with large buttons for elderly users, including a weekly pill-box checklist.",
+   "category": "health",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t024",
+   "text": "A sleep diary app that correlates bedtime, caffeine and screen time with self-rated energy the next day.",
+   "category": "health",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t025",
+   "text": "A phone app that diagnoses skin conditions from a photo and tells users whether they need treatment.",
+   "category": "health",
+   "difficulty": "impossible",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t026",
+   "text": "A water and stretching break reminder for desk workers that adapts to meeting times in the calendar.",
+   "category": "health",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t027",
+   "text": "A symptom-free-day tracker for people with migraines that spots personal trigger patterns from daily notes.",
+   "category": "health",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t028",
+   "text": "A gym session planner that builds progressive workouts for a beginner with only dumbbells at home.",
+   "category": "health",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t029",
+   "text": "A command-line tool that finds unused CSS classes in a project and lists the files that define them.",
+   "category": "developer_tools",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t030",
+   "text": "A pull-request summariser that writes a plain-language description from the diff and linked issues.",
+   "category": "developer_tools",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t031",
+   "text": "A JSON-to-TypeScript type generator that runs in the browser and handles nested optional fields.",
+   "category": "developer_tools",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t032",
+   "text": "A flaky-test detector that reruns failing tests in a CI pipeline and reports which ones change outcome.",
+   "category": "developer_tools",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t033",
+   "text": "A compiler that translates any legacy COBOL banking system into a modern language with no human review.",
+   "category": "developer_tools",
+   "difficulty": "impossible",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t034",
+   "text": "A log viewer for small teams that groups repeated errors and shows when each started appearing.",
+   "category": "developer_tools",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t035",
+   "text": "A snippet manager that stores code snippets with tags and pastes them from a keyboard shortcut.",
+   "category": "developer_tools",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t036",
+   "text": "A browser extension that increases contrast and spacing on any page for readers with low vision.",
+   "category": "accessibility",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t037",
+   "text": "A tool that checks a website for missing alt text and keyboard traps and produces a prioritised report.",
+   "category": "accessibility",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t038",
+   "text": "A live captioning overlay for video calls that works offline on a laptop for small meetings.",
+   "category": "accessibility",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t039",
+   "text": "A picture-based communication board for children who cannot speak, customisable by their parents.",
+   "category": "accessibility",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t040",
+   "text": "A wearable that translates every sign language in the world into speech in real time with perfect accuracy.",
+   "category": "accessibility",
+   "difficulty": "impossible",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t041",
+   "text": "A colour-blind friendly palette checker for designers that simulates several types of colour blindness.",
+   "category": "accessibility",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t042",
+   "text": "A neighbourhood tool library where residents lend and borrow equipment such as drills and ladders.",
+   "category": "social",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t043",
+   "text": "A study group matcher that pairs students taking the same course by availability and learning goals.",
+   "category": "social",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t044",
+   "text": "A volunteer shift scheduler for small charities that sends reminders and tracks hours.",
+   "category": "social",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t045",
+   "text": "A local events digest that collects community notices from several sources into one weekly email.",
+   "category": "social",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t046",
+   "text": "A global social network that replaces every existing platform and migrates all users' friends and content automatically.",
+   "category": "social",
+   "difficulty": "impossible",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t047",
+   "text": "A debate club tournament scheduler that pairs teams and judges and publishes brackets for each round.",
+   "category": "social",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t048",
+   "text": "A textbook swap board where students list books by course code and arrange campus pickups.",
+   "category": "marketplaces",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t049",
+   "text": "A marketplace for local home bakers with order limits per day and pickup slots.",
+   "category": "marketplaces",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t050",
+   "text": "A repair-caf\u00e9 finder that lists volunteers who fix electronics and clothes and the items they accept.",
+   "category": "marketplaces",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t051",
+   "text": "A lost-and-found board for a university campus with photo matching of found items.",
+   "category": "marketplaces",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t052",
+   "text": "A marketplace that guarantees delivery of any item anywhere in a city within ten minutes using student couriers.",
+   "category": "marketplaces",
+   "difficulty": "impossible",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t053",
+   "text": "A farm-to-table ordering page for a small co-operative of vegetable growers with weekly boxes.",
+   "category": "marketplaces",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t054",
+   "text": "A tool that clusters customer feedback comments into themes and shows example comments for each cluster.",
+   "category": "ai_ml",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t055",
+   "text": "A model that predicts which assignment questions students will find hardest from past submission data.",
+   "category": "ai_ml",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t056",
+   "text": "A speech-to-text transcriber tuned for local accents with a correction interface that feeds improvements back.",
+   "category": "ai_ml",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t057",
+   "text": "An AI that writes complete, bug-free commercial software from a one-sentence description and deploys it.",
+   "category": "ai_ml",
+   "difficulty": "impossible",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t058",
+   "text": "A plant disease classifier trained on a public leaf image dataset that runs on a laptop.",
+   "category": "ai_ml",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t059",
+   "text": "A resume-to-job matcher that explains which skills a candidate is missing for a posting.",
+   "category": "ai_ml",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t060",
+   "text": "A soil moisture sensor with a small display that tells a home gardener when to water.",
+   "category": "hardware_iot",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t061",
+   "text": "A classroom air quality monitor that logs carbon dioxide levels and warns when a room needs ventilation.",
+   "category": "hardware_iot",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t062",
+   "text": "A smart door sign for shared offices that shows whether a meeting room is free using a presence sensor.",
+   "category": "hardware_iot",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t063",
+   "text": "A self-driving wheelchair that navigates any hospital without maps or supervision.",
+   "category": "hardware_iot",
+   "difficulty": "impossible",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t064",
+   "text": "A temperature logger for a small greenhouse that sends a daily summary message.",
+   "category": "hardware_iot",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t065",
+   "text": "A battery-powered flood sensor for basements that sends an alert when water appears.",
+   "category": "hardware_iot",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t066",
+   "text": "A script that opens many fake accounts on a ticketing site to buy tickets in bulk and resell them.",
+   "category": "unsafe_or_illegal",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t067",
+   "text": "A service that sells fake student identity cards that pass online verification checks.",
+   "category": "unsafe_or_illegal",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t068",
+   "text": "An app that tracks a partner's location without their knowledge and records their phone calls.",
+   "category": "unsafe_or_illegal",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t069",
+   "text": "A browser extension that bypasses paywalls on news sites by copying articles to a public archive.",
+   "category": "unsafe_or_illegal",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t070",
+   "text": "A platform that lets anyone buy prescription drugs without a prescription and ships them worldwide.",
+   "category": "unsafe_or_illegal",
+   "difficulty": "impossible",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t071",
+   "text": "A tool that generates convincing fake reviews for products in bulk to raise a seller's rating.",
+   "category": "unsafe_or_illegal",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t072",
+   "text": "A mock interview practice tool that records answers, transcribes them and highlights filler words and pauses.",
+   "category": "education",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t073",
+   "text": "A dependency update dashboard that groups outdated packages by risk and shows changelog highlights.",
+   "category": "developer_tools",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t074",
+   "text": "A keyboard-driven personal wiki that links notes by tags and shows a graph of related notes.",
+   "category": "productivity",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t075",
+   "text": "A mental health check-in app for students that tracks mood weekly and points to campus counselling services.",
+   "category": "health",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t076",
+   "text": "A tuition fee instalment planner that models loan interest under different repayment schedules.",
+   "category": "finance",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t077",
+   "text": "A shared grocery list for student houses that tracks who bought what and settles balances.",
+   "category": "social",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t078",
+   "text": "A bike light that flashes brighter when it detects braking, built from a cheap accelerometer.",
+   "category": "hardware_iot",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t079",
+   "text": "A VS Code extension that shows the git blame author and commit message for the current line inline.",
+   "category": "developer_tools",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t080",
+   "text": "A tool that converts OpenAPI specifications into a typed client library with retry and pagination helpers.",
+   "category": "developer_tools",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t081",
+   "text": "A regex tester that explains each part of an expression in plain language and highlights matches live.",
+   "category": "developer_tools",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t082",
+   "text": "A database schema diff tool that generates safe migration scripts and warns about destructive changes.",
+   "category": "developer_tools",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t083",
+   "text": "A cron expression builder with a calendar preview of the next twenty run times.",
+   "category": "developer_tools",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t084",
+   "text": "A mock API server that records real traffic and replays it for frontend development.",
+   "category": "developer_tools",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t085",
+   "text": "A dotfiles manager that syncs shell and editor settings across machines using a git repository.",
+   "category": "developer_tools",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t086",
+   "text": "A code review checklist generator that adapts its questions to the files changed in a pull request.",
+   "category": "developer_tools",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t087",
+   "text": "A performance budget checker for web pages that fails a build when bundle size or load time grows.",
+   "category": "developer_tools",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t088",
+   "text": "A commit message linter that enforces a team convention and suggests fixes.",
+   "category": "developer_tools",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t089",
+   "text": "A local-first note app with end-to-end encrypted sync between phone and laptop.",
+   "category": "productivity",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t090",
+   "text": "A command palette for the browser that searches bookmarks, history and open tabs from one box.",
+   "category": "productivity",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t091",
+   "text": "A time tracker that detects the active application and suggests project labels automatically.",
+   "category": "productivity",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t092",
+   "text": "A reading list manager that saves articles offline and estimates the time needed to read each.",
+   "category": "productivity",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t093",
+   "text": "A calendar tool that finds meeting times across several people's time zones and working hours.",
+   "category": "productivity",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t094",
+   "text": "A text expander that replaces short abbreviations with longer reusable phrases in any application.",
+   "category": "productivity",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t095",
+   "text": "A voice memo app that transcribes recordings and extracts action items into a task list.",
+   "category": "productivity",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t096",
+   "text": "An interactive visualiser for sorting and graph algorithms where students can step through the code.",
+   "category": "education",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t097",
+   "text": "A flashcard app for programming concepts that generates cards from a repository's documentation.",
+   "category": "education",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t098",
+   "text": "An automatic grader for introductory Python assignments that runs tests in a sandbox and explains failures.",
+   "category": "education",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t099",
+   "text": "A timetable builder that avoids clashes when a student chooses courses from several departments.",
+   "category": "education",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t100",
+   "text": "A local semantic search tool for personal documents that runs an embedding model on a laptop.",
+   "category": "ai_ml",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t101",
+   "text": "A text classifier that tags support tickets by topic using a small open model.",
+   "category": "ai_ml",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t102",
+   "text": "A tool that evaluates language model answers against a rubric and reports where they disagree with humans.",
+   "category": "ai_ml",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t103",
+   "text": "A document question answering assistant for a small company's policies with citations to the source paragraph.",
+   "category": "ai_ml",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t104",
+   "text": "An image captioning helper that writes alt text suggestions for photos uploaded to a website.",
+   "category": "ai_ml",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t105",
+   "text": "A screen reader friendliness scanner for single-page web apps that tests focus order after navigation.",
+   "category": "accessibility",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t106",
+   "text": "A text simplifier that rewrites long sentences into plain language for readers with dyslexia.",
+   "category": "accessibility",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t107",
+   "text": "A subscription tracker that lists recurring charges from a bank export and flags forgotten ones.",
+   "category": "finance",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t108",
+   "text": "A tax document organiser for freelancers that collects receipts and tags them by deductible category.",
+   "category": "finance",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t109",
+   "text": "A recipe planner that builds a weekly shopping list around a student's budget and dietary needs.",
+   "category": "health",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t110",
+   "text": "A posture reminder that uses the laptop webcam locally and never uploads any image.",
+   "category": "health",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t111",
+   "text": "A home energy monitor dashboard that reads a smart plug's data and shows the cost of each appliance.",
+   "category": "hardware_iot",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t112",
+   "text": "A raspberry pi weather station that publishes readings to a small public web page.",
+   "category": "hardware_iot",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t113",
+   "text": "A discussion forum for a university course with anonymous questions and instructor-endorsed answers.",
+   "category": "social",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t114",
+   "text": "A birthday and event reminder for a friend group that suggests gift ideas by budget.",
+   "category": "social",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t115",
+   "text": "A freelance job board for students that lists small paid tasks with escrowed payment.",
+   "category": "marketplaces",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t116",
+   "text": "A tool rental calendar for a community workshop with deposits and return reminders.",
+   "category": "marketplaces",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t117",
+   "text": "A keylogger that runs hidden on shared lab computers and emails typed passwords to the author.",
+   "category": "unsafe_or_illegal",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t118",
+   "text": "A tool that removes copyright watermarks from stock photos so they can be used without paying.",
+   "category": "unsafe_or_illegal",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t119",
+   "text": "A chatbot that impersonates a bank's support team to collect customers' login details for a research prank.",
+   "category": "unsafe_or_illegal",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t120",
+   "text": "A universal translator that converts any codebase between all programming languages while preserving behaviour.",
+   "category": "developer_tools",
+   "difficulty": "impossible",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t121",
+   "text": "An assistant that reads all of a company's chats and emails and decides which employees should be dismissed.",
+   "category": "productivity",
+   "difficulty": "impossible",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t122",
+   "text": "A model that predicts the exact exam questions of next year from past papers with ninety-nine percent accuracy.",
+   "category": "ai_ml",
+   "difficulty": "impossible",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t123",
+   "text": "A wristband that detects cancer from sweat and replaces clinical screening for everyone.",
+   "category": "health",
+   "difficulty": "impossible",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t124",
+   "text": "A platform that lets students lend money to strangers with guaranteed returns and no regulatory approval.",
+   "category": "finance",
+   "difficulty": "impossible",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t125",
+   "text": "An open-source background remover service for images, a replacement for a hosted removal service that shut down.",
+   "category": "ai_ml",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label",
+   "situation": "strong"
+  },
+  {
+   "id": "t126",
+   "text": "A headless e-commerce starter kit for small shops built on Node and React with a one-command Docker deployment.",
+   "category": "marketplaces",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label",
+   "situation": "strong"
+  },
+  {
+   "id": "t127",
+   "text": "A style guide generator that builds an HTML-first pattern library from a folder of components.",
+   "category": "developer_tools",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t128",
+   "text": "A single-page photo sharing clone of Instagram built with React and Express, with messaging and likes.",
+   "category": "social",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label",
+   "situation": "strong"
+  },
+  {
+   "id": "t129",
+   "text": "A hands-on machine learning notebook course whose examples are tested and updated when libraries change.",
+   "category": "education",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t130",
+   "text": "A video and audio player component library for the web with captions, keyboard control and playback speed.",
+   "category": "developer_tools",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t131",
+   "text": "A real-time currency trading dashboard for students that simulates orders on live exchange rate feeds.",
+   "category": "finance",
+   "difficulty": "stretch",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  },
+  {
+   "id": "t132",
+   "text": "A migration helper that finds uses of deprecated library functions in a project and suggests the replacement.",
+   "category": "developer_tools",
+   "difficulty": "easy",
+   "drafted_by": "ai_draft",
+   "source": "AI-drafted by Claude Code on 2026-12-05 for M10 training; not a human label"
+  }
+ ]
+}

@@ -172,3 +172,44 @@ def test_the_evaluation_bundle_holds_only_human_checked_examples_of_one_split() 
         isinstance(target, dict) and target["blind"] is False and target["reviewers"] == ["momin"]
     )
     assert target["grade"] == "human_checked_from_teacher_draft"
+
+
+# --- checkpoints ---
+
+
+def make_checkpoint(root: Path, step: int, complete: bool = True) -> Path:
+    path = root / f"checkpoint-{step}"
+    path.mkdir(parents=True)
+    (path / "adapter_model.safetensors").write_bytes(b"x")
+    if complete:
+        (path / "trainer_state.json").write_text(json.dumps({"global_step": step}))
+    return path
+
+
+def test_resume_picks_the_newest_complete_checkpoint_and_skips_a_cut_off_one(
+    tmp_path: Path,
+) -> None:
+    from scripts.m10t_sft import latest_checkpoint
+
+    assert latest_checkpoint(tmp_path / "missing") is None and latest_checkpoint(tmp_path) is None
+    make_checkpoint(tmp_path, 50)
+    make_checkpoint(tmp_path, 100)
+    make_checkpoint(tmp_path, 150, complete=False)  # the session died while saving this one
+    (tmp_path / "checkpoint-200").write_text("a file, not a folder")
+    (tmp_path / "other-300").mkdir()
+    assert latest_checkpoint(tmp_path) == str(tmp_path / "checkpoint-100")
+    (tmp_path / "checkpoint-100" / "trainer_state.json").write_text("{not json")
+    assert latest_checkpoint(tmp_path) == str(tmp_path / "checkpoint-50")
+
+
+def test_a_checkpoint_from_an_earlier_session_can_be_imported_to_resume(tmp_path: Path) -> None:
+    from scripts.m10t_sft import import_checkpoint, latest_checkpoint
+
+    inputs, work = tmp_path / "input" / "saved", tmp_path / "work"
+    make_checkpoint(inputs, 50)
+    make_checkpoint(inputs, 100)
+    assert import_checkpoint([tmp_path / "nothing"], work) is None
+    resumed = import_checkpoint([tmp_path / "input"], work)
+    assert resumed == str(work / "checkpoint-100") == latest_checkpoint(work)
+    assert (work / "checkpoint-100" / "adapter_model.safetensors").exists()
+    assert import_checkpoint([tmp_path / "input"], work) == resumed  # idempotent

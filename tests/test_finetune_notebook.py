@@ -33,7 +33,7 @@ def test_lora_is_preferred_with_an_automatic_qlora_fallback_on_out_of_memory() -
 
 def test_it_checkpoints_resumes_and_records_the_run() -> None:
     assert "save_steps=CONFIG.save_steps" in ALL and "resume_from_checkpoint=LAST" in ALL
-    assert "get_last_checkpoint" in ALL
+    assert "latest_checkpoint(CKPT)" in ALL and "import_checkpoint(" in ALL
     for field in ('"config"', '"first_loss"', "gpu_memory", "runtime_seconds", "adapter_sha256"):
         assert field in ALL or field in json.dumps(NB)
     assert "summarise_log(trainer.state.log_history)" in ALL

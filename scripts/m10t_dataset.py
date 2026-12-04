@@ -384,6 +384,8 @@ def apply_review(
         if not reviewer or not decision:
             outcome["left_unreviewed"] += 1
             continue
+        if row.get("example_id") not in by_id:
+            raise ValueError(f"review row names an unknown example: {row.get('example_id')!r}")
         example = by_id[row["example_id"]]
         errors = row.get("errors_found", "").strip()
         parts = (f"errors: {errors}" if errors else "", row.get("note", "").strip())
@@ -404,6 +406,9 @@ def apply_review(
                 score=_optional_float(row["corrected_score"]),
                 confidence=_optional_float(row["corrected_confidence"]),
                 evidence_ids=row["corrected_evidence_ids"].split(),
+                # A correction keeps how the score rests (evidence or profile). A reviewer who
+                # changes it rejects the draft instead.
+                basis="evidence" if abstain else example.target.basis,
                 reason=row["corrected_reason"].strip(),
                 estimated_build_hours=example.target.estimated_build_hours,
                 legal_or_safety_blocker=example.target.legal_or_safety_blocker,

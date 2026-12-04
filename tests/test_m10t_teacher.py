@@ -324,3 +324,30 @@ def test_m5_client_reaches_the_hosted_model_with_the_d6_settings_and_never_sees_
     with pytest.raises(TeacherError) as excinfo:
         asyncio.run(bad.complete([{"role": "user", "content": "x"}], {}, 2000))
     assert excinfo.value.fatal
+
+
+def test_the_compatibility_check_uses_an_invented_request_and_reports_without_text() -> None:
+    from scripts.m10t_teacher import compat_check, synthetic_request
+
+    request_ = synthetic_request()
+    assert "synthetic" in request_.idea_text.lower()
+    assert all("Synthetic" in e.quote for e in request_.evidence)
+    good = {"abstain": False, "score": 3.0, "confidence": 0.5, "basis": "evidence",
+            "evidence_ids": ["card_t1#c0"],
+            "reason": "card_t1#c0 hints at a small need."}  # fmt: skip
+    ok = asyncio.run(compat_check(Scripted(reply(good)), Settings()))
+    assert ok["passes_all_checks"] and ok["valid_json"] and not ok["empty_reply"]
+    empty = asyncio.run(compat_check(Scripted(reply("")), Settings()))
+    assert (
+        empty["empty_reply"] and not empty["passes_all_checks"]
+    )  # a reasoning model's failure mode
+    bad = asyncio.run(
+        compat_check(Scripted(reply(good | {"evidence_ids": ["card_x#c0"]})), Settings())
+    )
+    assert not bad["passes_all_checks"] and "text" not in bad
+
+
+def test_compat_is_refused_without_every_confirmation() -> None:
+    for flags in ([], ["--live"], ["--live", "--provider-terms-reviewed"]):
+        with pytest.raises(SystemExit, match="Refused"):
+            main(["compat", *flags])

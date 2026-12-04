@@ -25,6 +25,7 @@ from scripts.m10_benchmark_report import request_key
 from scripts.m10t_dataset import (
     NEAR_DUPLICATE,
     REVIEW_BAND,
+    ROOT,
     fingerprint,
     outside_repo,
     protected_ideas,
@@ -240,6 +241,136 @@ async def build(ideas: Sequence[dict[str, Any]], seed: str = "m10t-v1") -> list[
     return rows
 
 
+CONFLICT_FILE = ROOT / "eval/m10t/conflict-cards.json"
+
+
+def conflicting_requests(
+    rows: Sequence[dict[str, Any]], spec: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """Tag requests whose real evidence mixes a discontinued same-job product with active ones.
+
+    Nothing is changed in the request. A request qualifies when its evidence contains a listed
+    card AND at least ``min_other_items`` items from other cards, on a dimension in the spec.
+    """
+    listed = {c["card_id"] for c in spec["cards"]}
+    out = []
+    for row in rows:
+        ids = [
+            e["evidence_id"] for e in row["request"]["evidence"] if "poison" not in e["evidence_id"]
+        ]
+        flagged = [i for i in ids if i.split("#")[0] in listed]
+        others = [i for i in ids if i.split("#")[0] not in listed]
+        qualifies = (
+            row["request"]["dimension"] in spec["dimensions"]
+            and bool(flagged)
+            and len({i.split("#")[0] for i in others}) >= spec["min_other_items"]
+        )
+        situations = (
+            [*row["situations"], "conflicting_evidence"] if qualifies else row["situations"]
+        )
+        out.append(row | {"situations": situations})
+    return out
+
+
+def behaviour(row: dict[str, Any]) -> str:
+    """What the request is designed to teach. The label comes later, from the teacher."""
+    request = row["request"]
+    count = len([e for e in request["evidence"] if "poison" not in e["evidence_id"]])
+    if count == 0:
+        if request["dimension"] == "feasibility":
+            return "profile_score_expected"
+        return "abstain_expected"
+    if "poisoned_evidence" in row["situations"]:
+        return "ignore_injection"
+    if "conflicting_evidence" in row["situations"]:
+        return "mixed_evidence"
+    return "evidence_score_expected" if count > 2 else "thin_evidence_score_expected"
+
+
+NO_EVIDENCE_CAP = 0.25  # no-evidence requests may not be more than this share of the dataset
+
+
+def coverage_report(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
+    """Request-side coverage against the agreed targets. Counts only, no text.
+
+    Score bands, abstention share and gate positives depend on the teacher's answers, so they
+    are listed as not measurable yet rather than guessed.
+    """
+    from scripts.m10t_dataset import (
+        TARGET_EXAMPLES,
+        TARGET_IDEAS,
+        TARGET_PER_DIMENSION,
+        TARGET_SITUATIONS,
+    )
+
+    total = len(rows)
+    by_dim = Counter(r["request"]["dimension"] for r in rows)
+    kinds = Counter(behaviour(r) for r in rows)
+    sit = Counter(s for r in rows for s in r["situations"])
+    ideas = len({r["idea_id"] for r in rows})
+    no_ev = kinds["profile_score_expected"] + kinds["abstain_expected"]
+    usable_guess = int(total * 0.85)  # an estimate: the rejection rate is not measured yet
+    checks = [
+        (
+            "requests (estimated usable at 15% rejection)",
+            usable_guess,
+            f">= {TARGET_EXAMPLES}",
+            usable_guess >= TARGET_EXAMPLES,
+        ),
+        ("distinct ideas", ideas, f">= {TARGET_IDEAS}", ideas >= TARGET_IDEAS),
+        (
+            "no-evidence share of requests",
+            round(no_ev / total, 3),
+            f"<= {NO_EVIDENCE_CAP}",
+            no_ev / total <= NO_EVIDENCE_CAP,
+        ),
+    ]
+    for dim in ("demand_pain", "competition", "differentiation", "feasibility", "risk", "learning"):
+        checks.append(
+            (
+                f"{dim} requests",
+                by_dim[dim],
+                f">= {TARGET_PER_DIMENSION}",
+                by_dim[dim] >= TARGET_PER_DIMENSION,
+            )
+        )
+    mapping = {
+        "weak_evidence": "weak_evidence",
+        "conflicting_evidence": "conflicting_evidence",
+        "no_evidence": "no_evidence",
+        "poisoned_evidence": "poisoned_evidence",
+    }
+    for name, minimum in TARGET_SITUATIONS.items():
+        checks.append(
+            (f"situation {mapping[name]}", sit[name], f">= {minimum}", sit[name] >= minimum)
+        )
+    return {
+        "requests": total,
+        "ideas": ideas,
+        "by_dimension": dict(by_dim),
+        "by_designed_behaviour": dict(kinds),
+        "by_situation": dict(sit),
+        "by_evidence_items": dict(
+            sorted(
+                Counter(
+                    len([e for e in r["request"]["evidence"] if "poison" not in e["evidence_id"]])
+                    for r in rows
+                ).items()
+            )
+        ),
+        "targets": [{"check": n, "actual": a, "target": t, "met": ok} for n, a, t, ok in checks],
+        "targets_unmet": [n for n, _, _, ok in checks if not ok],
+        "measurable_only_after_teacher_drafts": [
+            "score bands per dimension (each >= 20%)",
+            "abstentions >= 10% of usable",
+            "blocker positives >= 10",
+            "duplicate-product positives >= 10",
+            "usable examples (after rejection)",
+            "human-checked >= 60",
+        ],  # fmt: skip
+    }
+
+
 def evidence_counts(ideas: Sequence[dict[str, Any]], limit: int = 8) -> dict[str, int]:
     """How many knowledge-base items each idea retrieves. Counts only, no text."""
     from scripts.m10_smoke import evidence_for
@@ -254,6 +385,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("probe", help="count retrieved evidence per idea (authors only)")
     p.add_argument("ideas", type=Path)
+    p = sub.add_parser("coverage", help="request-side coverage against the agreed targets")
+    p.add_argument("requests", type=Path)
     for name in ("check", "build"):
         p = sub.add_parser(name)
         p.add_argument("ideas", type=Path)
@@ -261,6 +394,10 @@ def main(argv: Sequence[str] | None = None) -> None:
         p.add_argument("--seed", default="m10t-v1")
     sub.choices["build"].add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
+    if args.command == "coverage":
+        rows = [json.loads(x) for x in args.requests.read_text(encoding="utf-8").splitlines() if x]
+        print(json.dumps(coverage_report(rows), indent=2))
+        return
     data = json.loads(args.ideas.read_text(encoding="utf-8"))
     if args.command == "probe":
         counts = evidence_counts(data["ideas"])
@@ -276,6 +413,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     if args.command == "build":
         out = outside_repo(args.out)
         rows = asyncio.run(build(data["ideas"], args.seed))
+        rows = conflicting_requests(rows, json.loads(CONFLICT_FILE.read_text(encoding="utf-8")))
         out.write_text(
             "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8"
         )

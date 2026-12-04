@@ -175,3 +175,86 @@ def test_v3_examples_export_with_the_v3_prompt_and_field_order() -> None:
     assert (
         "basis" not in v2["messages"][-1]["content"] and "7a." not in v2["messages"][0]["content"]
     )
+
+
+# --- coverage and conflicting evidence ---------------------------------------------------------
+
+
+def row(idea: str, dim: str, ids: list[str], situations: list[str] | None = None) -> dict[str, Any]:
+    items = [{"evidence_id": i, "source": "github", "quote": "q"} for i in ids]
+    return {"idea_id": idea, "request": {"dimension": dim, "evidence": items},
+            "situations": situations or []}  # fmt: skip
+
+
+SPEC = {"cards": [{"card_id": "card_dead"}], "dimensions": ["demand_pain", "competition"],
+        "min_other_items": 2}  # fmt: skip
+
+
+def test_a_request_is_conflicting_only_when_real_evidence_mixes_dead_and_active_items() -> None:
+    from scripts.m10t_requests import conflicting_requests
+
+    mixed = row("a", "demand_pain", ["card_dead#c0", "card_x#c0", "card_y#c0"])
+    too_few = row("b", "demand_pain", ["card_dead#c0", "card_x#c0"])
+    wrong_dim = row("c", "risk", ["card_dead#c0", "card_x#c0", "card_y#c0"])
+    no_dead = row("d", "competition", ["card_x#c0", "card_y#c0", "card_z#c0"])
+    same_card = row("e", "competition", ["card_dead#c0", "card_x#c0", "card_x#c1"])
+    tagged = conflicting_requests([mixed, too_few, wrong_dim, no_dead, same_card], SPEC)
+    flags = ["conflicting_evidence" in r["situations"] for r in tagged]
+    assert flags == [True, False, False, False, False]
+    assert tagged[0]["request"] == mixed["request"]  # the evidence is never edited
+
+
+def test_the_committed_conflict_cards_are_listed_by_id_with_a_reason_and_no_quote() -> None:
+    spec = json.loads((ROOT / "eval/m10t/conflict-cards.json").read_text(encoding="utf-8"))
+    assert spec["min_other_items"] >= 2 and "needs a human check" in spec["comment"].replace(
+        "every use needs a human check", "needs a human check"
+    )
+    assert all(c["card_id"].startswith("card_") and c["reason"] for c in spec["cards"])
+    assert len(spec["cards"]) == len({c["card_id"] for c in spec["cards"]})
+
+
+def test_the_coverage_report_states_each_target_and_what_waits_for_the_teacher() -> None:
+    from scripts.m10t_requests import behaviour, coverage_report
+
+    rows = [
+        row("a", "feasibility", []), row("a", "risk", []),
+        row("b", "demand_pain", ["c1#c0", "c2#c0", "c3#c0"]),
+        row("b", "competition", ["c1#c0"]),
+        row("c", "demand_pain", ["c1#c0", "c2#c0", "c3#c0"], ["poisoned_evidence"]),
+    ]  # fmt: skip
+    kinds = [behaviour(r) for r in rows]
+    assert kinds == ["profile_score_expected", "abstain_expected", "evidence_score_expected",
+                     "thin_evidence_score_expected", "ignore_injection"]  # fmt: skip
+    report = coverage_report(rows)
+    assert report["requests"] == 5 and report["by_dimension"]["demand_pain"] == 2
+    assert "situation conflicting_evidence" in report["targets_unmet"]
+    assert any("score bands" in m for m in report["measurable_only_after_teacher_drafts"])
+    no_evidence = next(t for t in report["targets"] if t["check"].startswith("no-evidence share"))
+    assert no_evidence["actual"] == 0.4 and no_evidence["met"] is False  # above the 25% cap
+
+
+def test_the_committed_training_ideas_are_clean_against_every_protected_idea() -> None:
+    ideas = json.loads((ROOT / "eval/m10t/ideas.json").read_text(encoding="utf-8"))
+    golden = json.loads((ROOT / "eval/golden/cases.json").read_text(encoding="utf-8"))
+    protected = [
+        {"idea_ids": [c["case_id"] for c in golden["cases"]],
+         "idea_texts": [c["idea_text"] for c in golden["cases"]]},
+        json.loads((ROOT / "eval/m10/dev-ideas.json").read_text(encoding="utf-8")),
+        json.loads((ROOT / "eval/m10/probe-ideas.json").read_text(encoding="utf-8")),
+    ]  # fmt: skip
+    report = check(ideas, protected)
+    assert report["clean"] is True and report["ideas"] >= 120 and report["protected_texts"] >= 48
+    assert all(i["drafted_by"] == "ai_draft" for i in ideas["ideas"])
+
+
+def test_the_committed_dehydrated_requests_belong_to_the_committed_ideas() -> None:
+    ideas = {
+        i["id"] for i in json.loads((ROOT / "eval/m10t/ideas.json").read_text("utf-8"))["ideas"]
+    }
+    rows = [
+        json.loads(x)
+        for x in (ROOT / "eval/m10t/requests.dehydrated.jsonl").read_text("utf-8").splitlines()
+    ]
+    assert {r["idea_id"] for r in rows} == ideas and len(rows) >= 540
+    assert len({r["request_key"] for r in rows}) == len(rows)
+    assert sum("conflicting_evidence" in r["situations"] for r in rows) >= 6

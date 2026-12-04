@@ -24,7 +24,7 @@ model follows the rules is measured by a v3 benchmark that has not been run.** T
 ## 2. Teacher dataset pipeline (`scripts/m10t_*.py`; every file lives outside Git)
 
 1. **Ideas.** Ideas are written by developers or AI-drafted and labelled (`drafted_by`). Current seed:
-   124 AI-drafted ideas (`E:/ideaxis-artifacts/m10t/ideas.json`), 11 categories, easy, stretch and impossible.
+   132 AI-drafted ideas (`eval/m10t/ideas.json`), 11 categories, easy, stretch and impossible.
 2. **Check.** `python -m scripts.m10t_requests check ideas.json --protect <golden.json> --protect eval/m10/dev-ideas.json --protect eval/m10/probe-ideas.json`
    blocks any idea that is, or closely resembles, a golden, dev or probe idea, and any training idea that is a reworded
    copy of another. Result for the seed: 0 blocked, 0 near-duplicates, 3 listed for a human paraphrase look.
@@ -52,12 +52,32 @@ model follows the rules is measured by a v3 benchmark that has not been run.** T
    columns; `apply-review a.csv b.csv` records only rows a person filled in. The human-checked examples of the `test`
    split are the evaluation set (`m10t_train_bundle eval`).
 
-**Measured so far (local, no provider):** 124 ideas give **544 requests** (74 ideas with evidence, 50 without), 100 of
-them with no evidence; the plan estimates about 0.9M input tokens and 0.2M output tokens, roughly USD 0.13 at the
-Groq prices assumed in the command (USD 0.075 and 0.30 per million, **unverified**) and about 5.6 days at a 200K
-tokens/day free limit (also unverified). At about 15% rejection that is about 460 usable examples, above the 360
-target. The retrieval coverage limits the mix: 50 of 124 ideas retrieve nothing, so many requests are no-evidence ones.
-The conflicting-evidence target (15) has **no automatic producer**; it needs hand-built requests.
+**Measured so far (local, no provider), after the Part D coverage work:** 132 ideas give **592 requests**.
+
+| Measure | Value |
+| --- | --- |
+| Requests by dimension | demand 82, competition 82, differentiation 82, learning 82, feasibility 132, risk 132 |
+| Designed behaviour | evidence-scored 270, thin-evidence-scored 156, injection-ignoring 60, profile feasibility 50, no-evidence abstention (risk) 50, mixed evidence 6 |
+| No-evidence share | 100 of 592 = 16.9% (cap 25%); half teach profile-based scoring, half abstention |
+| Evidence items per request | 0: 100, 1: 84, 2: 84, 3 to 7: 120, 8: 204 |
+| Estimated usable at 15% rejection | about 503 (target 360; the rejection rate is **not measured**) |
+| Plan estimate | about 1.0M input and 0.24M output tokens, USD 0.15 at assumed prices (**unverified**), 6.2 days at an assumed 200K tokens a day |
+
+Every request-side target is met **except conflicting evidence: 6 of 15**. Genuine contradiction is rare in this knowledge
+base: its cards describe projects, not opinions. A request counts as conflicting only when its real evidence holds a
+same-job product reported as discontinued, archived or no longer maintained (listed by id in
+`eval/m10t/conflict-cards.json`, three cards) together with at least two other items on the job, on demand, competition or
+differentiation. That yields two ideas times three dimensions. Candidates that were only superseded by a newer version, or
+whose other items were a different job, were read and dropped. Nothing was injected or edited, and no contradiction was
+manufactured. Reaching 15 needs a new source of real opinion text (approved ingestion) or hand-chosen requests; see the
+runbook. Score bands, abstention share, blocker and duplicate positives and human-checked counts cannot be measured before
+the teacher has answered and are reported as such by `m10t_requests coverage`.
+
+**Dehydrated storage (D8).** `eval/m10t/ideas.json` (our AI-drafted ideas) and `eval/m10t/requests.dehydrated.jsonl` are
+committed: ids, platform and the SHA-256 of each quote, never the quote. `m10t_dehydrate rehydrate` rebuilds the requests from
+the local knowledge base and was run on all 592: every rebuilt request has its original `request_key`. A missing id, a changed
+quote or rubric stops with a clear error. Raw teacher responses, attempts, full evidence, chat files, adapters and bundles stay
+under `E:/ideaxis-artifacts/` and are in `.gitignore`; a test fails if any such file becomes tracked.
 
 ## 3. Fine-tuning (`jobs/m10/kaggle_m10_finetune.ipynb`, `scripts/m10t_sft.py`)
 
@@ -80,7 +100,17 @@ version, greedy decoding and references; `m10_benchmark_compare` reports coverag
 floor, and refuses mixed prompt versions. The reference is human-checked **teacher drafts**, a weaker standard than the
 independent golden set, which stays untouched.
 
-## 5. Not done
+## 5. Offline verification, and what it does not show
 
-No provider account, key or call; no teacher draft; no training or v3 benchmark; no human review; D8 (dehydrated data in
-Git) and D11 (deployment wiring) are not implemented; the notebooks have not run on a GPU.
+`tests/test_m10t_offline_e2e.py` runs the path from requests to a clean export on synthetic fixtures with a scripted teacher:
+checkpointing, resuming after a stop (no request repeated), the corrective retry, rejection of a never-valid teacher,
+token and cost quotas (including the next-day continuation), transport failures and a provider refusal, the 47-request pilot
+through the benchmark tools, three idea-disjoint splits with protected-idea exclusion, review corrections and rejections,
+export, answer-only masking on every exported record, and dehydration and rehydration. `tests/test_m10t_sft.py` covers
+resuming from the newest complete checkpoint. **None of this shows real model, real provider or GPU behaviour.**
+
+## 6. Not done
+
+No provider account, key or call; no teacher draft; no training or v3 benchmark; no human review; 6 of 15 conflicting-evidence
+requests; D11 (deployment wiring, Rafay) is not implemented; the notebooks have not run on a GPU. The step-by-step live
+procedure is in the [runbook](../handoff/batch-5b-runbook.md).

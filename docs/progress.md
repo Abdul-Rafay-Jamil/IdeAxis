@@ -78,3 +78,19 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 - Hosted CI run (pgvector tests, image scans), Rafay's live Compose/Kubernetes/Calico verification and resource measurement.
 - M7 niches (current niche tags are a provisional keyword taxonomy), M8, M9/M10 real scoring, M12, Discover and UI.
 - Reconcile the 3B M11 analysis outputs with real evidence once real scorers exist.
+
+## Batch 5A · Real scoring agents and model inference · 2026-12-04 (local, not pushed)
+
+- Added M10 (`services/model`), the inference service. It serves a pinned, checksum-verified Qwen2.5-1.5B-Instruct GGUF on llama.cpp b12973 with schema-constrained output and runs the shared deterministic output checks. It retries once and then uses a labelled hosted fallback through a new M5 route; the fallback is disabled and the provider is undecided. It also has a bounded queue, cancellation, token/cost accounting and pretrained/fine-tuned/hosted/fixture labels. [ADR 007](decisions/007-scoring-agents-and-model-inference.md) · [M10](architecture/m10-inference.md)
+- Added M9 (`services/scorers`): the four agents over six versioned rubrics (`rubrics@v2`, worked example per level), computed features, rechecks, withholding of injected evidence and abstention without evidence. [Agents, rubrics and prompt](architecture/scoring-agents.md)
+- M3 can run the real agents (`scorer_provider=m9`). A model outage fails the run and is never replaced with mock scores. The scorer identity is in the cache key, and model spend counts against the run budget. M2 labels each run by the model that scored it. M11 is unchanged.
+- **Genuine inference verified natively** on the laptop: 17/18 dimension outputs were valid on the first attempt, no fabricated ids, about 2.2 GiB, about 15 tokens/s, 20–65 s per dimension. Two real defects were found and fixed: abstention driven by field order (prompt v2) and citation of neutralised injected evidence (now withheld). The untuned model is overconfident, which is the baseline fine-tuning must beat. [Evidence](../evidence/batch-5a.md)
+- M10t preparation: the training-example schema with label provenance, a split by idea with golden exclusion, chat export with the serving template, the human review sheet and import, a ≥300-example plan, and the Kaggle benchmark notebook with its private bundle builder. [Dataset plan](architecture/m10t-dataset.md) · [Kaggle](architecture/m10-kaggle.md) · [Model selection](architecture/model-selection.md)
+- Platform: Dockerfiles, the `k8s-scoring` overlay (llama.cpp sidecar pinned by digest, non-root, read-only, weights PVC with an init-container check, no internet route), the Compose `scoring` profile and the CI matrix. All are **unverified**: nothing has been built, scanned or deployed. [Handoff](handoff/batch-5a.md)
+- Checks: ruff, format, strict mypy, and pytest **473 passed, 2 skipped**.
+
+### Pending
+
+- Hosted provider decision (human); the Kaggle benchmark run (Momin, GPU quota); Qwen3-1.7B measurements; the golden verdict set; teacher drafts; ≥60 human-checked examples; fine-tuning; the base/tuned/hosted comparison.
+- Image builds and scans, the cluster run and the memory decision for the 3.75 GiB integration machine (Rafay).
+- M12 support checking (a valid citation is not proof of support), M7, M8, Discover and the UI.

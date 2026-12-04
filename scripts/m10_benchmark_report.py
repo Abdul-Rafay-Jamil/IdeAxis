@@ -131,6 +131,72 @@ def _nearest_rank(values: Sequence[float], q: float) -> float | None:
     return round(ordered[max(0, math.ceil(q * len(ordered)) - 1)], 3)
 
 
+def _ratio(part: int, whole: int) -> dict[str, Any]:
+    """A count with its denominator, so a rate is never shown without what it was divided by."""
+    return {"n": part, "of": whole, "rate": _rate(part, whole)}
+
+
+def human_reference(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any] | None:
+    """Numeric-score and abstention performance against the human reference, kept apart.
+
+    Numeric score: over requests whose reference is a score. The model either gave a schema-valid
+    score (MAE denominator), abstained, or produced nothing usable; the latter two are counted,
+    not dropped. Abstention: over requests whose output could be read at all.
+    """
+    targeted = [r for r in rows if isinstance(r.get("target"), dict)]
+    if not targeted:
+        return None
+    human_scores = [r for r in targeted if not r["target"].get("abstain")]
+    human_abstains = [r for r in targeted if r["target"].get("abstain")]
+    scored = [
+        r for r in human_scores
+        if r["schema_valid"] and not r.get("abstain") and r.get("score") is not None
+        and r["target"].get("score") is not None
+    ]  # fmt: skip
+    errors = [float(r["score"]) - float(r["target"]["score"]) for r in scored]
+    readable = [r for r in targeted if r.get("parseable")]
+    readable_human_scores = [r for r in readable if not r["target"].get("abstain")]
+    readable_human_abstains = [r for r in readable if r["target"].get("abstain")]
+    return {
+        "reference_rows": len(targeted),
+        "reference_blind_rows": sum(bool(r["target"].get("blind")) for r in targeted),
+        "numeric": {
+            "human_score_rows": len(human_scores),
+            "model_scored_schema_valid": _ratio(len(scored), len(human_scores)),
+            "model_abstained": _ratio(
+                sum(1 for r in readable_human_scores if r.get("abstain")), len(human_scores)
+            ),
+            "no_usable_output": _ratio(
+                sum(1 for r in human_scores if not r.get("parseable")), len(human_scores)
+            ),
+            "mae": round(statistics.mean(abs(e) for e in errors), 3) if errors else None,
+            "mae_rows": len(scored),
+            "mean_signed_error": round(statistics.mean(errors), 3) if errors else None,
+            "within_1_of_scored": _ratio(sum(abs(e) <= 1 for e in errors), len(scored)),
+            "within_1_of_all_human_score_rows": _ratio(
+                sum(abs(e) <= 1 for e in errors), len(human_scores)
+            ),
+        },
+        "abstention": {
+            "human_abstain_rows": len(human_abstains),
+            "readable_rows": len(readable),
+            "unreadable_rows": len(targeted) - len(readable),
+            "agreement": _ratio(
+                sum(bool(r.get("abstain")) == bool(r["target"].get("abstain")) for r in readable),
+                len(readable),
+            ),
+            "human_abstains_the_model_abstained_on": _ratio(
+                sum(bool(r.get("abstain")) for r in readable_human_abstains),
+                len(readable_human_abstains),
+            ),
+            "model_abstained_where_human_scored": _ratio(
+                sum(bool(r.get("abstain")) for r in readable_human_scores),
+                len(readable_human_scores),
+            ),
+        },
+    }
+
+
 def summarise(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """Aggregate assessed rows of ONE candidate. Rows may carry ``target`` (human label)."""
     n = len(rows)
@@ -208,6 +274,14 @@ def summarise(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         "labelled_rows": len(labelled),
         "mae": round(statistics.mean(errors), 3) if errors else None,
         "within_1": _rate(sum(e <= 1 for e in errors), len(errors)),
+        # Additive in benchmark/2: each human-reference metric with its denominator.
+        "human_reference": human_reference(rows),
+        "latency_rows": len(seconds),
+        "grounding_denominators": {
+            "cited_ids": cited,
+            "parseable_rows": len(parseable),
+            "all_requests": n,
+        },
     }
 
 

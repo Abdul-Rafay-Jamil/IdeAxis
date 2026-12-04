@@ -1,0 +1,28 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: scorers-config
+data:
+  IDEAXIS_SCORERS_LOG_LEVEL: "INFO"
+  IDEAXIS_SCORERS_MODEL_URL: "http://model:8000"
+  # Per dimension call, including time queued in M10 behind other dimensions.
+  IDEAXIS_SCORERS_MODEL_TIMEOUT_SECONDS: "420"
+  IDEAXIS_SCORERS_MAX_EVIDENCE: "10"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: model-config
+data:
+  IDEAXIS_MODEL_LOG_LEVEL: "INFO"
+  IDEAXIS_MODEL_PROVIDER: "llamacpp"
+  # Must name an entry in services/model/models.json whose artifact is on the weights volume.
+  IDEAXIS_MODEL_MODEL_ID: "qwen2.5-1.5b-instruct-q4_k_m"
+  IDEAXIS_MODEL_RUNTIME_URL: "http://127.0.0.1:8080"
+  # The hosted fallback stays off until a provider is approved and its key is in M5 (ADR 007).
+  IDEAXIS_MODEL_FALLBACK: "none"
+  IDEAXIS_MODEL_TOOLS_URL: "http://tools:8000"
+  IDEAXIS_MODEL_MAX_CONCURRENCY: "1"
+  IDEAXIS_MODEL_MAX_QUEUE: "8"
+  IDEAXIS_MODEL_QUEUE_TIMEOUT_SECONDS: "300"
+  IDEAXIS_MODEL_GENERATION_TIMEOUT_SECONDS: "120"

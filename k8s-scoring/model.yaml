@@ -1,0 +1,182 @@
+# M10 Model Inference: one pod, one deployable unit.
+#   verify-weights (init): checks the GGUF on the private volume against the pinned sha256 in
+#                          services/model/models.json and refuses to start on any mismatch.
+#   llama              : the official llama.cpp server image, pinned by digest, bound to
+#                          127.0.0.1 so only the API container in this pod can reach it.
+#   model              : the IdeAxis M10 API (auth, validation, retries, queue, accounting).
+# Weights are provisioned privately into the "model-weights" PVC (never in Git or an image).
+# Memory, measured on the developer laptop with the native llama.cpp b12973 build (4k context,
+# one slot): ~2.2 GiB working set, of which ~1.1 GiB is the memory-mapped GGUF and ~1.4 GiB is
+# private. The integration machine has ~3.75 GiB for ALL containers, so the full scoring stack
+# does not fit there alongside the knowledge stack; see docs/handoff/batch-5a.md.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: model
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: model
+  strategy:
+    # Never two model copies on an 8 GB laptop.
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: model
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: verify-weights
+          image: ideaxis/model:foundation
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "services.model.verify_weights", "--models-dir", "/models"]
+          args: ["--model-id", "$(IDEAXIS_MODEL_MODEL_ID)"]
+          env:
+            - name: IDEAXIS_MODEL_MODEL_ID
+              valueFrom:
+                configMapKeyRef:
+                  name: model-config
+                  key: IDEAXIS_MODEL_MODEL_ID
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: weights
+              mountPath: /models
+              readOnly: true
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 128Mi
+      containers:
+        - name: llama
+          # ghcr.io/ggml-org/llama.cpp server-b12973 (multi-arch index digest).
+          image: ghcr.io/ggml-org/llama.cpp@sha256:e386dd5d4767f6494e321f8c8091264c38521ba8f13077c701b3e1c9623a5e60
+          imagePullPolicy: IfNotPresent
+          args:
+            - --model
+            - /models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+            - --host
+            - 127.0.0.1
+            - --port
+            - "8080"
+            - --ctx-size
+            - "4096"
+            - --parallel
+            - "1"
+            - --threads
+            - "2"
+            - --jinja
+            - --no-ui
+          securityContext:
+            # The upstream image defaults to root; run it as the unprivileged IdeAxis user.
+            runAsUser: 10001
+            runAsGroup: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: weights
+              mountPath: /models
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 1000m
+              memory: 1792Mi
+            limits:
+              cpu: 2000m
+              memory: 2304Mi
+        - name: model
+          image: ideaxis/model:foundation
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: model-config
+          env:
+            - name: IDEAXIS_MODEL_INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: internal-auth
+                  key: token
+          ports:
+            - name: http
+              containerPort: 8000
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 24
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+          # Ready only once llama.cpp has loaded the pinned artifact.
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            timeoutSeconds: 5
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 80Mi
+            limits:
+              cpu: 250m
+              memory: 192Mi
+      volumes:
+        - name: weights
+          persistentVolumeClaim:
+            claimName: model-weights
+            readOnly: true
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: model-weights
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 3Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: model
+spec:
+  selector:
+    app: model
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http

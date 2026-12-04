@@ -88,7 +88,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [gateway, profile, orchestrator, verdict, tools, scouts, kb]
+        service: [gateway, profile, orchestrator, verdict, tools, scouts, kb, scorers, model]
     env:
       IMAGE: ideaxis/${{ matrix.service }}:${{ github.sha }}
     steps:
@@ -133,7 +133,7 @@ jobs:
       - name: Render and validate manifests
         run: |
           set -o pipefail
-          for overlay in k8s k8s-knowledge; do
+          for overlay in k8s k8s-knowledge k8s-scoring; do
             kubectl kustomize "$overlay" | docker run --rm -i \
               ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e \
               -strict -summary -kubernetes-version 1.36.0

@@ -1,0 +1,110 @@
+# Additive allows for M9 and M10 on top of the base default-deny. Neither gets an internet route:
+# M3 -> M9 -> M10, and M10 -> M5 only for the (disabled by default) hosted fallback, whose
+# egress and API key stay in M5 (ADR 007).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: orchestrator-egress-to-scorers
+spec:
+  podSelector:
+    matchLabels:
+      app: orchestrator
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: scorers
+      ports:
+        - protocol: TCP
+          port: 8000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: scorers-ingress-from-orchestrator
+spec:
+  podSelector:
+    matchLabels:
+      app: scorers
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: orchestrator
+      ports:
+        - protocol: TCP
+          port: 8000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: scorers-egress-to-model
+spec:
+  podSelector:
+    matchLabels:
+      app: scorers
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: model
+      ports:
+        - protocol: TCP
+          port: 8000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: model-ingress-from-scorers
+spec:
+  podSelector:
+    matchLabels:
+      app: model
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: scorers
+      ports:
+        - protocol: TCP
+          port: 8000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: model-egress-to-tools
+spec:
+  podSelector:
+    matchLabels:
+      app: model
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: tools
+      ports:
+        - protocol: TCP
+          port: 8000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: tools-ingress-from-model
+spec:
+  podSelector:
+    matchLabels:
+      app: tools
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: model
+      ports:
+        - protocol: TCP
+          port: 8000

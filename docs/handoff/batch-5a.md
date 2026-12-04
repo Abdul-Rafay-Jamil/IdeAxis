@@ -55,29 +55,23 @@ http://127.0.0.1:18080 --probes 3 --out E:/ideaxis-artifacts/m10/smoke`. Results
    can reach only tools on 8000.
 6. Run one real Validate through `k8s-scoring` and record the time, memory and outcome.
 
+## Publication status
+
+PR [#14](https://github.com/Abdul-Rafay-Jamil/IdeAxis/pull/14) (closes issue #13), review requested
+from Rafay, **not merged**. Hosted CI on the first push (run 47383749840) passed **12 of 12**
+checks, with no fix needed: Python quality; PostgreSQL and Redis integration (7 passed, none
+skipped); Trivy `HIGH,CRITICAL` with exit code 1 on all nine images, and **0 vulnerabilities** in
+the new `scorers` and `model` images (OS and Python packages); kubeconform rendered and validated
+all three overlays (29, 50 and **63** objects for `k8s-scoring`, 0 invalid). Not covered by CI:
+the official llama.cpp sidecar image is pinned by digest but not built or scanned by us, and
+nothing was deployed.
+
 ## Human tasks that need you now (Momin and Rafay)
 
-Human judgments are needed **now**, for items 1–3. The AI has not written or suggested any label.
-
-1. **Golden cases (both, about 1 h).** Write about 20 cases each in `eval/golden/cases.json`,
-   following the plan in [golden set](../academic/golden-set.md), and run `golden_set check`.
-2. **Golden labels (both, independently, about 7 h each for 40 cases).** Build the evidence pack
-   and worksheets, label blind, merge, and reconcile disagreements together, signed `momin+rafay`.
-3. **Dev-set labels (both, independently, about 2–3 h each).** Review or replace the 12
-   AI-drafted ideas in `eval/m10/dev-ideas.json`, build the dev bundle, label blind and merge
-   ([model selection](../architecture/model-selection.md#how-the-choice-will-be-made)).
-4. **Decisions (both).**
-   - The hosted fallback provider, or none ([options](../architecture/hosted-provider-options.md)).
-   - The teacher: hosted API, or an open-weight model on Kaggle.
-   - Whether public KB excerpts may be sent to an API provider.
-   - Whether training data goes in Git in dehydrated form.
-
-   Record each in ADR 007 §6.
-5. **Kaggle (Momin present).** Upload the dev bundle with labels, run notebook v2 for both
-   candidates, and bring back `results-*.json`.
-6. **≥ 60 human-checked examples (later).** Each developer reviews about 30 rows once teacher
-   drafts exist.
-
+All are in **[human-tasks.md](human-tasks.md)**: the exact file paths, which items are compulsory
+and which are optional, and the simplest order of work. In short: decide the provider, teacher and
+data location; label the 12 dev ideas independently; write and label the 24 golden cases
+independently; later, check 60 training examples. The AI wrote **no** label.
 ## Next concrete task
 
 Once the dev labels exist: run the labelled dev comparison on Kaggle and record MAE and

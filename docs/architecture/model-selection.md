@@ -81,34 +81,56 @@ Q8_0, llama.cpp, CPU) has **not** been run yet.
 ## How the choice will be made
 
 1. Done: the unconstrained Kaggle comparison above (validity and grounding, no accuracy).
-2. **Dev comparison with human expected scores** (separate from the golden verdict set and from
-   training). Ideas: [`eval/m10/dev-ideas.json`](../../eval/m10/dev-ideas.json), 12 AI-drafted,
-   unlabelled ideas written to cover strong, weak, conflicting and insufficient evidence,
-   feasibility constraints and risk cases across all six dimensions. Procedure:
-   1. `python -m scripts.m10_kaggle_bundle --ideas eval/m10/dev-ideas.json --name
-      ideaxis-m10-dev-bundle --out E:/ideaxis-artifacts/m10/dev` (real M9 requests, real KB
-      evidence, `request_key` per row).
-   2. `python -m scripts.m10_dev_set sheet <dev bundle> --out E:/.../dev-<handle>.csv`, once per
-      developer. The sheet shows the idea, profile, features, rubric anchors and evidence. It
-      shows **no model output** (blind labelling), and every reviewer column is blank.
-   3. Each developer fills their own sheet independently: `expected_abstain`, `expected_score`
-      (0–5, steps of 0.5), optional `expected_confidence`, `relevant_evidence_ids`, gate fields
-      when asked, `evidence_situation` (strong, weak, conflicting, insufficient or none) and a
-      short reason with **no quotes from the evidence**.
-   4. `python -m scripts.m10_dev_set apply <dev bundle> dev-momin.csv dev-rafay.csv --out
-      eval/m10/dev-labels.json`. Two labels that agree on abstention and lie within 0.5 become
-      `agreed` (mean score). Anything else is `needs_reconciliation` and has no target until a
-      reconciliation row signed `momin+rafay` is applied with `--reconciled`. The output
-      reports inter-reviewer agreement.
-   5. Rebuild the dev bundle with `--labels eval/m10/dev-labels.json` (targets attach only to
-      the exact request each person saw) and run the notebook for both candidates. It then
-      reports MAE, within-1, abstention agreement, valid JSON, real-id share, latency and GPU
-      seconds per request.
-3. Laptop CPU check of the GGUF serving form of the winner (`--runtime-url` smoke test).
-4. Record the decision here with the measurements, the date and both names. The dev ideas
-   never enter training (`m10t_dataset split --exclude eval/m10/dev-ideas.json`) and never enter
-   the golden set (`golden_set check --against eval/m10/dev-ideas.json`). The golden set is
-   **not** used to choose the model.
+2. **Dev comparison with human expected scores.** It is separate from the golden verdict set and
+   from training, and **the golden set is never used to choose the model.** The ideas are the
+   existing [`eval/m10/dev-ideas.json`](../../eval/m10/dev-ideas.json) (12, AI-drafted and
+   unlabelled; you may replace any before labelling). The real M9 agents turn them into **47**
+   M10 requests: 7 ideas retrieve evidence and give 6 dimension requests each (5 with 8 evidence
+   items, 2 with 2), and **5 ideas retrieve none** (`dev_beekeeping`, `dev_campus_rideshare`,
+   `dev_voice_clone`, `dev_local_llm_tutor`, `dev_expense_splitter_crypto`), so the scorers abstain
+   without calling the model and only **feasibility** reaches it. Those five test feasibility
+   from the profile alone and the no-evidence behaviour. Risk and the competition and
+   differentiation dimensions are therefore judged on 7 ideas only. If you want more coverage of
+   those, replace some ideas before labelling, or add a second dev file later.
+
+   **Files for the two developers (private, outside Git):**
+
+   | File | What it is |
+   | --- | --- |
+   | `E:\ideaxis-artifacts\m10\dev\dev-brief.md` | Read-only, the same for both: the six rubrics once, then each idea with its profile, its evidence **once**, and the dimensions to judge. About 290 lines. |
+   | `E:\ideaxis-artifacts\m10\dev\dev-sheet-momin.csv` | Momin's entry sheet: **12 rows (one per idea)** with one cell per dimension. |
+   | `E:\ideaxis-artifacts\m10\dev\dev-sheet-rafay.csv` | Rafay's identical blank entry sheet. |
+   | `E:\ideaxis-artifacts\m10\dev\ideaxis-m10-dev-bundle.zip` | The 47 exact requests (built at commit `7ddf773`); needed to merge and later for Kaggle. |
+
+   **How to complete it, efficiently (about 1.5-2.5 h each, 12 ideas).** Read the rubric section
+   of the brief once. Then, per idea, read the idea, profile and evidence once and fill that
+   row: `reviewer` (your handle), `labelled_blind` = `yes`, and one cell per dimension with a
+   score 0-5 in steps of 0.5, or `abstain` if no supplied evidence bears on it. The cell is
+   pre-marked `n/a` where the scorers never ask (no evidence retrieved): leave it. Optional:
+   `opt_evidence_situation` (strong, weak, conflicting, insufficient or none) and `opt_note` (no
+   quotes from the evidence). Do the work **independently**: neither of you sees the other's
+   sheet, and neither sheet or brief shows any model output. Save as **CSV**.
+
+   **Then merge:** `python -m scripts.m10_dev_set apply E:\ideaxis-artifacts\m10\dev\ideaxis-m10-dev-bundle.zip
+   dev-sheet-momin.csv dev-sheet-rafay.csv --out eval/m10/dev-labels.json`. Two labels that agree
+   on abstention and lie within 0.5 become `agreed` (the mean). Anything else is
+   `needs_reconciliation` and has no target until you reconcile together: copy the rows, set
+   `reviewer` to `momin+rafay`, fill the agreed scores and pass the file with `--reconciled`. The
+   output reports agreement between you.
+
+   **Compulsory against optional.** Nothing in the project documents asks for this dev set: it is
+   our own protocol for choosing a model on evidence. It is **needed** before the model choice is
+   called final. The ≥60 human-checked training examples (Guide §6.1) and the golden verdict set
+   (Guide §10) are separate.
+3. After the dev labels exist: rebuild the bundle with `--labels eval/m10/dev-labels.json` (targets
+   attach only to the exact request each person saw), upload it as a **private** dataset and run
+   notebook v2 for both candidates. The Kaggle benchmark is **not** re-run before that. It reports
+   MAE, within-1, abstention agreement, valid JSON, real-id share, latency and GPU seconds per
+   request.
+4. Laptop CPU check of the GGUF serving form of the winner (`--runtime-url` smoke test).
+5. Record the decision here with the measurements, the date and both names. The dev ideas never
+   enter training (`m10t_dataset split --exclude eval/m10/dev-ideas.json`) and never enter the
+   golden set (`golden_set check --against eval/m10/dev-ideas.json`).
 
 Guide §6.3 (base against fine-tuned against hosted on hand-checked examples) is a later, separate
 evaluation on the human-checked M10t holdout.

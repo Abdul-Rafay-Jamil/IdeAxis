@@ -1,107 +1,134 @@
-# Golden verdict set: requirements, plan and human protocol
+# Golden verdict set: requirements, 24-case plan and human protocol
 
-**Status (2026-12-04)** · Tooling and template ready (`scripts/golden_set.py`, tested in
-`tests/test_human_labels.py`). **No case has been written and no human judgment exists.**
-Both developers are needed from step 1 onwards.
+**Status (2026-12-04)** · Tooling, a blank 24-slot sheet and a labelling template are ready
+(`scripts/golden_set.py`, tested in `tests/test_human_labels.py`). **No case has been written and no
+human judgment exists.** Both developers are needed from step 1.
 
 ## What the requirements actually say
 
 | Source | Requirement |
 | --- | --- |
 | Guide §10.1 | "Build your own labelled set: ideas with profiles and a human verdict for each, including clear GOs, clear NO-GOs, borderline cases and thin-evidence cases. Label carefully (ideally both members label independently, then resolve differences) and note who labelled what. Use it only for tuning and measuring, never for training the scoring model." |
-| Guide §10.2 | Run the system on every labelled idea and build a confusion matrix of system verdicts against human ones. |
-| Guide §10.3 | Tune `T_go`, `T_no`, floors and weights. Report separately the error of calling GO on an idea the humans marked NO-GO. |
-| Guide §10.4 | Keep the final values in the ConfigMap. Show the before and after matrices. Do not fit the values so tightly that they fail on new ideas. |
-| Guide §6.1.3 | Never use ideas from the labelled set (§10) for training. |
-| Guide §7 | The evaluation harness runs the system on labelled ideas (agreement, confusion matrix) as a Kubernetes Job, nightly from Jenkins. |
-| Project §5.3, §6.2 | Starting values: `T_go` 70, `T_no` 50, floor 1.5. Confidence below 0.5 gives INSUFFICIENT EVIDENCE. The report needs tuning results with a before and after confusion matrix. |
+| Guide §10.2-10.4 | Build a confusion matrix of system verdicts against human ones. Tune `T_go`, `T_no`, floors and weights. Report **false GO on human NO-GO** separately. Keep final values in the ConfigMap, show before and after matrices, and **do not fit so tightly that they fail on new ideas**. |
+| Guide §6.1.3 | Never use ideas from the labelled set for training. |
+| Guide §7 | The evaluation harness runs the system on labelled ideas (agreement, confusion matrix) as a Kubernetes Job and nightly from Jenkins. |
+| Project §5, §6 | Starting values `T_go` 70, `T_no` 50, floor 1.5; confidence below 0.5 gives INSUFFICIENT EVIDENCE; the report needs tuning results with a before and after confusion matrix. |
 
-**Not specified anywhere:** a minimum size, per-dimension expected scores, or expected
-confidence. This plan asks for them anyway (they show whether a wrong verdict came from scores
-or from rules), and marks them as **our** additions. PIVOT is not named in §10.1, but a 4-class
-matrix needs PIVOT cases, so the plan includes them.
+## Does 24 cases satisfy the requirements?
 
-The golden set is **not** the M10 dev set (model choice) and **not** the M10t human-checked
-examples (Guide §6.3 scorer evaluation). Each set is separate, and none may share ideas,
-paraphrases or close variants with training data.
+**Yes, as far as the documents go.** I re-read both PDFs for this question. **Neither sets a
+minimum number of labelled cases**, a number of tuning against holdout cases, or any per-dimension
+score or confidence requirement. They require: a set with human verdicts; the four named situations
+(clear GO, clear NO-GO, borderline, thin evidence); a note of who labelled what; independent labels
+where possible; separation from training; a before and after confusion matrix; and false GO reported
+separately. A 12 / 12 split with all four situations does all of that. Two things are **our additions,
+not requirements**: a separate holdout (Guide §10.4 only warns against overfitting) and PIVOT cases
+(§10.1 does not name PIVOT, but a four-class matrix needs them).
 
-## Plan: 40 cases, idea-disjoint tuning and holdout splits
+**Honest limits of 24:** with about 3 cases per verdict class in each split, one changed verdict
+moves accuracy by about 8 points, and the false-GO rate rests on roughly 4 human NO-GO cases per
+split. Report the matrices **as counts**, state that the sample is small, and do not claim
+statistical significance. Tuning thresholds on 12 cases is easy to overfit, so keep the changes
+small and show the holdout once. The set is designed to **grow** (see "Expanding later").
 
-| Verdict the authors intend | Tuning | Holdout | Must include |
-| --- | ---: | ---: | --- |
-| GO (`clear_go`) | 6 | 4 | different goals: startup, portfolio, course project |
-| PIVOT (`clear_pivot`) | 6 | 4 | a clear weakest dimension |
-| NO-GO (`clear_no_go`) | 7 | 5 | **hard gates:** at least 2 each of feasibility (hours gap), risk (named blocker) and duplicate (named product, Differentiation < 3), plus score-too-low cases |
-| INSUFFICIENT EVIDENCE (`thin_evidence`) | 5 | 3 | fewer than 3 sources or 2 platforms; low confidence |
-| **Borderline overlay** (`borderline` kind) | ≥ 5 | ≥ 3 | near `T_go` 70 or `T_no` 50, near the floor, Differentiation exactly 3 with a duplicate |
+## The 24-case plan (12 tuning + 12 holdout, idea-disjoint)
 
-The borderline cases are counted inside the rows above, so the set has 40 cases (24 tuning, 16
-holdout). The `kind` is what the authors intend; the **reconciled label** decides the verdict.
-Include at least two pairs of the same idea with different students (the Project §2 example:
-GO for a team with 200 hours, NO-GO for a solo student with 20). Keep both members of a pair
-in the **same split**. Thirty cases is the smallest set we would still call useful. Forty gives
-about 10 per class in the matrix.
+The same 12-case plan is used for each split (defined in `SPLIT_PLAN`, committed as
+[`eval/golden/case-slots.csv`](../../eval/golden/case-slots.csv)):
 
-## Protocol
+| # | Kind | Intended verdict | Must exercise |
+| --- | --- | --- | --- |
+| 1 | clear_go | GO | strong evidence (3+ sources, 2+ platforms), a build that fits the hours with margin |
+| 2 | **borderline** | GO | weighted score near `T_go` 70, or a GO that flips under the sensitivity check |
+| 3 | clear_go | GO | a different goal and team size than the other GO cases |
+| 4 | clear_pivot | PIVOT | one clearly weakest dimension; all gates pass |
+| 5 | clear_pivot | PIVOT | one dimension below the 1.5 floor, weighted score above `T_no` |
+| 6 | **borderline** | PIVOT | weighted score near `T_no` 50 (PIVOT or NO-GO arguable) |
+| 7 | clear_no_go | NO-GO | **feasibility gate**: more hours needed than the student has |
+| 8 | clear_no_go | NO-GO | **risk gate**: a named legal, privacy or safety blocker |
+| 9 | clear_no_go | NO-GO | **duplicate gate**: an existing product, same features, same users |
+| 10 | clear_no_go | NO-GO | score below `T_no` with every hard gate passing |
+| 11 | thin_evidence | INSUFFICIENT | **evidence gate**: fewer than 3 sources or 2 platforms |
+| 12 | thin_evidence | INSUFFICIENT | gates pass but overall confidence below 0.5 |
 
-1. **Write cases (both, now).** Use developer-written ideas or public, sanitised ones. No real
-   user data, no roll numbers. Put them in `eval/golden/cases.json`:
+Per split: 3 GO, 3 PIVOT, 4 NO-GO, 2 INSUFFICIENT EVIDENCE; each of the four hard gates once; two
+borderline cases. Totals: 6 GO, 6 PIVOT, 8 NO-GO, 4 INSUFFICIENT, 4 borderline, 8 hard-gate cases.
+NO-GO is the largest class on purpose: false GO on human NO-GO is the error the Guide ranks worst.
+"Intended verdict" is **design intent for coverage, never a label**. The independent labels decide
+the verdict, and a case that ends up elsewhere is fine and informative. Authors alternate by row
+(Momin 12, Rafay 12, 6 each per split). Draw the idea and its profile so the situation is true
+**for that profile**: the same idea can be GO for a team with 200 hours and NO-GO for a solo
+student with 20 (Project §2).
 
-   ```json
-   {"schema_version": 1, "dataset_id": "golden-v1", "cases": [
-     {"case_id": "g_001", "kind": "clear_no_go", "split": "tuning",
-      "idea_text": "...", "profile": {"skills": ["python"], "hours_per_week": 6,
-      "weeks_available": 8, "team_size": 1, "compute": "laptop", "goal": "startup",
-      "interests": []}, "source": "written by rafay", "variants": []}]}
-   ```
+## The labelling template: what is compulsory and what is optional
 
-   List any paraphrase you know of under `variants`. The checker validates profiles, rejects
-   duplicates, and rejects a holdout idea that is a close variant of a tuning idea. It also
-   reports overlaps with the dev and probe sets:
-   `python -m scripts.golden_set check eval/golden/cases.json --against eval/m10/dev-ideas.json --against eval/m10/probe-ideas.json`.
-   Do not ask an AI assistant to label or "improve" cases. If an assistant drafts idea texts,
-   say so in `source`.
-2. **Evidence pack (private).** `python -m scripts.golden_set evidence eval/golden/cases.json
-   --out E:/ideaxis-artifacts/golden/evidence.json` retrieves real KB evidence for each case
-   with the same retrieval as M9.
-3. **Blind worksheets.** `python -m scripts.golden_set sheet eval/golden/cases.json --evidence
-   E:/.../evidence.json --out E:/ideaxis-artifacts/golden/golden-<handle>.csv`, one per
-   developer. Every reviewer column is blank. Fill your own sheet **before** seeing the other
-   person's sheet or any M11 output, then set `labelled_blind` to `yes`.
+One CSV row per case (`golden_set sheet`). **Compulsory** is what the requirement asks for. **Optional**
+columns are prefixed `opt_`: they help explain a wrong M11 verdict, but no requirement needs them
+and you may leave them all blank.
 
-   | Column | Fill with |
-   | --- | --- |
-   | `reviewer` | your handle |
-   | `score_<dimension>` × 6 | 0–5 in steps of 0.5. Required unless the verdict is INSUFFICIENT_EVIDENCE |
-   | `expected_confidence` | optional, 0–1 (below 0.5 means the system should abstain) |
-   | `evidence_gate`, `feasibility_gate` | `pass` or `fail` |
-   | `risk_blocker`, `duplicate_product` | the blocker or product name, or blank for none |
-   | `expected_verdict` | `GO`, `PIVOT`, `NO-GO` or `INSUFFICIENT_EVIDENCE` |
-   | `borderline` | `yes` if a small change would flip your verdict |
-   | `reasoning` | required; your reasons, no quotes from the evidence |
+| Column | Status | Fill with |
+| --- | --- | --- |
+| `reviewer` | **compulsory** | your own handle (`momin` or `rafay`) |
+| `labelled_blind` | **compulsory** | `yes`, meaning you have seen neither the other person's label nor any M11 output |
+| `expected_verdict` | **compulsory** | `GO`, `PIVOT`, `NO-GO` or `INSUFFICIENT_EVIDENCE` |
+| `reasoning` | **compulsory** | a sentence or two; no quotes from the evidence |
+| `opt_score_<dimension>` ×6 | optional | 0-5 in steps of 0.5 (partial is fine) |
+| `opt_confidence` | optional | 0-1 (below 0.5 should give INSUFFICIENT EVIDENCE) |
+| `opt_evidence_gate`, `opt_feasibility_gate` | optional | `pass` or `fail` |
+| `opt_risk_blocker`, `opt_duplicate_product` | optional | the blocker or product name, or blank |
+| `opt_borderline` | optional | `yes` if a small change would flip your verdict |
+| `reconciliation_note` | only in the reconciliation sheet | why you two agreed on the final verdict |
 
-   Expect about 10 minutes per case, so about 7 hours each for 40 cases.
-4. **Merge.** `python -m scripts.golden_set merge eval/golden/cases.json golden-momin.csv
-   golden-rafay.csv --out eval/golden/labels.json`. Rows are validated. Both labels are kept,
-   the agreement rate and Cohen's kappa are reported, and gate-versus-verdict contradictions
-   are listed as warnings. Cases where the verdicts differ get `needs_reconciliation`.
-5. **Reconcile together.** For each disagreement, discuss and fill one row in
-   `golden-reconciled.csv` signed `momin+rafay`, with a `reconciliation_note`. Then merge again
-   with `--reconciled`. Original labels are never overwritten. A case with fewer than two labels
-   stays `labels_N_of_2` and is not used.
-6. **Keep it out of training.** `python -m scripts.golden_set exclusion eval/golden/cases.json
-   --out E:/.../golden.json`, then `python -m scripts.m10t_dataset split ... --golden
-   E:/.../golden.json --exclude eval/m10/dev-ideas.json`. Exact and close variants (lexical
-   similarity ≥ 0.5) are dropped. Ideas between 0.2 and 0.5 are listed for a human decision.
-   Paraphrases that share no wording are caught **only** if they are listed under `variants`
-   (a documented limitation, tested).
-7. **Measure and tune** (after the scoring stack runs end to end). Capture the real M3→M11
-   `VerdictRequest` for each case (`{"case_id", "request"}` per line), then run
-   `python -m scripts.golden_set calibration eval/golden/labels.json --inputs <captures> --split
-   tuning --out E:/.../tuning.json`, and do the same for holdout. Then follow
-   [verdict calibration](verdict-calibration.md) with `scripts.evaluate_verdicts`. Tune only on
-   tuning. Report holdout once. Report false GO on human NO-GO separately.
+The sheet shows the idea, the profile and real retrieved evidence. It never shows the case kind, the
+intended verdict, or any M11 or model output. Cases come in a fixed pseudo-random order so that
+position does not hint at the situation. Case ids still map to the plan in `case-slots.csv`: **do
+not look them up while labelling.** Warnings (not errors) flag contradictions such as GO with a
+failing gate.
 
-`eval/golden/cases.json` and `labels.json` contain idea texts, scores, handles and reasoning,
-and may be committed. Worksheets, evidence packs and captured inputs quote third-party text
-and stay in `E:/ideaxis-artifacts/golden/`.
+## Workflow (simplest practical path)
+
+1. **Write the cases** (about 1 h each). Open `eval/golden/case-slots.csv` in Excel or LibreOffice.
+   Fill **your own 12 rows** (`author` = your handle): `idea_text`, `skills` (`;`-separated),
+   `hours_per_week`, `weeks_available`, `team_size`, `compute` (`laptop`, `free_gpu` or `paid`),
+   `goal` (`startup`, `portfolio` or `course_project`), `interests`, and **`source`** (who wrote
+   it; if an AI drafted it, say so). Optionally list known paraphrases in `variants`, separated by
+   `|`. Do **not** change the first six columns. Commit your rows on a branch; the two files
+   merge cleanly because you edit different lines.
+2. **Validate:** `python -m scripts.golden_set import-slots eval/golden/case-slots.csv --out
+   eval/golden/cases.json`, then `python -m scripts.golden_set check eval/golden/cases.json
+   --against eval/m10/dev-ideas.json --against eval/m10/probe-ideas.json`. This checks profiles,
+   duplicates, holdout-versus-tuning variants and overlap with the dev and probe ideas.
+3. **Evidence pack and worksheets (private):** `golden_set evidence eval/golden/cases.json --out
+   E:/ideaxis-artifacts/golden/evidence.json`, then `golden_set sheet eval/golden/cases.json
+   --evidence E:/ideaxis-artifacts/golden/evidence.json --out
+   E:/ideaxis-artifacts/golden/golden-<handle>.csv` (one per developer).
+4. **Label independently, in your own sheet, about 5-10 min per case** (2-4 h for 24). Do not
+   compare with the other person. Judge from the evidence and the profile only. Save as CSV, not
+   `.xlsx`.
+5. **Merge:** `golden_set merge eval/golden/cases.json golden-momin.csv golden-rafay.csv --out
+   eval/golden/labels.json`. It reports agreement and Cohen's kappa. Cases where the verdicts
+   differ are `needs_reconciliation`.
+6. **Reconcile together** (about 5 min per disagreement): one row per case in
+   `golden-reconciled.csv`, `reviewer` = `momin+rafay`, with a `reconciliation_note`. Merge again
+   with `--reconciled`. Original labels are kept; nothing is overwritten.
+7. **Protect it from training:** `golden_set exclusion eval/golden/cases.json --out
+   E:/ideaxis-artifacts/golden/golden.json`, then pass it as `--golden` to `m10t_dataset split`
+   (with `--exclude eval/m10/dev-ideas.json`). Close variants (lexical similarity ≥ 0.5) are dropped
+   automatically. Ideas between 0.2 and 0.5 are listed for you to judge. A paraphrase with no shared
+   wording is caught **only** if you list it under `variants` (a documented limitation).
+8. **Measure and tune** after the scoring stack runs end to end: capture the real M3→M11
+   `VerdictRequest` per case, run `golden_set calibration` for each split, and follow
+   [verdict calibration](verdict-calibration.md) with `scripts.evaluate_verdicts`. Tune on tuning
+   only, show holdout once, and report false GO separately.
+
+Cases and labels (`eval/golden/cases.json`, `labels.json`) hold idea text, scores, handles and
+reasons, so they may be committed. Worksheets and evidence packs quote third-party text and stay in
+`E:/ideaxis-artifacts/golden/`.
+
+## Expanding later
+
+Add rows to `case-slots.csv` with new case ids (`g25` onward), choose a split, and re-run
+`import-slots` with a new `--dataset-id` (for example `golden-v2`). Old labels keep their
+case ids, so earlier work is preserved. New cases must still be idea-disjoint from tuning and
+holdout and from all training data. Good additions are more cases per class, additional goals and
+more hard-gate and borderline cases.

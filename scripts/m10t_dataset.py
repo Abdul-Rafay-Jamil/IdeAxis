@@ -155,10 +155,16 @@ def coverage(examples: Sequence[TrainingExample]) -> dict[str, Any]:
 
     usable = [e for e in examples if e.usable]
     ideas = {fingerprint(e.request.idea_text) for e in usable}
+    bands: dict[str, Counter[str]] = {}
+    for e in usable:
+        bands.setdefault(e.request.dimension.value, Counter())[bucket(e)] += 1
     return {
         "examples": len(examples),
         "usable": len(usable),
         "ideas": len(ideas),
+        "near_duplicate_idea_pairs": similar_idea_pairs(usable),
+        "by_situation": dict(Counter(s for e in usable for s in e.situations)),
+        "score_bands_by_dimension": {d: dict(c) for d, c in sorted(bands.items())},
         "by_dimension": dict(Counter(e.request.dimension.value for e in usable)),
         "by_origin": dict(Counter(e.origin for e in usable)),
         "human_checked_or_written": sum(1 for e in usable if e.origin != "teacher_draft"),
@@ -171,6 +177,91 @@ def coverage(examples: Sequence[TrainingExample]) -> dict[str, Any]:
         },
         "no_evidence_requests": sum(1 for e in usable if not e.request.evidence),
     }
+
+
+def similar_idea_pairs(
+    examples: Sequence[TrainingExample], threshold: float = NEAR_DUPLICATE
+) -> list[dict[str, Any]]:
+    """Distinct training ideas that are close variants of each other.
+
+    The dataset must not be padded with reworded copies of one idea: they inflate the example
+    count without adding information, and they can straddle the train and dev split.
+    """
+    texts: dict[str, tuple[str, str]] = {}
+    for e in examples:
+        texts.setdefault(fingerprint(e.request.idea_text), (e.idea_id, e.request.idea_text))
+    items = sorted(texts.values())
+    pairs: list[dict[str, Any]] = []
+    for i, (id_a, text_a) in enumerate(items):
+        for id_b, text_b in items[i + 1 :]:
+            score = similarity(text_a, text_b)
+            if score >= threshold:
+                pairs.append({"idea_a": id_a, "idea_b": id_b, "similarity": round(score, 3)})
+    return sorted(pairs, key=lambda p: float(p["similarity"]), reverse=True)[:20]
+
+
+# The Batch 5B quality targets (Guide 6.1; the 360 target and the shares are our own bar).
+TARGET_EXAMPLES = 360
+TARGET_IDEAS = 60
+TARGET_PER_DIMENSION = 50
+TARGET_BAND_SHARE = 0.2  # of each dimension's scored examples, per band (0-1.5, 2-3, 3.5-5)
+TARGET_ABSTAIN_SHARE = 0.1
+TARGET_HUMAN_CHECKED = 60  # Guide 6.1 and Project section 4 minimum
+TARGET_SITUATIONS = {
+    "conflicting_evidence": 15, "weak_evidence": 30, "no_evidence": 10, "poisoned_evidence": 5,
+}  # fmt: skip
+TARGET_GATE_POSITIVES = 10  # blocker and duplicate-product examples, each
+
+
+def check_targets(cov: dict[str, Any]) -> list[dict[str, Any]]:
+    """Compare a ``coverage`` report with the quality targets. Nothing is relaxed or hidden."""
+    usable = cov["usable"]
+    checks: list[tuple[str, Any, Any, bool]] = [
+        ("usable examples", usable, f">= {TARGET_EXAMPLES}", usable >= TARGET_EXAMPLES),
+        ("distinct ideas", cov["ideas"], f">= {TARGET_IDEAS}", cov["ideas"] >= TARGET_IDEAS),
+        (
+            "near-duplicate idea pairs",
+            len(cov["near_duplicate_idea_pairs"]),
+            "0",
+            not cov["near_duplicate_idea_pairs"],
+        ),
+        (
+            "human-checked or written",
+            cov["human_checked_or_written"],
+            f">= {TARGET_HUMAN_CHECKED}",
+            cov["human_checked_or_written"] >= TARGET_HUMAN_CHECKED,
+        ),
+        (
+            "abstentions",
+            cov["by_score_band"].get("abstain", 0),
+            f">= {TARGET_ABSTAIN_SHARE:.0%} of usable",
+            cov["by_score_band"].get("abstain", 0) >= TARGET_ABSTAIN_SHARE * usable,
+        ),
+    ]
+    for dim in ("demand_pain", "competition", "differentiation", "feasibility", "risk", "learning"):
+        count = cov["by_dimension"].get(dim, 0)
+        checks.append(
+            (f"{dim} examples", count, f">= {TARGET_PER_DIMENSION}", count >= TARGET_PER_DIMENSION)
+        )
+        counts = cov["score_bands_by_dimension"].get(dim, {})
+        scored = sum(v for k, v in counts.items() if k != "abstain")
+        for band in ("0-1.5", "2-3", "3.5-5"):
+            share = counts.get(band, 0) / scored if scored else 0.0
+            checks.append(
+                (
+                    f"{dim} score band {band}",
+                    round(share, 3),
+                    f">= {TARGET_BAND_SHARE:.0%}",
+                    share >= TARGET_BAND_SHARE,
+                )  # fmt: skip
+            )
+    for situation, minimum in TARGET_SITUATIONS.items():
+        got = cov["by_situation"].get(situation, 0)
+        checks.append((f"situation {situation}", got, f">= {minimum}", got >= minimum))
+    for gate, got in cov["gate_positives"].items():
+        checks.append((f"gate positives {gate}", got, f">= {TARGET_GATE_POSITIVES}",
+                       got >= TARGET_GATE_POSITIVES))  # fmt: skip
+    return [{"check": n, "actual": a, "target": t, "met": ok} for n, a, t, ok in checks]
 
 
 def assistant_text(example: TrainingExample) -> str:
@@ -315,6 +406,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("coverage")
     p.add_argument("examples", type=Path)
+    p.add_argument("--targets", action="store_true", help="also check the Batch 5B quality targets")
     p = sub.add_parser("split")
     p.add_argument("examples", type=Path)
     p.add_argument("--golden", type=Path, help='JSON {"idea_ids": [...], "idea_texts": [...]}')
@@ -351,7 +443,11 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     examples = load(args.examples)
     if args.command == "coverage":
-        print(json.dumps(coverage(examples), indent=2))
+        report = coverage(examples)
+        if args.targets:
+            report["targets"] = check_targets(report)
+            report["targets_unmet"] = [c["check"] for c in report["targets"] if not c["met"]]
+        print(json.dumps(report, indent=2))
         return
     out = outside_repo(args.out)
     if args.command == "split":

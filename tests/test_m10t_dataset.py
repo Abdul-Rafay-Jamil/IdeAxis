@@ -13,6 +13,7 @@ from scripts.m10t_dataset import (
     apply_review,
     assign_splits,
     assistant_text,
+    check_targets,
     coverage,
     export,
     fingerprint,
@@ -150,3 +151,38 @@ def test_cli_refuses_to_write_inside_the_repository(tmp_path: Path) -> None:
         main(["split", str(source), "--out", str(tmp_path / "split.jsonl")])
     main(["split", str(source), "--no-golden-set-yet", "--out", str(tmp_path / "split.jsonl")])
     assert (tmp_path / "split.jsonl").exists()
+
+
+def test_coverage_counts_situations_and_flags_reworded_duplicate_ideas() -> None:
+    original = "A flashcard app that turns lecture slides into spaced-repetition quizzes."
+    reworded = "An app turning lecture slides into spaced repetition flashcard quizzes"
+    items = [
+        example(1, idea=original, situations=["weak_evidence", "conflicting_evidence"]),
+        example(2, idea=reworded, situations=["weak_evidence"]),
+        example(3, idea="A canteen pre-ordering system for campus lunch queues"),
+    ]
+    cov = coverage(items)
+    assert cov["by_situation"] == {"weak_evidence": 2, "conflicting_evidence": 1}
+    pairs = cov["near_duplicate_idea_pairs"]
+    assert len(pairs) == 1 and {pairs[0]["idea_a"], pairs[0]["idea_b"]} == {"idea_1", "idea_2"}
+    assert cov["ideas"] == 3  # not 2: the checker reports the padding, it does not hide it
+    with pytest.raises(ValidationError):
+        example(4, situations=["made_up"])
+
+
+def test_targets_report_every_unmet_requirement_and_pass_only_when_all_are_met() -> None:
+    small = check_targets(coverage([example(n) for n in range(5)]))
+    unmet = {c["check"] for c in small if not c["met"]}
+    assert {"usable examples", "distinct ideas", "human-checked or written"} <= unmet
+    assert "risk score band 3.5-5" in {c["check"] for c in small}
+    dims = ("demand_pain", "competition", "differentiation", "feasibility", "risk", "learning")
+    full = {
+        "usable": 420, "ideas": 70, "near_duplicate_idea_pairs": [], "human_checked_or_written": 60,
+        "by_score_band": {"abstain": 45}, "by_dimension": dict.fromkeys(dims, 70),
+        "score_bands_by_dimension": {d: {"0-1.5": 20, "2-3": 25, "3.5-5": 25} for d in dims},
+        "by_situation": {"conflicting_evidence": 15, "weak_evidence": 30, "no_evidence": 10,
+                         "poisoned_evidence": 5},
+        "gate_positives": {"legal_or_safety_blocker": 10, "duplicate_product": 10},
+    }  # fmt: skip
+    assert all(c["met"] for c in check_targets(full))
+    assert not all(c["met"] for c in check_targets(full | {"near_duplicate_idea_pairs": [{}]}))

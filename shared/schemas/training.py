@@ -22,6 +22,13 @@ from shared.schemas.inference import ModelJudgment, ModelScoreRequest
 LabelOrigin = Literal["teacher_draft", "human_checked", "human_written"]
 ReviewDecision = Literal["accepted", "corrected", "rejected"]
 Split = Literal["train", "dev"]
+# How the REQUEST was built, so coverage of hard cases can be counted. It is set by whoever
+# assembles the request (for example one retrieved item is "weak", a supporting plus a
+# contradicting card is "conflicting"); it is not a label and never changes the target.
+Situation = Literal[
+    "strong_evidence", "weak_evidence", "conflicting_evidence", "no_evidence",
+    "poisoned_evidence", "impossible_scope", "unsafe_idea",
+]  # fmt: skip
 
 
 class Teacher(V1Contract):
@@ -47,6 +54,7 @@ class TrainingExample(V1Contract):
     teacher: Teacher | None = None
     human_check: HumanCheck | None = None
     split: Split | None = None
+    situations: Annotated[list[Situation], Field(max_length=4)] = []  # additive, optional
     notes: Annotated[list[Text], Field(max_length=5)] = []
 
     @model_validator(mode="after")

@@ -19,11 +19,13 @@ from scripts.golden_set import (
 from scripts.golden_set import (
     GoldenCases,
     cases_from_slots,
+    evidence_summary,
     kappa,
     merge,
     overlaps,
     plan_rows,
     sheet_rows,
+    slot_progress,
 )
 from scripts.m10_benchmark_report import request_key
 from scripts.m10_dev_set import DIMENSIONS, NOT_ASKED, REVIEWER_COLUMNS, brief, combine
@@ -99,8 +101,38 @@ def test_dev_labels_agree_within_half_a_point_or_need_reconciliation() -> None:
     )
     row = next(r for r in fixed["rows"] if r["dimension"] == "demand_pain")
     assert not errors and row["target"] == {
-        "abstain": False, "score": 4.0, "status": "reconciled", "reviewers": ["momin+rafay"]
+        "abstain": False, "score": 4.0, "status": "reconciled", "reviewers": ["momin+rafay"],
+        "blind": True,
     }  # fmt: skip
+
+
+def test_non_blind_reviewed_labels_are_accepted_but_never_counted_as_reliability() -> None:
+    bundle = dev_bundle()
+    same = [[dev_row("momin", labelled_blind="no")], [dev_row("rafay", labelled_blind="no")]]
+    done, errors = combine(bundle, same)
+    assert not errors
+    assert done["grade"] == "provisional_human_reviewed_development_reference"
+    target = next(r for r in done["rows"] if r["dimension"] == "risk")["target"]
+    assert target["blind"] is False and target["status"] == "agreed" and target["score"] == 4.0
+    agreement = done["agreement"]
+    assert agreement["independent"] is False and agreement["reliability"] is None
+    assert "abstain_agreement" not in agreement  # only under concordance_not_reliability
+    assert agreement["concordance_not_reliability"]["score_within_1"] == 1.0
+    # One blind and one non-blind label is still not independent evidence.
+    mixed, _ = combine(bundle, [[dev_row("momin")], [dev_row("rafay", labelled_blind="no")]])
+    assert mixed["agreement"]["independent"] is False
+    blind, _ = combine(bundle, [[dev_row("momin")], [dev_row("rafay")]])
+    assert blind["grade"] == "blind_human_development_reference"
+    assert (
+        blind["agreement"]["independent"] is True and blind["agreement"]["abstain_agreement"] == 1.0
+    )
+    # Everything else is still checked for a non-blind sheet.
+    _, errors = combine(bundle, [[dev_row("momin", labelled_blind="no", demand_pain="3.3")]])
+    assert len(errors) == 1 and "steps of 0.5" in errors[0]
+    _, errors = combine(bundle, [[dev_row("momin", labelled_blind="maybe")]])
+    assert len(errors) == 1 and "yes or no" in errors[0]
+    _, errors = combine(bundle, [[dev_row("momin", idea_text="A different idea.")]])
+    assert len(errors) == 1 and "differs from the bundle" in errors[0]
 
 
 def test_dev_labels_accept_abstain_and_reject_invalid_cells() -> None:
@@ -348,3 +380,22 @@ def test_a_paraphrase_without_shared_words_is_caught_only_when_listed_as_a_varia
 def test_dev_and_probe_ideas_are_protected_by_id_and_text() -> None:
     ids, texts = protected_ideas(json.loads((ROOT / "eval/m10/dev-ideas.json").read_text()))
     assert "dev_paraphraser" in ids and len(texts) == len(ids) == 12
+
+
+def test_slot_progress_and_evidence_summary_report_counts_only() -> None:
+    rows = plan_rows()
+    rows[0]["idea_text"] = "A written idea."
+    progress = slot_progress(rows)
+    assert progress["momin"]["filled"] == ["g01"] and len(progress["momin"]["empty"]) == 11
+    assert len(progress["rafay"]["empty"]) == 12 and not progress["rafay"]["filled"]
+    pack = {
+        "g02": [{"evidence_id": "a", "source": "github", "quote": "Q one.", "url": "https://x/1"}],
+        "g01": [
+            {"evidence_id": "b", "source": "devto", "quote": "Q two.", "url": "https://x/2"},
+            {"evidence_id": "c", "source": "github", "quote": "Q three.", "url": "https://x/2"},
+        ],
+    }
+    summary = evidence_summary(pack)
+    assert list(summary) == ["g01", "g02"]
+    assert summary["g01"] == {"items": 2, "platforms": ["devto", "github"], "distinct_urls": 1}
+    assert "Q one" not in str(summary)  # no third-party text leaves the pack

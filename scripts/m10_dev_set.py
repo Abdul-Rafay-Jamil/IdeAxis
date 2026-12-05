@@ -22,6 +22,11 @@ scorers never send to the model, because no evidence was retrieved for the idea,
 OUTSIDE Git. The labels file holds request keys, scores, handles and short notes only, so it
 may be committed; keep notes free of quotes from the evidence.
 
+``labelled_blind`` is compulsory and must be an honest ``yes`` or ``no``. ``no`` (the reviewer
+saw a draft or a model score first) is accepted, every other check still applies, and the label
+and its target are marked ``blind: false``. Agreement between labels that are not blind is
+reported as ``concordance_not_reliability`` and never as inter-reviewer reliability.
+
 Target policy (documented in docs/architecture/model-selection.md): two labels that agree on
 abstention and lie within 0.5 give ``agreed`` and the mean score; one label gives ``single``;
 otherwise the row is ``needs_reconciliation`` and has no target until a reconciliation row,
@@ -42,7 +47,7 @@ from scripts.m10t_dataset import outside_repo
 from shared.schemas.inference import ModelScoreRequest
 from shared.schemas.verdict import Dimension
 
-SCHEMA = "ideaxis.m10.dev-labels/2"
+SCHEMA = "ideaxis.m10.dev-labels/3"  # /3 adds ``blind`` per label and the independence flag
 DIMENSIONS = [d.value for d in Dimension]
 CONTEXT_COLUMNS = ["idea_id", "idea_text", "profile"]
 # Compulsory: reviewer, labelled_blind and one cell per asked dimension. Optional: opt_*.
@@ -50,6 +55,7 @@ REVIEWER_COLUMNS = ["reviewer", "labelled_blind", *DIMENSIONS, "opt_evidence_sit
 SITUATIONS = {"strong", "weak", "conflicting", "insufficient", "none"}
 NOT_ASKED = "n/a"
 _YES = {"yes", "y", "true"}
+_NO = {"no", "n", "false"}
 
 
 def _profile(request: ModelScoreRequest) -> str:
@@ -165,8 +171,15 @@ def expand(
         if idea_id not in ideas:
             errors.append(f"{idea_id}: not in this bundle")
             continue
-        if row.get("labelled_blind", "").strip().casefold() not in _YES:
-            errors.append(f"{idea_id} ({reviewer}): labelled_blind must be yes")
+        blind_text = row.get("labelled_blind", "").strip().casefold()
+        if blind_text not in _YES | _NO:
+            errors.append(f"{idea_id} ({reviewer}): labelled_blind must be yes or no")
+            continue
+        first = ideas[idea_id][0][1]
+        if row.get("idea_text", first.idea_text) != first.idea_text or row.get(
+            "profile", _profile(first)
+        ) != _profile(first):
+            errors.append(f"{idea_id} ({reviewer}): idea_text or profile differs from the bundle")
             continue
         situation = row.get("opt_evidence_situation", "").strip().casefold()
         if situation and situation not in SITUATIONS:
@@ -188,6 +201,7 @@ def expand(
                 continue
             parsed.append({
                 "request_key": key, "idea_id": idea_id, "dimension": dim, "reviewer": reviewer,
+                "blind": blind_text in _YES,
                 "abstain": abstain, "score": score, "confidence": None,
                 "evidence_situation": situation or "none",
                 "reason": row.get("opt_note", "").strip()[:600],
@@ -206,6 +220,9 @@ def _target(labels: list[dict[str, Any]], status: str) -> dict[str, Any]:
         "score": round(statistics.mean(scores), 2) if scores else None,
         "status": status,
         "reviewers": [x["reviewer"] for x in labels],
+        # A non-blind label (the reviewer saw a draft or a model score first) is a reviewed
+        # development reference, not an independent judgment.
+        "blind": all(x["blind"] for x in labels),
     }
 
 
@@ -267,7 +284,15 @@ def combine(
                 "target": target,
             }
         )
-    return {"schema": SCHEMA, "rows": rows, "agreement": agreement(rows)}, errors
+    provisional = any(r["target"] is not None and not r["target"]["blind"] for r in rows)
+    return {
+        "schema": SCHEMA,
+        "grade": "provisional_human_reviewed_development_reference"
+        if provisional
+        else "blind_human_development_reference",
+        "rows": rows,
+        "agreement": agreement(rows),
+    }, errors
 
 
 def agreement(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
@@ -275,7 +300,7 @@ def agreement(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
     pairs = [r["labels"][:2] for r in rows if len(r["labels"]) >= 2]
     scored = [(a["score"], b["score"]) for a, b in pairs if not a["abstain"] and not b["abstain"]]
     gaps = [abs(x - y) for x, y in scored]
-    return {
+    measures = {
         "double_labelled": len(pairs),
         "abstain_agreement": round(
             sum(a["abstain"] == b["abstain"] for a, b in pairs) / len(pairs), 3
@@ -284,7 +309,20 @@ def agreement(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
         else None,
         "score_mae_between_reviewers": round(statistics.mean(gaps), 3) if gaps else None,
         "score_within_1": round(sum(g <= 1 for g in gaps) / len(gaps), 3) if gaps else None,
-        "status": dict(Counter(r["status"] for r in rows)),
+    }
+    status = dict(Counter(r["status"] for r in rows))
+    independent = all(a["blind"] and b["blind"] for a, b in pairs)
+    if independent:
+        return {"independent": True, **measures, "status": status}
+    # Reviewers who saw the same draft agree because they share a source, so the numbers are
+    # kept as a description of the sheets and are NOT reported as inter-reviewer reliability.
+    return {
+        "independent": False,
+        "reliability": None,
+        "note": "At least one label in each double-labelled row was not blind, so agreement "
+        "says nothing about inter-reviewer reliability.",
+        "concordance_not_reliability": measures,
+        "status": status,
     }
 
 
@@ -304,6 +342,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     p.add_argument("bundle", type=Path)
     p.add_argument("sheets", type=Path, nargs="+")
     p.add_argument("--reconciled", type=Path)
+    p.add_argument(
+        "--require-complete",
+        action="store_true",
+        help="fail unless every sheet labels every idea of the bundle",
+    )
     p.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     bundle = load_bundle_rows(args.bundle)
@@ -322,11 +365,16 @@ def main(argv: Sequence[str] | None = None) -> None:
             writer.writerows(sheet_rows(bundle))
         print(f"{len(_by_idea(bundle))} idea row(s) to label -> {out}")
     else:
-        labels, errors = combine(
-            bundle,
-            [_read(s) for s in args.sheets],
-            _read(args.reconciled) if args.reconciled else [],
-        )
+        sheets = [_read(s) for s in args.sheets]
+        labels, errors = combine(bundle, sheets, _read(args.reconciled) if args.reconciled else [])
+        if args.require_complete:
+            wanted = set(_by_idea(bundle))
+            for path, sheet in zip(args.sheets, sheets, strict=True):
+                labelled = [r["idea_id"] for r in sheet if r.get("reviewer", "").strip()]
+                if set(labelled) != wanted or len(labelled) != len(wanted):
+                    errors.append(
+                        f"{path.name}: labels {len(labelled)} idea row(s), not {len(wanted)}"
+                    )
         for error in errors:
             print("error:", error)
         if errors:

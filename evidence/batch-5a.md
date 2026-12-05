@@ -218,3 +218,27 @@ extracted directory that Kaggle creates, under a nested input path, and the zip)
 
 Not exercised locally: real GPU memory figures, model download and loading, and importing
 partial files from `/kaggle/input` (that path exists only on Kaggle).
+
+## 6. Labelled development benchmark (2026-12-04 run, analysed 2026-12-05)
+
+Aggregates only: [`evidence/m10/results-20261204T194444Z.json`](m10/results-20261204T194444Z.json) (the notebook's
+summary) and [`evidence/m10/benchmark-20261204T194444Z-compare.json`](m10/benchmark-20261204T194444Z-compare.json)
+(like-for-like comparison from `scripts/m10_benchmark_compare.py`). The raw outputs
+(`raw-e0ba70ea4ce7-*.jsonl`) quote third-party evidence and stay in `E:/ideaxis-artifacts/m10/benchmark-results/`.
+
+- **What ran:** 47 requests per model (12 AI-drafted dev ideas), both models, Tesla T4, FP16, greedy, unconstrained,
+  `max_new_tokens` 400, prompt `m10-prompt@v2`, bundle sha `e0ba70ea4ce7` (commit `a512b2d`, clean tree). 47 of 47
+  completed for each model, no crash.
+- **Reference:** 41 human scores and 6 human abstentions, **provisional, not blind, from one shared AI-assisted
+  draft that both developers accepted**; the agreement is not inter-reviewer reliability.
+- **Verification:** every metric in the notebook's report was recomputed from the raw outputs and matched exactly
+  (no field differed for either model).
+- **Result:** Qwen3-1.7B is far better on format and grounding (schema-valid 68.1% against 27.7%, all checks 59.6%
+  against 8.5%, real evidence-id share 99.5% against 40.3%) and is **tied on score error**: on the 32 requests both
+  answered MAE is 1.09 against 1.13, and on the 8 both answered in a schema-valid way 1.44 against 1.44. The report's
+  headline MAE (1.250 against 1.438) compares 22 rows with 8 and is not a comparison.
+- **Neither model beats a fixed guess of 3** (MAE 0.78 on those 32 rows, 0.79 on all 41), and both over-score by about
+  0.5 to 0.8 points. Both abstained on 0 of the 6 human abstentions and on the same 5 no-evidence feasibility requests,
+  where the prompt tells the model to abstain and the humans scored from the profile. Accuracy is **not** established.
+- **Not run:** the Qwen3 GGUF serving form, any hosted call, teacher generation, training.
+

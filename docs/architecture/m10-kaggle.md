@@ -10,7 +10,8 @@ Results: [model selection](model-selection.md) and [evidence §5](../../evidence
 
 | Problem seen on 2026-12-04 | v2 behaviour |
 | --- | --- |
-| Kaggle extracted the uploaded zip, so `ideaxis-m10-bundle.zip` no longer existed and the loading cell failed (Momin patched it by hand on Kaggle). | `find_bundle()` searches `/kaggle/input` recursively for an **extracted** bundle (`data/requests.jsonl` next to `shared/`), then for a zip named `ideaxis-m10*.zip`. No dataset owner or username appears in any path. On Colab it searches `/content` and `/content/drive/MyDrive`. |
+| Kaggle extracted the uploaded zip, so `ideaxis-m10-bundle.zip` no longer existed and the loading cell failed (Momin patched it by hand on Kaggle). | The loader searches `/kaggle/input` recursively for an **extracted** bundle (`data/requests.jsonl` next to `shared/`), then for a zip named `ideaxis-m10*.zip`. No dataset owner or username appears in any path. On Colab it searches `/content` and `/content/drive/MyDrive`. |
+| Both the old and the new dataset were attached; the loader picked the **old** one, which had no `scripts/m10_benchmark_report.py`, and failed (Momin detached it by hand, 2026-12-04). | The loader lists **every** attached bundle (sha, request count, labelled count, commit, build time, usable or not). With exactly one usable bundle it uses it and still prints the others. With **more than one usable bundle it stops** and asks you to set `BUNDLE` (a sha prefix or folder name) in the configuration cell; it never guesses. A bundle without the v2 report module is reported as not usable instead of failing later. A zip and its extracted folder count as one. Covered by `tests/test_notebook_bundle_loader.py`. |
 | The first full attempt ended in a kernel crash. All results were in memory and were lost. The cause is unknown. | Each finished request is appended to `m10-results/raw-<bundle sha>-<candidate>.jsonl` and flushed (`fsync`) at once. Re-running the cell skips the request keys already written. A line cut off mid-write is ignored and redone. |
 | Both models ran in one session. | `RUN = [...]` selects the candidate(s). Run **one per session** if sessions are short. Weights are downloaded only for `RUN`. |
 | A crash's cause could not be checked. | Every row records GPU allocated, peak allocated, peak reserved and device-used memory (nvidia-smi), plus process RSS and available host RAM. |
@@ -32,6 +33,22 @@ the notebook imports. For the dev comparison, add `--ideas eval/m10/dev-ideas.js
 eval/m10/dev-labels.json --name ideaxis-m10-dev-bundle` (see [model selection](model-selection.md)).
 The manifest records the commit and whether the tree was dirty. Build from a clean, committed
 tree. The bundle contains **third-party excerpts** and must stay private.
+
+### The labelled dev bundle (built 2026-12-05)
+
+```
+python -m scripts.m10_dev_set apply E:/ideaxis-artifacts/m10/dev/ideaxis-m10-dev-bundle.zip \
+    E:/ideaxis-artifacts/m10/dev/dev-sheet-momin-reviewed.csv \
+    E:/ideaxis-artifacts/m10/dev/dev-sheet-rafay-reviewed.csv \
+    --require-complete --out eval/m10/dev-labels.json
+python -m scripts.m10_kaggle_bundle --ideas eval/m10/dev-ideas.json \
+    --labels eval/m10/dev-labels.json --name ideaxis-m10-dev-labelled-bundle \
+    --out E:/ideaxis-artifacts/m10/dev
+```
+
+The result is `E:\ideaxis-artifacts\m10\dev\ideaxis-m10-dev-labelled-bundle.zip` (47 requests,
+each with its `target`, grade `provisional_human_reviewed_development_reference`). Its requests
+are the ones the reviewers saw, so both candidates run on identical requests and references.
 
 ## 2. Upload it as a PRIVATE Kaggle dataset
 
@@ -67,6 +84,37 @@ are **not representative**: they contain none of the 8-evidence-item requests (e
 - **Kaggle "Save Version → Save & Run All"** runs the whole notebook again in the background
   and keeps `/kaggle/working` as that version's output. It spends GPU quota again. It is the
   way to make outputs persist without staying in the session.
+
+### Running the labelled dev benchmark (one candidate per session is fine)
+
+1. Upload `ideaxis-m10-dev-labelled-bundle.zip` as a **new private dataset** (not a new version
+   of the unlabelled one: the notebook names its raw files by the bundle hash, so old and new
+   rows never mix).
+2. Import the notebook, GPU T4, Internet on, add that dataset as input, keep the notebook private.
+3. Set `RUN = ["qwen3-1.7b"]` and run all cells; save the output; then repeat with
+   `RUN = ["qwen2.5-1.5b-instruct"]` (or run both in one session). Leave `MAX_REQUESTS = None`:
+   all **47** requests must run, because the 8-evidence requests are not in the first 12.
+4. The first cells print `human targets on 47 request(s)`. If it prints another number, stop:
+   the wrong bundle is attached.
+5. The last cell prints, per candidate, and saves in `results-<stamp>.json`:
+   - **Schema compliance** (valid JSON, schema valid, checks pass): of all 47 requests.
+   - **Evidence grounding**: real-id share of cited ids (denominator printed) and the share of
+     parseable rows citing an unsupplied id.
+   - **Latency** p50 and p95 over the rows that were timed, and peak GPU and CPU memory.
+   - **Numeric score**, over the **41** requests where the human gave a score: how many got a
+     schema-valid score, how many the model abstained on, how many gave no usable output; **MAE**
+     and mean signed error over the scored rows (denominator printed); **within one point**
+     both over the scored rows and over all 41 (so an abstention or a parse failure counts
+     against the model in the second figure).
+   - **Abstention**, kept apart: agreement over the **readable** rows (unreadable outputs are
+     counted and excluded, and printed); how many of the **6** human abstentions the model
+     matched; how many of the 41 human-scored rows it abstained on.
+6. Download `results-<stamp>.json` (aggregates only; may be committed under `evidence/m10/`)
+   and each `raw-<sha>-<candidate>.jsonl` (**private**, keep under `E:/ideaxis-artifacts/m10/`).
+
+Read the result as agreement with a **provisional, non-blind, human-reviewed reference**. With
+41 scored and 6 abstention rows from 12 ideas it can rank two models roughly. It cannot establish
+accuracy. Report both candidates' numbers with their denominators and no more.
 
 ## 5. Bring results back
 

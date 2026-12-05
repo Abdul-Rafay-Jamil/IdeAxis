@@ -1,5 +1,8 @@
 # Human tasks for Momin and Rafay (after Batch 5A)
 
+> **Update 2026-12-05:** the golden-set steps are now in **[golden-tasks.md](golden-tasks.md)** (slots per developer, commands,
+> what counts as done) and the teacher and training decisions in **[batch-5b-decisions.md](batch-5b-decisions.md)**.
+
 **Your judgments are needed now.** No label, score, verdict or approval below was written by the AI
 assistant, and none is pre-filled. Time figures are **estimates**, not measurements.
 
@@ -26,7 +29,9 @@ assistant, and none is pre-filled. Time figures are **estimates**, not measureme
 | `E:\ideaxis-artifacts\m10\dev\dev-brief.md` | Both: rubrics once, then 12 ideas with profile and evidence |
 | `E:\ideaxis-artifacts\m10\dev\dev-sheet-momin.csv` | Momin: 12 rows, one per idea |
 | `E:\ideaxis-artifacts\m10\dev\dev-sheet-rafay.csv` | Rafay: the same blank sheet |
-| `E:\ideaxis-artifacts\m10\dev\ideaxis-m10-dev-bundle.zip` | The merge step and later Kaggle (47 requests) |
+| `E:\ideaxis-artifacts\m10\dev\ideaxis-m10-dev-bundle.zip` | The merge step (47 requests) |
+| `E:\ideaxis-artifacts\m10\dev\dev-sheet-{momin,rafay}-reviewed.csv` | **Done 2026-12-05:** both reviewed sheets (accepted from one AI-assisted draft, not blind) |
+| `E:\ideaxis-artifacts\m10\dev\ideaxis-m10-dev-labelled-bundle.zip` | **Upload this to Kaggle** (47 requests, each with its provisional reference) |
 
 **Ready now (in the repository, blank):**
 
@@ -48,7 +53,10 @@ over them), and the training review sheets (they need teacher drafts, which need
    1. Hosted fallback and teacher: Groq `gpt-oss-20b` (recommended) or none?
    2. May **public** knowledge-base excerpts be sent to that provider for teacher drafts? If not, the teacher runs privately on Kaggle (a recorded deviation from "hosted model").
    3. May the dehydrated training examples (idea, profile, evidence ids, target, provenance, **no quotes**) be committed? Project §6 asks for the data in the repository.
-2. **Dev-set labels** (each, about 1.5-2.5 h, **independently**). Read the rubric section of
+2. **Dev-set labels. Done 2026-12-05, provisionally:** both of you accepted one AI-assisted draft
+   (not blind, not independent; see [model selection](../architecture/model-selection.md)). The next step is the labelled Kaggle run
+   ([guide](../architecture/m10-kaggle.md#running-the-labelled-dev-benchmark-one-candidate-per-session-is-fine)).
+   The original instructions for independent labelling follow, for any blind relabel (each, about 1.5-2.5 h, **independently**). Read the rubric section of
    `dev-brief.md` once. Then per idea fill your own row in your own sheet: `reviewer`,
    `labelled_blind` = `yes`, and one cell per dimension (0-5 in steps of 0.5, or `abstain`). Cells
    marked `n/a` are not asked: leave them. Optional: `opt_evidence_situation`, `opt_note`. Save as

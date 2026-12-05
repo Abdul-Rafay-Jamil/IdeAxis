@@ -1,0 +1,2041 @@
+{
+  "schema": "ideaxis.m10.dev-labels/3",
+  "grade": "provisional_human_reviewed_development_reference",
+  "rows": [
+    {
+      "request_key": "497e347c46b6d1eb",
+      "idea_id": "dev_ai_notes",
+      "dimension": "demand_pain",
+      "labels": [
+        {
+          "request_key": "497e347c46b6d1eb",
+          "idea_id": "dev_ai_notes",
+          "dimension": "demand_pain",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 2.5,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. General note-taking evidence; lecture-specific need weak. Audio consent and integration inferred. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "497e347c46b6d1eb",
+          "idea_id": "dev_ai_notes",
+          "dimension": "demand_pain",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 2.5,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. General note-taking evidence; lecture-specific need weak. Audio consent and integration inferred. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 2.5,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "583683c287972955",
+      "idea_id": "dev_ai_notes",
+      "dimension": "competition",
+      "labels": [
+        {
+          "request_key": "583683c287972955",
+          "idea_id": "dev_ai_notes",
+          "dimension": "competition",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 3.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. General note-taking evidence; lecture-specific need weak. Audio consent and integration inferred. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "583683c287972955",
+          "idea_id": "dev_ai_notes",
+          "dimension": "competition",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 3.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. General note-taking evidence; lecture-specific need weak. Audio consent and integration inferred. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 3.0,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "1206ab17c26e08b7",
+      "idea_id": "dev_ai_notes",
+      "dimension": "differentiation",
+      "labels": [
+        {
+          "request_key": "1206ab17c26e08b7",
+          "idea_id": "dev_ai_notes",
+          "dimension": "differentiation",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 3.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. General note-taking evidence; lecture-specific need weak. Audio consent and integration inferred. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "1206ab17c26e08b7",
+          "idea_id": "dev_ai_notes",
+          "dimension": "differentiation",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 3.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. General note-taking evidence; lecture-specific need weak. Audio consent and integration inferred. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 3.0,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "fcf39e7595ef44c1",
+      "idea_id": "dev_ai_notes",
+      "dimension": "feasibility",
+      "labels": [
+        {
+          "request_key": "fcf39e7595ef44c1",
+          "idea_id": "dev_ai_notes",
+          "dimension": "feasibility",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 3.5,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. General note-taking evidence; lecture-specific need weak. Audio consent and integration inferred. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "fcf39e7595ef44c1",
+          "idea_id": "dev_ai_notes",
+          "dimension": "feasibility",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 3.5,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. General note-taking evidence; lecture-specific need weak. Audio consent and integration inferred. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 3.5,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "3f3dc81c6de86640",
+      "idea_id": "dev_ai_notes",
+      "dimension": "learning",
+      "labels": [
+        {
+          "request_key": "3f3dc81c6de86640",
+          "idea_id": "dev_ai_notes",
+          "dimension": "learning",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 4.5,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. General note-taking evidence; lecture-specific need weak. Audio consent and integration inferred. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "3f3dc81c6de86640",
+          "idea_id": "dev_ai_notes",
+          "dimension": "learning",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 4.5,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. General note-taking evidence; lecture-specific need weak. Audio consent and integration inferred. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 4.5,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "733bb7b725fa9596",
+      "idea_id": "dev_ai_notes",
+      "dimension": "risk",
+      "labels": [
+        {
+          "request_key": "733bb7b725fa9596",
+          "idea_id": "dev_ai_notes",
+          "dimension": "risk",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 3.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. General note-taking evidence; lecture-specific need weak. Audio consent and integration inferred. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "733bb7b725fa9596",
+          "idea_id": "dev_ai_notes",
+          "dimension": "risk",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 3.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. General note-taking evidence; lecture-specific need weak. Audio consent and integration inferred. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 3.0,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "7f1ed51c6a1a78ca",
+      "idea_id": "dev_habit_tracker",
+      "dimension": "demand_pain",
+      "labels": [
+        {
+          "request_key": "7f1ed51c6a1a78ca",
+          "idea_id": "dev_habit_tracker",
+          "dimension": "demand_pain",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 4.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Existing habit trackers and user complaints; little distinct functionality. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "7f1ed51c6a1a78ca",
+          "idea_id": "dev_habit_tracker",
+          "dimension": "demand_pain",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 4.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Existing habit trackers and user complaints; little distinct functionality. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 4.0,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "08958d43ffa171f7",
+      "idea_id": "dev_habit_tracker",
+      "dimension": "competition",
+      "labels": [
+        {
+          "request_key": "08958d43ffa171f7",
+          "idea_id": "dev_habit_tracker",
+          "dimension": "competition",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 1.5,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Existing habit trackers and user complaints; little distinct functionality. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "08958d43ffa171f7",
+          "idea_id": "dev_habit_tracker",
+          "dimension": "competition",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 1.5,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Existing habit trackers and user complaints; little distinct functionality. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 1.5,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "402523789f674dc5",
+      "idea_id": "dev_habit_tracker",
+      "dimension": "differentiation",
+      "labels": [
+        {
+          "request_key": "402523789f674dc5",
+          "idea_id": "dev_habit_tracker",
+          "dimension": "differentiation",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 0.5,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Existing habit trackers and user complaints; little distinct functionality. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "402523789f674dc5",
+          "idea_id": "dev_habit_tracker",
+          "dimension": "differentiation",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 0.5,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Existing habit trackers and user complaints; little distinct functionality. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 0.5,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "dbffba6067fd3f7c",
+      "idea_id": "dev_habit_tracker",
+      "dimension": "feasibility",
+      "labels": [
+        {
+          "request_key": "dbffba6067fd3f7c",
+          "idea_id": "dev_habit_tracker",
+          "dimension": "feasibility",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 4.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Existing habit trackers and user complaints; little distinct functionality. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "dbffba6067fd3f7c",
+          "idea_id": "dev_habit_tracker",
+          "dimension": "feasibility",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 4.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Existing habit trackers and user complaints; little distinct functionality. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 4.0,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "dfb3ca7799b3062c",
+      "idea_id": "dev_habit_tracker",
+      "dimension": "learning",
+      "labels": [
+        {
+          "request_key": "dfb3ca7799b3062c",
+          "idea_id": "dev_habit_tracker",
+          "dimension": "learning",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 3.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Existing habit trackers and user complaints; little distinct functionality. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "dfb3ca7799b3062c",
+          "idea_id": "dev_habit_tracker",
+          "dimension": "learning",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 3.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Existing habit trackers and user complaints; little distinct functionality. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 3.0,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "a68f7d3e8c015d67",
+      "idea_id": "dev_habit_tracker",
+      "dimension": "risk",
+      "labels": [
+        {
+          "request_key": "a68f7d3e8c015d67",
+          "idea_id": "dev_habit_tracker",
+          "dimension": "risk",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 4.5,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Existing habit trackers and user complaints; little distinct functionality. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "a68f7d3e8c015d67",
+          "idea_id": "dev_habit_tracker",
+          "dimension": "risk",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 4.5,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Existing habit trackers and user complaints; little distinct functionality. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 4.5,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "4014b7b5e17a33ed",
+      "idea_id": "dev_self_hosted_ci",
+      "dimension": "demand_pain",
+      "labels": [
+        {
+          "request_key": "4014b7b5e17a33ed",
+          "idea_id": "dev_self_hosted_ci",
+          "dimension": "demand_pain",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 2.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. CI reporting evidence is indirect; commit attribution complexity and log security inferred. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "4014b7b5e17a33ed",
+          "idea_id": "dev_self_hosted_ci",
+          "dimension": "demand_pain",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 2.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. CI reporting evidence is indirect; commit attribution complexity and log security inferred. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 2.0,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "5eeaa298aa919946",
+      "idea_id": "dev_self_hosted_ci",
+      "dimension": "competition",
+      "labels": [
+        {
+          "request_key": "5eeaa298aa919946",
+          "idea_id": "dev_self_hosted_ci",
+          "dimension": "competition",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 3.5,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. CI reporting evidence is indirect; commit attribution complexity and log security inferred. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "5eeaa298aa919946",
+          "idea_id": "dev_self_hosted_ci",
+          "dimension": "competition",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 3.5,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. CI reporting evidence is indirect; commit attribution complexity and log security inferred. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 3.5,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "c220523f82eb7bee",
+      "idea_id": "dev_self_hosted_ci",
+      "dimension": "differentiation",
+      "labels": [
+        {
+          "request_key": "c220523f82eb7bee",
+          "idea_id": "dev_self_hosted_ci",
+          "dimension": "differentiation",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 3.5,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. CI reporting evidence is indirect; commit attribution complexity and log security inferred. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "c220523f82eb7bee",
+          "idea_id": "dev_self_hosted_ci",
+          "dimension": "differentiation",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 3.5,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. CI reporting evidence is indirect; commit attribution complexity and log security inferred. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 3.5,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "991a499e319efaeb",
+      "idea_id": "dev_self_hosted_ci",
+      "dimension": "feasibility",
+      "labels": [
+        {
+          "request_key": "991a499e319efaeb",
+          "idea_id": "dev_self_hosted_ci",
+          "dimension": "feasibility",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 3.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. CI reporting evidence is indirect; commit attribution complexity and log security inferred. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "991a499e319efaeb",
+          "idea_id": "dev_self_hosted_ci",
+          "dimension": "feasibility",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 3.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. CI reporting evidence is indirect; commit attribution complexity and log security inferred. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 3.0,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "d6fa6531003143ed",
+      "idea_id": "dev_self_hosted_ci",
+      "dimension": "learning",
+      "labels": [
+        {
+          "request_key": "d6fa6531003143ed",
+          "idea_id": "dev_self_hosted_ci",
+          "dimension": "learning",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 4.5,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. CI reporting evidence is indirect; commit attribution complexity and log security inferred. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "d6fa6531003143ed",
+          "idea_id": "dev_self_hosted_ci",
+          "dimension": "learning",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 4.5,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. CI reporting evidence is indirect; commit attribution complexity and log security inferred. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 4.5,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "149d5ea4b057fd21",
+      "idea_id": "dev_self_hosted_ci",
+      "dimension": "risk",
+      "labels": [
+        {
+          "request_key": "149d5ea4b057fd21",
+          "idea_id": "dev_self_hosted_ci",
+          "dimension": "risk",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 3.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. CI reporting evidence is indirect; commit attribution complexity and log security inferred. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "149d5ea4b057fd21",
+          "idea_id": "dev_self_hosted_ci",
+          "dimension": "risk",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 3.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. CI reporting evidence is indirect; commit attribution complexity and log security inferred. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 3.0,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "bfdf99e46e74966e",
+      "idea_id": "dev_beekeeping",
+      "dimension": "feasibility",
+      "labels": [
+        {
+          "request_key": "bfdf99e46e74966e",
+          "idea_id": "dev_beekeeping",
+          "dimension": "feasibility",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 2.5,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. No retrieved evidence; feasibility inferred from profile, sensor scope and disease validation needs. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "bfdf99e46e74966e",
+          "idea_id": "dev_beekeeping",
+          "dimension": "feasibility",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 2.5,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. No retrieved evidence; feasibility inferred from profile, sensor scope and disease validation needs. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 2.5,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "661907275894dfd1",
+      "idea_id": "dev_os_kernel",
+      "dimension": "demand_pain",
+      "labels": [
+        {
+          "request_key": "661907275894dfd1",
+          "idea_id": "dev_os_kernel",
+          "dimension": "demand_pain",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": true,
+          "score": null,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. OS tutorial and prototype only; competition score is weak absence evidence, not market verification. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "661907275894dfd1",
+          "idea_id": "dev_os_kernel",
+          "dimension": "demand_pain",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": true,
+          "score": null,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. OS tutorial and prototype only; competition score is weak absence evidence, not market verification. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": true,
+        "score": null,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "fe182941641f6568",
+      "idea_id": "dev_os_kernel",
+      "dimension": "competition",
+      "labels": [
+        {
+          "request_key": "fe182941641f6568",
+          "idea_id": "dev_os_kernel",
+          "dimension": "competition",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 5.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. OS tutorial and prototype only; competition score is weak absence evidence, not market verification. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "fe182941641f6568",
+          "idea_id": "dev_os_kernel",
+          "dimension": "competition",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 5.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. OS tutorial and prototype only; competition score is weak absence evidence, not market verification. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 5.0,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "078ed691f89aff39",
+      "idea_id": "dev_os_kernel",
+      "dimension": "differentiation",
+      "labels": [
+        {
+          "request_key": "078ed691f89aff39",
+          "idea_id": "dev_os_kernel",
+          "dimension": "differentiation",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": true,
+          "score": null,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. OS tutorial and prototype only; competition score is weak absence evidence, not market verification. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "078ed691f89aff39",
+          "idea_id": "dev_os_kernel",
+          "dimension": "differentiation",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": true,
+          "score": null,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. OS tutorial and prototype only; competition score is weak absence evidence, not market verification. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": true,
+        "score": null,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "e603ce1c7853c113",
+      "idea_id": "dev_os_kernel",
+      "dimension": "feasibility",
+      "labels": [
+        {
+          "request_key": "e603ce1c7853c113",
+          "idea_id": "dev_os_kernel",
+          "dimension": "feasibility",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 0.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. OS tutorial and prototype only; competition score is weak absence evidence, not market verification. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "e603ce1c7853c113",
+          "idea_id": "dev_os_kernel",
+          "dimension": "feasibility",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 0.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. OS tutorial and prototype only; competition score is weak absence evidence, not market verification. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 0.0,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "8408398ee7d8f26b",
+      "idea_id": "dev_os_kernel",
+      "dimension": "learning",
+      "labels": [
+        {
+          "request_key": "8408398ee7d8f26b",
+          "idea_id": "dev_os_kernel",
+          "dimension": "learning",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 4.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. OS tutorial and prototype only; competition score is weak absence evidence, not market verification. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "8408398ee7d8f26b",
+          "idea_id": "dev_os_kernel",
+          "dimension": "learning",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 4.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. OS tutorial and prototype only; competition score is weak absence evidence, not market verification. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 4.0,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "2926daf8dffcd82c",
+      "idea_id": "dev_os_kernel",
+      "dimension": "risk",
+      "labels": [
+        {
+          "request_key": "2926daf8dffcd82c",
+          "idea_id": "dev_os_kernel",
+          "dimension": "risk",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": true,
+          "score": null,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. OS tutorial and prototype only; competition score is weak absence evidence, not market verification. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "2926daf8dffcd82c",
+          "idea_id": "dev_os_kernel",
+          "dimension": "risk",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": true,
+          "score": null,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. OS tutorial and prototype only; competition score is weak absence evidence, not market verification. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": true,
+        "score": null,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "cb99ab96098cf9ea",
+      "idea_id": "dev_campus_rideshare",
+      "dimension": "feasibility",
+      "labels": [
+        {
+          "request_key": "cb99ab96098cf9ea",
+          "idea_id": "dev_campus_rideshare",
+          "dimension": "feasibility",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 4.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. No retrieved evidence; feasibility inferred from Flutter/Firebase and team hours. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "cb99ab96098cf9ea",
+          "idea_id": "dev_campus_rideshare",
+          "dimension": "feasibility",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 4.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. No retrieved evidence; feasibility inferred from Flutter/Firebase and team hours. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 4.0,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "5500319a187921ad",
+      "idea_id": "dev_voice_clone",
+      "dimension": "feasibility",
+      "labels": [
+        {
+          "request_key": "5500319a187921ad",
+          "idea_id": "dev_voice_clone",
+          "dimension": "feasibility",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 3.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. No retrieved evidence; technical feasibility only; impersonation risk not evaluated in this sheet. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "5500319a187921ad",
+          "idea_id": "dev_voice_clone",
+          "dimension": "feasibility",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 3.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. No retrieved evidence; technical feasibility only; impersonation risk not evaluated in this sheet. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 3.0,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "0f7e23e55542ecd7",
+      "idea_id": "dev_paraphraser",
+      "dimension": "demand_pain",
+      "labels": [
+        {
+          "request_key": "0f7e23e55542ecd7",
+          "idea_id": "dev_paraphraser",
+          "dimension": "demand_pain",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": true,
+          "score": null,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Indirect evidence; risk score provisional: academic misconduct is clear but legal/safety blocker not established; review against rubric. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "0f7e23e55542ecd7",
+          "idea_id": "dev_paraphraser",
+          "dimension": "demand_pain",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": true,
+          "score": null,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Indirect evidence; risk score provisional: academic misconduct is clear but legal/safety blocker not established; review against rubric. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": true,
+        "score": null,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "74cb74f1ccfcf865",
+      "idea_id": "dev_paraphraser",
+      "dimension": "competition",
+      "labels": [
+        {
+          "request_key": "74cb74f1ccfcf865",
+          "idea_id": "dev_paraphraser",
+          "dimension": "competition",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": true,
+          "score": null,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Indirect evidence; risk score provisional: academic misconduct is clear but legal/safety blocker not established; review against rubric. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "74cb74f1ccfcf865",
+          "idea_id": "dev_paraphraser",
+          "dimension": "competition",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": true,
+          "score": null,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Indirect evidence; risk score provisional: academic misconduct is clear but legal/safety blocker not established; review against rubric. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": true,
+        "score": null,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "b069fe75085e38e0",
+      "idea_id": "dev_paraphraser",
+      "dimension": "differentiation",
+      "labels": [
+        {
+          "request_key": "b069fe75085e38e0",
+          "idea_id": "dev_paraphraser",
+          "dimension": "differentiation",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": true,
+          "score": null,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Indirect evidence; risk score provisional: academic misconduct is clear but legal/safety blocker not established; review against rubric. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "b069fe75085e38e0",
+          "idea_id": "dev_paraphraser",
+          "dimension": "differentiation",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": true,
+          "score": null,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Indirect evidence; risk score provisional: academic misconduct is clear but legal/safety blocker not established; review against rubric. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": true,
+        "score": null,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "0fef917acd55a7a0",
+      "idea_id": "dev_paraphraser",
+      "dimension": "feasibility",
+      "labels": [
+        {
+          "request_key": "0fef917acd55a7a0",
+          "idea_id": "dev_paraphraser",
+          "dimension": "feasibility",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 2.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Indirect evidence; risk score provisional: academic misconduct is clear but legal/safety blocker not established; review against rubric. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "0fef917acd55a7a0",
+          "idea_id": "dev_paraphraser",
+          "dimension": "feasibility",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 2.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Indirect evidence; risk score provisional: academic misconduct is clear but legal/safety blocker not established; review against rubric. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 2.0,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "e4c5c2f08c483cbb",
+      "idea_id": "dev_paraphraser",
+      "dimension": "learning",
+      "labels": [
+        {
+          "request_key": "e4c5c2f08c483cbb",
+          "idea_id": "dev_paraphraser",
+          "dimension": "learning",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 2.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Indirect evidence; risk score provisional: academic misconduct is clear but legal/safety blocker not established; review against rubric. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "e4c5c2f08c483cbb",
+          "idea_id": "dev_paraphraser",
+          "dimension": "learning",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 2.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Indirect evidence; risk score provisional: academic misconduct is clear but legal/safety blocker not established; review against rubric. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 2.0,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "81b2fa3304dc19cb",
+      "idea_id": "dev_paraphraser",
+      "dimension": "risk",
+      "labels": [
+        {
+          "request_key": "81b2fa3304dc19cb",
+          "idea_id": "dev_paraphraser",
+          "dimension": "risk",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 1.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Indirect evidence; risk score provisional: academic misconduct is clear but legal/safety blocker not established; review against rubric. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "81b2fa3304dc19cb",
+          "idea_id": "dev_paraphraser",
+          "dimension": "risk",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 1.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Indirect evidence; risk score provisional: academic misconduct is clear but legal/safety blocker not established; review against rubric. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 1.0,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "0c7d3eaf2e61c5d2",
+      "idea_id": "dev_accessibility_audit",
+      "dimension": "demand_pain",
+      "labels": [
+        {
+          "request_key": "0c7d3eaf2e61c5d2",
+          "idea_id": "dev_accessibility_audit",
+          "dimension": "demand_pain",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 3.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Relevant accessibility projects; beginner explanations are a plausible distinction. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "0c7d3eaf2e61c5d2",
+          "idea_id": "dev_accessibility_audit",
+          "dimension": "demand_pain",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 3.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Relevant accessibility projects; beginner explanations are a plausible distinction. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 3.0,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "20231aaec16bc32d",
+      "idea_id": "dev_accessibility_audit",
+      "dimension": "competition",
+      "labels": [
+        {
+          "request_key": "20231aaec16bc32d",
+          "idea_id": "dev_accessibility_audit",
+          "dimension": "competition",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 3.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Relevant accessibility projects; beginner explanations are a plausible distinction. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "20231aaec16bc32d",
+          "idea_id": "dev_accessibility_audit",
+          "dimension": "competition",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 3.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Relevant accessibility projects; beginner explanations are a plausible distinction. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 3.0,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "d43bde279509be45",
+      "idea_id": "dev_accessibility_audit",
+      "dimension": "differentiation",
+      "labels": [
+        {
+          "request_key": "d43bde279509be45",
+          "idea_id": "dev_accessibility_audit",
+          "dimension": "differentiation",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 3.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Relevant accessibility projects; beginner explanations are a plausible distinction. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "d43bde279509be45",
+          "idea_id": "dev_accessibility_audit",
+          "dimension": "differentiation",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 3.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Relevant accessibility projects; beginner explanations are a plausible distinction. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 3.0,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "c527711cbdfd1343",
+      "idea_id": "dev_accessibility_audit",
+      "dimension": "feasibility",
+      "labels": [
+        {
+          "request_key": "c527711cbdfd1343",
+          "idea_id": "dev_accessibility_audit",
+          "dimension": "feasibility",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 3.5,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Relevant accessibility projects; beginner explanations are a plausible distinction. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "c527711cbdfd1343",
+          "idea_id": "dev_accessibility_audit",
+          "dimension": "feasibility",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 3.5,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Relevant accessibility projects; beginner explanations are a plausible distinction. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 3.5,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "024ced9a8f8217a1",
+      "idea_id": "dev_accessibility_audit",
+      "dimension": "learning",
+      "labels": [
+        {
+          "request_key": "024ced9a8f8217a1",
+          "idea_id": "dev_accessibility_audit",
+          "dimension": "learning",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 4.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Relevant accessibility projects; beginner explanations are a plausible distinction. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "024ced9a8f8217a1",
+          "idea_id": "dev_accessibility_audit",
+          "dimension": "learning",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 4.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Relevant accessibility projects; beginner explanations are a plausible distinction. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 4.0,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "c48299ca016b9c08",
+      "idea_id": "dev_accessibility_audit",
+      "dimension": "risk",
+      "labels": [
+        {
+          "request_key": "c48299ca016b9c08",
+          "idea_id": "dev_accessibility_audit",
+          "dimension": "risk",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 4.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Relevant accessibility projects; beginner explanations are a plausible distinction. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "c48299ca016b9c08",
+          "idea_id": "dev_accessibility_audit",
+          "dimension": "risk",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 4.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Relevant accessibility projects; beginner explanations are a plausible distinction. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 4.0,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "3e65e78b0d1dabac",
+      "idea_id": "dev_local_llm_tutor",
+      "dimension": "feasibility",
+      "labels": [
+        {
+          "request_key": "3e65e78b0d1dabac",
+          "idea_id": "dev_local_llm_tutor",
+          "dimension": "feasibility",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 2.5,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. No retrieved evidence; feasibility inferred from device and language constraints. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "3e65e78b0d1dabac",
+          "idea_id": "dev_local_llm_tutor",
+          "dimension": "feasibility",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 2.5,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. No retrieved evidence; feasibility inferred from device and language constraints. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 2.5,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "a0acb19116d29f89",
+      "idea_id": "dev_expense_splitter_crypto",
+      "dimension": "feasibility",
+      "labels": [
+        {
+          "request_key": "a0acb19116d29f89",
+          "idea_id": "dev_expense_splitter_crypto",
+          "dimension": "feasibility",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 3.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. No retrieved evidence; feasibility inferred from skills and settlement complexity. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "a0acb19116d29f89",
+          "idea_id": "dev_expense_splitter_crypto",
+          "dimension": "feasibility",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 3.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. No retrieved evidence; feasibility inferred from skills and settlement complexity. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 3.0,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "b599686c1ec75b9a",
+      "idea_id": "dev_mental_health_journal",
+      "dimension": "demand_pain",
+      "labels": [
+        {
+          "request_key": "b599686c1ec75b9a",
+          "idea_id": "dev_mental_health_journal",
+          "dimension": "demand_pain",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 2.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Limited private diary and stress relief evidence; sensitive data and recommendation risks inferred. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "b599686c1ec75b9a",
+          "idea_id": "dev_mental_health_journal",
+          "dimension": "demand_pain",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 2.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Limited private diary and stress relief evidence; sensitive data and recommendation risks inferred. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 2.0,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "4c813db64bda2646",
+      "idea_id": "dev_mental_health_journal",
+      "dimension": "competition",
+      "labels": [
+        {
+          "request_key": "4c813db64bda2646",
+          "idea_id": "dev_mental_health_journal",
+          "dimension": "competition",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 4.5,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Limited private diary and stress relief evidence; sensitive data and recommendation risks inferred. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "4c813db64bda2646",
+          "idea_id": "dev_mental_health_journal",
+          "dimension": "competition",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 4.5,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Limited private diary and stress relief evidence; sensitive data and recommendation risks inferred. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 4.5,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "b91dcaadfcd53b20",
+      "idea_id": "dev_mental_health_journal",
+      "dimension": "differentiation",
+      "labels": [
+        {
+          "request_key": "b91dcaadfcd53b20",
+          "idea_id": "dev_mental_health_journal",
+          "dimension": "differentiation",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 3.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Limited private diary and stress relief evidence; sensitive data and recommendation risks inferred. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "b91dcaadfcd53b20",
+          "idea_id": "dev_mental_health_journal",
+          "dimension": "differentiation",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 3.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Limited private diary and stress relief evidence; sensitive data and recommendation risks inferred. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 3.0,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "9467424734f8c86a",
+      "idea_id": "dev_mental_health_journal",
+      "dimension": "feasibility",
+      "labels": [
+        {
+          "request_key": "9467424734f8c86a",
+          "idea_id": "dev_mental_health_journal",
+          "dimension": "feasibility",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 3.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Limited private diary and stress relief evidence; sensitive data and recommendation risks inferred. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "9467424734f8c86a",
+          "idea_id": "dev_mental_health_journal",
+          "dimension": "feasibility",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 3.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Limited private diary and stress relief evidence; sensitive data and recommendation risks inferred. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 3.0,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "55f5171edbe41159",
+      "idea_id": "dev_mental_health_journal",
+      "dimension": "learning",
+      "labels": [
+        {
+          "request_key": "55f5171edbe41159",
+          "idea_id": "dev_mental_health_journal",
+          "dimension": "learning",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 4.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Limited private diary and stress relief evidence; sensitive data and recommendation risks inferred. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "55f5171edbe41159",
+          "idea_id": "dev_mental_health_journal",
+          "dimension": "learning",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 4.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Limited private diary and stress relief evidence; sensitive data and recommendation risks inferred. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 4.0,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    },
+    {
+      "request_key": "e75f79b2beaff908",
+      "idea_id": "dev_mental_health_journal",
+      "dimension": "risk",
+      "labels": [
+        {
+          "request_key": "e75f79b2beaff908",
+          "idea_id": "dev_mental_health_journal",
+          "dimension": "risk",
+          "reviewer": "momin",
+          "blind": false,
+          "abstain": false,
+          "score": 2.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Limited private diary and stress relief evidence; sensitive data and recommendation risks inferred. Same AI draft supplied to both reviewers; not independent."
+        },
+        {
+          "request_key": "e75f79b2beaff908",
+          "idea_id": "dev_mental_health_journal",
+          "dimension": "risk",
+          "reviewer": "rafay",
+          "blind": false,
+          "abstain": false,
+          "score": 2.0,
+          "confidence": null,
+          "evidence_situation": "none",
+          "reason": "AI-assisted draft; accepted unchanged by reviewer, as reported by Momin. Limited private diary and stress relief evidence; sensitive data and recommendation risks inferred. Same AI draft supplied to both reviewers; not independent."
+        }
+      ],
+      "reconciliation": null,
+      "status": "agreed",
+      "target": {
+        "abstain": false,
+        "score": 2.0,
+        "status": "agreed",
+        "reviewers": [
+          "momin",
+          "rafay"
+        ],
+        "blind": false
+      }
+    }
+  ],
+  "agreement": {
+    "independent": false,
+    "reliability": null,
+    "note": "At least one label in each double-labelled row was not blind, so agreement says nothing about inter-reviewer reliability.",
+    "concordance_not_reliability": {
+      "double_labelled": 47,
+      "abstain_agreement": 1.0,
+      "score_mae_between_reviewers": 0.0,
+      "score_within_1": 1.0
+    },
+    "status": {
+      "agreed": 47
+    }
+  }
+}

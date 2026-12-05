@@ -481,6 +481,33 @@ async def evidence_pack(cases: GoldenCases, limit: int) -> dict[str, list[dict[s
     return pack
 
 
+def evidence_summary(pack: dict[str, list[dict[str, str]]]) -> dict[str, dict[str, Any]]:
+    """Counts only (no quotes): how many items each case retrieved and from which platforms.
+
+    Authors use it to check that a slot written to be thin or strong actually retrieves that
+    way. It is a planning aid for the author, never shown to a labeller.
+    """
+    return {
+        case_id: {
+            "items": len(items),
+            "platforms": sorted({e["source"] for e in items}),
+            "distinct_urls": len({e["url"] for e in items}),
+        }
+        for case_id, items in sorted(pack.items())
+    }
+
+
+def slot_progress(rows: Iterable[dict[str, str]]) -> dict[str, dict[str, Any]]:
+    """Filled and empty slots per author, so an unfinished set is never reported as finished."""
+    table: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        entry = table.setdefault(
+            row.get("author", "").strip() or "unassigned", {"filled": [], "empty": []}
+        )
+        entry["filled" if row.get("idea_text", "").strip() else "empty"].append(row["case_id"])
+    return table
+
+
 def _read(path: Path) -> list[dict[str, str]]:
     with path.open(encoding="utf-8", newline="") as handle:
         return list(csv.DictReader(handle))
@@ -539,7 +566,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         return
     if args.command == "import-slots":
         with args.slots.open(encoding="utf-8-sig", newline="") as handle:
-            data, errors, unfilled = cases_from_slots(csv.DictReader(handle), args.dataset_id)
+            slot_rows = list(csv.DictReader(handle))
+        data, errors, unfilled = cases_from_slots(slot_rows, args.dataset_id)
         for line in errors:
             print("error:", line)
         if errors:
@@ -551,8 +579,11 @@ def main(argv: Sequence[str] | None = None) -> None:
         args.out.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
         filled = len(data["cases"])
         print(f"{filled} of {filled + len(unfilled)} slots filled -> {args.out}")
+        for author, entry in sorted(slot_progress(slot_rows).items()):
+            print(f"  {author}: {len(entry['filled'])} filled, {len(entry['empty'])} empty")
         if unfilled:
             print("still empty:", ", ".join(unfilled))
+            print("INCOMPLETE: the golden set is not finished until all 24 slots are filled.")
         return
     cases = load_cases(args.cases)
     if args.command == "check":
@@ -564,6 +595,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         pack = asyncio.run(evidence_pack(cases, args.limit))
         outside_repo(args.out).write_text(json.dumps(pack, indent=2), encoding="utf-8")
         print(f"evidence for {len(pack)} case(s) -> {args.out}")
+        for case_id, info in evidence_summary(pack).items():
+            print(f"  {case_id}: {info['items']} item(s), {info['distinct_urls']} url(s), "
+                  f"platforms {', '.join(info['platforms']) or 'none'}")  # fmt: skip
     elif args.command == "sheet":
         pack = json.loads(args.evidence.read_text(encoding="utf-8")) if args.evidence else {}
         out = outside_repo(args.out)

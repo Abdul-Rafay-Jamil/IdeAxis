@@ -80,6 +80,39 @@ def test_summary_rates_state_their_denominators() -> None:
     assert s["outcomes"]["pass"] == 2 and s["outcomes"]["checks_failed"] == 1
 
 
+def test_human_reference_reports_scores_and_abstention_apart_with_denominators() -> None:
+    abstain = out(abstain=True, score=None, confidence=None, evidence_ids=[], reason="No evidence.")
+    timing = {"seconds": 1.0, "tokens_in": 10, "tokens_out": 50}
+    human_3 = {"abstain": False, "score": 3.0, "blind": False}
+    human_abstain = {"abstain": True, "score": None, "blind": False}
+    rows: list[dict[str, Any]] = [
+        assess(request(), out(score=3.5), 50, 400) | timing | {"target": human_3},  # error 0.5
+        assess(request(), out(score=1.0), 50, 400) | timing | {"target": human_3},  # error 2.0
+        assess(request(), abstain, 50, 400)
+        | timing
+        | {"target": human_3},  # abstained, human scored
+        assess(request(), "not json", 12, 400) | timing | {"target": human_3},  # unusable
+        assess(request(), abstain, 50, 400) | timing | {"target": human_abstain},  # agrees
+        assess(request(), out(score=2.0), 50, 400) | timing | {"target": human_abstain},  # scored
+        assess(request(), out(score=2.0), 50, 400) | timing,  # no reference: ignored
+    ]
+    ref = summarise(rows)["human_reference"]
+    assert ref["reference_rows"] == 6 and ref["reference_blind_rows"] == 0
+    num, ab = ref["numeric"], ref["abstention"]
+    assert num["human_score_rows"] == 4  # the numeric denominator excludes human abstentions
+    assert num["model_scored_schema_valid"] == {"n": 2, "of": 4, "rate": 0.5}
+    assert num["model_abstained"] == {"n": 1, "of": 4, "rate": 0.25}
+    assert num["no_usable_output"] == {"n": 1, "of": 4, "rate": 0.25}
+    assert num["mae"] == 1.25 and num["mae_rows"] == 2 and num["mean_signed_error"] == -0.75
+    assert num["within_1_of_scored"] == {"n": 1, "of": 2, "rate": 0.5}
+    assert num["within_1_of_all_human_score_rows"] == {"n": 1, "of": 4, "rate": 0.25}
+    assert ab["human_abstain_rows"] == 2 and ab["readable_rows"] == 5 and ab["unreadable_rows"] == 1
+    assert ab["agreement"] == {"n": 3, "of": 5, "rate": 0.6}  # the unreadable row is excluded
+    assert ab["human_abstains_the_model_abstained_on"] == {"n": 1, "of": 2, "rate": 0.5}
+    assert ab["model_abstained_where_human_scored"] == {"n": 1, "of": 3, "rate": round(1 / 3, 4)}
+    assert summarise(rows[-1:])["human_reference"] is None
+
+
 def write_bundle(tmp_path: Path, rows: list[dict[str, Any]]) -> Path:
     path = tmp_path / "bundle.zip"
     with zipfile.ZipFile(path, "w") as archive:

@@ -85,6 +85,7 @@ kind: CronJob
 metadata:
   name: scout-hackernews
 spec:
+  suspend: true
   schedule: "15 */6 * * *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 600
@@ -141,6 +142,7 @@ kind: CronJob
 metadata:
   name: scout-github
 spec:
+  suspend: true
   schedule: "40 2 * * *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 600
@@ -197,6 +199,7 @@ kind: CronJob
 metadata:
   name: scout-devto
 spec:
+  suspend: true
   schedule: "10 3 * * *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 600

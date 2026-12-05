@@ -1,7 +1,6 @@
 # Batch 5A overlay: the knowledge stack plus M9 (scorers) and M10 (model), with M3 switched to
-# real scoring and M2 labelling scores by the model that produced them. Apply with
-# `kubectl apply -k k8s-scoring` only after the weights volume is provisioned (see
-# docs/architecture/m10-inference.md, "Provisioning weights"). `-k k8s-knowledge` is unchanged.
+# real scoring and M2 labelling scores by the model that produced them. Follow the staged
+# bootstrap in docs/handoff/batch-4b.md for immutable images and private weights.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: ideaxis

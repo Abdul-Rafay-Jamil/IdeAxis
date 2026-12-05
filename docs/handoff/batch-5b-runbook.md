@@ -198,4 +198,3 @@ dimensions and all score levels", and Project.pdf asks for at least 300 training
 Examples built on invented evidence are not knowledge-base examples, so they cannot stand in for the 300. They could only
 supplement them, labelled synthetic. The 96 accepted no-evidence drafts cover two dimensions only. The knowledge-base
 examples need real excerpts to leave the machine, which is the open Q1 decision.
-

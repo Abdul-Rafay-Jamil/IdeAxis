@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "state": "pending",
+  "required_suites": ["retrieval", "model", "agenticops", "human_verdict"]
+}

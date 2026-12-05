@@ -73,6 +73,8 @@ def _slug(words: list[str]) -> str:
 
 def cluster_cards(cards: list[CardView], niches: int | None = None) -> tuple[list[Cluster], int]:
     """(niches with at least MIN_CLUSTER cards, number of cards left unclustered)."""
+    if not cards:
+        return [], 0
     ordered = sorted(cards, key=lambda c: c.card_id)
     docs = [Counter(tokens(c)) for c in ordered]
     frequency: Counter[str] = Counter(w for d in docs for w in d)

@@ -69,9 +69,14 @@ class TraceRecord(V1Contract):
     ts: AwareDatetime
 
 
+class TraceList(V1Contract):
+    items: list[TraceRecord]
+
+
 class RankedIdea(Contract):
     idea_id: Identifier
     title: Text
+    debate_idea_id: Identifier | None = None
     reason: Text
     verdict: Verdict
 

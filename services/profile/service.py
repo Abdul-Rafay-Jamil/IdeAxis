@@ -32,6 +32,7 @@ from shared.schemas.api import (
     RunView,
     ValidateRequest,
 )
+from shared.schemas.discovery import DiscoverRequest
 from shared.schemas.ideas import IdeaVersion, StudentProfile
 from shared.schemas.internal import RunRecord
 from shared.schemas.runs import ProgressEvent, RunState, RunStatus, Workflow
@@ -193,6 +194,29 @@ class ValidationService:
         )
         return Submission(run, version, created)
 
+    def discover(
+        self, user_id: str, request: DiscoverRequest, idempotency_key: str | None
+    ) -> RunRecord:
+        profile = self._profiles.get(user_id)
+        if profile is None:
+            raise ProfileRequired
+        fingerprint = hashlib.sha256(("discover:" + request.model_dump_json()).encode()).hexdigest()
+        run, _ = self._runs.create(
+            self._new_id("run"),
+            user_id,
+            None,
+            None,
+            profile,
+            "live",
+            idempotency_key,
+            fingerprint,
+            "Discovery queued.",
+            discover=request,
+        )
+        if run.request_fingerprint != fingerprint:
+            raise IdempotencyConflict
+        return run
+
 
 class ReadService:
     """Ownership-checked reads. Other users' resources are reported as not found."""
@@ -209,9 +233,15 @@ class ReadService:
         if record is None:
             raise NotFound
         verdict = self._runs.verdict(run_id) if record.status == RunState.SUCCEEDED else None
+        discovery = (
+            self._runs.discovery(run_id)
+            if record.workflow == Workflow.DISCOVER and record.status == RunState.SUCCEEDED
+            else None
+        )
         status = RunStatus(
             run_id=record.id,
-            workflow=Workflow.VALIDATE,
+            workflow=record.workflow,
+            ranked_ideas=discovery.ranked_ideas if discovery else None,
             status=record.status,
             updated_at=record.updated_at,
             cost_usd=record.cost_usd,
@@ -226,7 +256,10 @@ class ReadService:
             idea_version=record.idea_version,
             profile_version=record.profile_version,
             evidence_mode=mode,
-            notice=notice_for(mode, self._scoring_mode, verdict),
+            notice=notice_for(mode, self._scoring_mode, verdict)
+            if record.workflow == Workflow.VALIDATE
+            else None,
+            discovery=discovery,
         )
 
     def authorize_run(self, user_id: str, run_id: str) -> RunRecord:

@@ -47,6 +47,7 @@ class ScoringRequest(V1Contract):
     agent: Identifier
     dimensions: Annotated[list[Dimension], Field(min_length=1)]
     rubrics_version: VersionTag
+    local_only: bool = False
 
 
 class Abstention(Contract):

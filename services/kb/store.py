@@ -14,7 +14,14 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Protocol
 
 from services.kb.embedding import Vector, cosine
-from shared.schemas.kb import Coverage, IngestionReport, SearchFilters, Source
+from shared.schemas.kb import (
+    MAX_CARD_MENTIONS,
+    AnalysisCard,
+    Coverage,
+    IngestionReport,
+    SearchFilters,
+    Source,
+)
 
 
 @dataclass
@@ -67,11 +74,25 @@ class ChunkView:
 Ranked = list[tuple[str, float]]  # (chunk id, score), best first
 
 
+def analysis_card(card: CardRow, evidence_id: str, dates: list[date]) -> AnalysisCard:
+    return AnalysisCard(
+        card_id=card.id,
+        evidence_id=evidence_id,
+        name=card.name,
+        summary=" ".join(card.summaries),
+        tags=card.tags,
+        taxonomy=card.niche_tags,
+        platforms=sorted(set(card.sources)),
+        mentions=sorted(dates) or ([card.published_at] if card.published_at else []),
+    )
+
+
 class KnowledgeStore(Protocol):
     def embedding_meta(self) -> tuple[str, int] | None: ...
     def set_embedding_meta(self, version: str, dimension: int) -> None: ...
     def find_card(self, keys: Iterable[str]) -> str | None: ...
     def get_card(self, card_id: str) -> CardRow | None: ...
+    def analysis_cards(self, limit: int) -> list[AnalysisCard]: ...
     def has_source(self, source_record_id: str) -> bool: ...
     def touch_source(self, source_record_id: str, fetched_at: datetime) -> None: ...
     def save_card(
@@ -192,6 +213,18 @@ class MemoryKnowledgeStore:
 
     def record_run(self, report: IngestionReport, trigger: str, started: datetime) -> None:
         self.runs.append((report, trigger, started))
+
+    def analysis_cards(self, limit: int) -> list[AnalysisCard]:
+        first: dict[str, str] = {}
+        for chunk in sorted(self.chunk_rows.values(), key=lambda row: row.index):
+            first.setdefault(chunk.card_id, chunk.id)
+        ids = sorted(first)[:limit]
+        dates: dict[str, list[date]] = {card_id: [] for card_id in ids}
+        for source in self.sources.values():
+            stamps = dates.get(source.card_id)
+            if stamps is not None and source.published_at and len(stamps) <= MAX_CARD_MENTIONS:
+                stamps.append(source.published_at.date())
+        return [analysis_card(self.cards[key], first[key], dates[key]) for key in ids]
 
     def _candidates(self, filters: SearchFilters) -> list[ChunkRow]:
         return [c for c in self.chunk_rows.values() if matches(self.cards[c.card_id], filters)]

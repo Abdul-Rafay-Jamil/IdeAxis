@@ -7,6 +7,12 @@ from dataclasses import dataclass, field
 
 import httpx2
 
+from services.orchestrator.discovery import (
+    DiscoverWorkflow,
+    DiscoveryServices,
+    DiscoveryStore,
+    WorkflowRouter,
+)
 from services.orchestrator.dispatch import AsyncioDispatcher
 from services.orchestrator.fixtures import FixtureEvidenceProvider, fixture_agents
 from services.orchestrator.http_store import HttpRunStore, HttpScoringCache
@@ -16,6 +22,7 @@ from services.orchestrator.ports import (
     RunStore,
     ScorerIdentity,
     ScoringCache,
+    StepBudget,
     ValidationAgent,
     VerdictClient,
 )
@@ -120,6 +127,8 @@ def build_orchestrator_container(
     evidence: EvidenceProvider | None = None,
     agents: list[ValidationAgent] | None = None,
     scorer_identity: ScorerIdentity | None = None,
+    discovery_store: DiscoveryStore | None = None,
+    discovery_http: httpx2.AsyncClient | None = None,
 ) -> OrchestratorContainer:
     closers: list[httpx2.Client | httpx2.AsyncClient] = []
     token = settings.internal_token.get_secret_value()
@@ -203,11 +212,56 @@ def build_orchestrator_container(
         ),
         scorer_identity=scorer_identity,
     )
+    discover = None
+    discovery_store = discovery_store or (store if isinstance(store, HttpRunStore) else None)
+    if settings.scorer_provider == "m9" and discovery_store is not None:
+        if discovery_http is None:
+            discovery_http = httpx2.AsyncClient(
+                timeout=settings.discover_stage_timeout_seconds,
+                trust_env=False,
+            )
+            closers.append(discovery_http)
+        candidate_validation = ValidateWorkflow(
+            store,
+            M6EvidenceProvider(discovery_http, token, base_url=settings.kb_url),
+            scorers,
+            verdict_client,
+            cache,
+            WorkflowConfig(
+                rubrics_version=settings.rubrics_version,
+                retry=RetryPolicy(
+                    settings.retry_attempts,
+                    settings.scorer_timeout_seconds,
+                    settings.retry_backoff_seconds,
+                ),
+            ),
+            budget=StepBudget(max_steps=40, max_cost_usd=0),
+        )
+        discover = DiscoverWorkflow(
+            discovery_store,
+            DiscoveryServices(
+                discovery_http,
+                token,
+                settings.analyst_url,
+                settings.kb_url,
+                settings.ideation_url,
+            ),
+            candidate_validation,
+            RetryPolicy(
+                settings.retry_attempts,
+                settings.discover_stage_timeout_seconds,
+                settings.retry_backoff_seconds,
+            ),
+            min(settings.discover_timeout_seconds, settings.stale_running_seconds - 1),
+        )
     return OrchestratorContainer(
         settings=settings,
         store=store,
         workflow=workflow,
-        dispatcher=AsyncioDispatcher(workflow, settings.max_concurrent_runs),
+        dispatcher=AsyncioDispatcher(
+            WorkflowRouter(store, workflow, discover),
+            settings.max_concurrent_runs,
+        ),
         verdicts=verdicts,
         knowledge_base=kb_ready,
         scorers=scorers_ready,

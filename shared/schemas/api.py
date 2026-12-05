@@ -13,6 +13,7 @@ from shared.schemas.common import (
     Text,
     V1Contract,
 )
+from shared.schemas.discovery import DiscoveryResult
 from shared.schemas.ideas import Compute, Goal, Idea, IdeaVersion
 from shared.schemas.runs import RunState, RunStatus
 from shared.schemas.verdict import Decision, Verdict
@@ -82,8 +83,9 @@ class ValidateAccepted(V1Contract):
 class RunView(RunStatus):
     """Run status plus the idea version, profile version and evidence mode it used."""
 
-    idea_id: Identifier
-    idea_version: PositiveInt
+    idea_id: Identifier | None
+    idea_version: PositiveInt | None
+    discovery: DiscoveryResult | None = None
     profile_version: PositiveInt
     evidence_mode: Literal["mock", "live"]
     notice: Text | None = None

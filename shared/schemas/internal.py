@@ -17,6 +17,7 @@ from shared.schemas.common import (
     Text,
     V1Contract,
 )
+from shared.schemas.discovery import DiscoverRequest
 from shared.schemas.ideas import StudentProfile
 from shared.schemas.runs import ProgressEvent, ProgressKind, RunState, Workflow
 from shared.schemas.verdict import Verdict
@@ -29,9 +30,10 @@ class RunRecord(V1Contract):
 
     id: Identifier
     user_id: Identifier
-    idea_id: Identifier
-    idea_version: PositiveInt
+    idea_id: Identifier | None
+    idea_version: PositiveInt | None
     workflow: Workflow
+    discover_request: DiscoverRequest | None = None
     status: RunState
     profile_version: PositiveInt
     profile: StudentProfile

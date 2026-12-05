@@ -4,6 +4,7 @@ from pydantic import BaseModel
 
 from shared.errors import NotFound
 from shared.internal_client import InternalClient
+from shared.schemas.discovery import DiscoveryResult
 from shared.schemas.internal import (
     Ack,
     CacheHit,
@@ -45,6 +46,9 @@ class HttpRunStore:
     def finish_succeeded(self, run_id: str, verdict: Verdict, message: str) -> bool:
         body = FinishSucceeded(verdict=verdict, message=message)
         return self._ack("POST", f"/internal/runs/{run_id}/succeed", body)
+
+    def finish_discovery(self, run_id: str, result: DiscoveryResult) -> bool:
+        return self._ack("POST", f"/internal/runs/{run_id}/discover-result", result)
 
     def finish_failed(self, run_id: str, error: str, message: str) -> bool:
         return self._ack(

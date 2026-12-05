@@ -34,7 +34,11 @@ class M9ValidationAgent:
     async def score(self, request: ScoringRequest) -> Mapping[str, object]:
         try:
             response = await self._client.post(
-                "/internal/score", content=request.model_dump_json(), headers=self._headers
+                "/internal/score",
+                content=request.model_dump_json(
+                    exclude=None if request.local_only else {"local_only"}
+                ),
+                headers=self._headers,
             )
         except httpx2.HTTPError as exc:
             raise TransientError("scoring agents unreachable") from exc

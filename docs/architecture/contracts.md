@@ -12,6 +12,19 @@ All modules exchange JSON. `shared/schemas/` is the canonical source. Top-level 
 | Verdict, Gates, Stability | Four decisions, six goal weights, thresholds, gate states, evidence-backed scores, reason, and versions. Later gates report `not_evaluated` after an earlier failure. Score and confidence are null until calculation is possible. The existing nullable fields report stability, a sensitivity summary and hypothetical GO suggestions when applicable. |
 | TraceRecord, RunStatus, ProgressEvent | Run-scoped IDs, trace parent/child linkage, model/tool/decision records, cache, spend, latency and retry counters. Successful Validate runs carry a verdict for the same run. Successful Discover runs carry a ranked list, which may be empty, with a matching verdict for each idea. Ranked entries may reference child runs. Other states have no result. Only failed runs carry an error, which is required. SSE event ordering uses the run's event sequence. Raw private material must be removed before tracing. |
 
+## Discover (Batch 6B)
+
+`POST /discover` accepts `DiscoverRequest` and returns a run ID and state. The authenticated
+owner can approve or decline via `POST /runs/{id}/approve`, read the result alongside run status,
+follow SSE progress and fetch redacted traces from `GET /runs/{id}/traces`. The result maps
+ranked generated ideas to M8 debate IDs and M11 score citations to M6 evidence.
+
+M6 serves M7 through `GET /internal/analysis-cards` and M3 through
+`POST /internal/evidence-batch`. The first endpoint returns a bounded catalog and rejects
+overflow. The second takes up to 60 citation IDs and omits missing items. M3 requests
+deterministic M8 roles and local-only M9 inference. The M10 JSON contract stays at v1.
+M2 records the final result through `POST /internal/runs/{id}/discover-result`.
+
 ## Current HTTP interfaces
 
 | Service | Routes |

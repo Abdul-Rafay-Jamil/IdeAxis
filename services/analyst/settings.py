@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import SettingsConfigDict
 
 from shared.http import ServiceSettings
@@ -14,6 +14,8 @@ class AnalystSettings(ServiceSettings):
     internal_token: SecretStr
     # The M6 snapshot directory (``cards.jsonl.gz`` + ``manifest.json``). Read only, no network.
     snapshot_dir: Path | None = None
+    kb_url: str | None = None
+    kb_timeout_seconds: float = Field(default=10, gt=0, le=60)
 
     @field_validator("internal_token")
     @classmethod

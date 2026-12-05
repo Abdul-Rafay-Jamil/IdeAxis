@@ -40,7 +40,7 @@ from services.orchestrator.retry import RetryPolicy, call_bounded
 from shared.cache_keys import scoring_cache_key
 from shared.schemas.ideas import EvidenceItem
 from shared.schemas.internal import RunRecord
-from shared.schemas.runs import ProgressKind, RunState, TraceKind
+from shared.schemas.runs import ProgressKind, RunState, TraceKind, Workflow
 from shared.schemas.scoring import (
     EvidenceQuery,
     EvidenceResult,
@@ -144,7 +144,7 @@ class ValidateWorkflow:
     async def execute(self, run_id: str) -> None:
         """Run a queued run to a terminal state. Repeated or concurrent calls are no-ops."""
         run = await asyncio.to_thread(self._runs.get, run_id)
-        if run is None:
+        if run is None or run.workflow != Workflow.VALIDATE:
             return
         started = await asyncio.to_thread(
             self._runs.transition, run_id, RunState.RUNNING, "Validation started."
@@ -199,6 +199,7 @@ class ValidateWorkflow:
             raise WorkflowFailure(
                 "scorer_unavailable", "The scoring agents could not be identified."
             ) from exc
+        assert run.idea_id is not None and run.idea_version is not None
         key = scoring_cache_key(
             user_id=run.user_id,
             idea_id=run.idea_id,
@@ -262,9 +263,25 @@ class ValidateWorkflow:
         )
         return inputs
 
-    async def _collect(self, run: RunRecord, text: str, recorder: RunRecorder) -> ScoredInputs:
+    async def score_candidate(
+        self, run: RunRecord, text: str, seeded: list[EvidenceItem]
+    ) -> tuple[Verdict, list[EvidenceItem]]:
+        recorder = RunRecorder(self._runs, run.id)
+        inputs = await self._collect(run, text, recorder, seeded)
+        return await self._decide(run, inputs, recorder), inputs.evidence
+
+    def release_budget(self, run_id: str) -> None:
+        self._budget.release(run_id)
+
+    async def _collect(
+        self,
+        run: RunRecord,
+        text: str,
+        recorder: RunRecorder,
+        seeded: list[EvidenceItem] | None = None,
+    ) -> ScoredInputs:
         evidence_result = await self._retrieve(run, text, recorder)
-        evidence, dropped = sanitize_evidence(evidence_result.items)
+        evidence, dropped = sanitize_evidence([*(seeded or []), *evidence_result.items])
         evidence = evidence[: self._config.max_evidence_items]
         await recorder.event(
             ProgressKind.TOOL,
@@ -293,6 +310,7 @@ class ValidateWorkflow:
 
     async def _retrieve(self, run: RunRecord, text: str, recorder: RunRecorder) -> EvidenceResult:
         self._charge(run.id, "evidence")
+        assert run.idea_id is not None and run.idea_version is not None
         query = EvidenceQuery(
             run_id=run.id,
             idea_id=run.idea_id,
@@ -364,6 +382,7 @@ class ValidateWorkflow:
         recorder: RunRecorder,
     ) -> ScoringResponse:
         self._charge(run.id, agent.name)
+        assert run.idea_id is not None and run.idea_version is not None
         request = ScoringRequest(
             run_id=run.id,
             idea_id=run.idea_id,
@@ -375,6 +394,8 @@ class ValidateWorkflow:
             dimensions=list(agent.dimensions),
             rubrics_version=self._config.rubrics_version,
         )
+        if run.workflow == Workflow.DISCOVER:
+            request = request.model_copy(update={"local_only": True})
         await recorder.event(ProgressKind.AGENT, "Scoring started.", agent=agent.name)
         started = time.perf_counter()
 
@@ -441,6 +462,7 @@ class ValidateWorkflow:
 
     async def _decide(self, run: RunRecord, inputs: ScoredInputs, recorder: RunRecorder) -> Verdict:
         self._charge(run.id, VERDICT_ENGINE)
+        assert run.idea_id is not None and run.idea_version is not None
         try:
             request = VerdictRequest(
                 idea_id=run.idea_id,

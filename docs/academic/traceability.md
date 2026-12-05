@@ -2,6 +2,17 @@
 
 **Sources** · Local Project.pdf (P, 6 pages) and Project_Guide.pdf (G, 8 pages). The source PDFs are kept locally. Status is current through Batch 5A (see [Batch 5A evidence](../../evidence/batch-5a.md); Validate can now use **real retrieved evidence scored by a genuine pretrained model** through M9/M10, verified natively, not yet in containers; fine-tuning is pending). See [Batch 1 foundation](../../evidence/batch-1.md), [Batch 2 core application](../../evidence/batch-2.md), and [Batch 3A platform evidence](../../evidence/batch-3a.md). Validate uses **mocked** evidence and scoring. Real data collection and model inference remain pending.
 
+## Batch 6B update
+
+| Requirements | Verified locally and remaining |
+| --- | --- |
+| U1, U2, U6, U9, M1–M3, M11 | Authenticated Discover uses the saved profile and optional niche. API returns ranked M11 verdicts with evidence and debate and persists generated ideas. UI remains pending. |
+| U3, U4, M3, M13 | Authorized SSE and traces, stored approval, retries, deadlines, candidate caps and local-only scoring. Paid estimates, generalized approvals, replay and dashboard remain pending. |
+| U10, M6–M9 | Bounded live M6 catalog feeds M7. Trends abstain for thin history. M8 records defeated ideas. M9 and M11 validate survivors. Empty evidence and unavailable dependencies are covered offline. |
+| M12, M14 | Claim review, real-model Discover quality and container/cluster verification remain pending. |
+
+[Batch 6B handoff](../handoff/batch-6b.md)
+
 ## User capabilities
 
 | ID and source | Acceptance evidence | Status after Batch 3A |

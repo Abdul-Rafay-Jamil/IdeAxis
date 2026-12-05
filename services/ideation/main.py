@@ -60,7 +60,8 @@ def create_app(
     )
     async def ideate(request: IdeationRequest) -> IdeationResponse:
         try:
-            return await run_debate(request, new_roles())
+            roles = RuleRoles() if request.deterministic_only else new_roles()
+            return await run_debate(request, roles)
         except ModelUnavailable as exc:
             raise ApiError(503, "model_unavailable", {"Retry-After": "30"}) from exc
 

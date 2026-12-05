@@ -261,7 +261,7 @@ def test_a_corrupted_cache_entry_is_ignored_and_replaced(harness: Harness) -> No
     first = harness.submit(headers, "Cache poisoning check")
     harness.wait(headers, first["run_id"])
     run = harness.runs.get(first["run_id"])
-    assert run is not None
+    assert run is not None and run.idea_id is not None and run.idea_version is not None
     key = scoring_cache_key(
         user_id=run.user_id,
         idea_id=run.idea_id,

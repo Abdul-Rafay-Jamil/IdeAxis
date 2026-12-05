@@ -25,6 +25,7 @@ from services.profile.models import (
 )
 from shared.run_states import sources_for
 from shared.schemas.api import ProfileInput
+from shared.schemas.discovery import DiscoverRequest, DiscoveryResult
 from shared.schemas.ideas import Compute, Goal, Idea, IdeaOrigin, IdeaVersion, StudentProfile
 from shared.schemas.internal import RunRecord
 from shared.schemas.runs import ProgressEvent, ProgressKind, RunState, TraceRecord, Workflow
@@ -90,13 +91,15 @@ class RunRepository(Protocol):
         self,
         run_id: str,
         user_id: str,
-        idea_id: str,
-        idea_version: int,
+        idea_id: str | None,
+        idea_version: int | None,
         profile: StudentProfile,
         evidence_mode: str,
         idempotency_key: str | None,
         fingerprint: str | None,
         notice: str,
+        *,
+        discover: DiscoverRequest | None = None,
     ) -> tuple[RunRecord, bool]: ...
     def get(self, run_id: str, user_id: str | None = None) -> RunRecord | None: ...
     def find_by_key(self, user_id: str, key: str) -> RunRecord | None: ...
@@ -119,6 +122,7 @@ class RunRepository(Protocol):
     def append_trace(self, record: TraceRecord) -> TraceRecord | None: ...
     def traces(self, run_id: str) -> list[TraceRecord]: ...
     def verdict(self, run_id: str) -> Verdict | None: ...
+    def discovery(self, run_id: str) -> DiscoveryResult | None: ...
 
 
 class SqlUserRepository:
@@ -302,19 +306,22 @@ class SqlRunRepository:
         self,
         run_id: str,
         user_id: str,
-        idea_id: str,
-        idea_version: int,
+        idea_id: str | None,
+        idea_version: int | None,
         profile: StudentProfile,
         evidence_mode: str,
         idempotency_key: str | None,
         fingerprint: str | None,
         notice: str,
+        *,
+        discover: DiscoverRequest | None = None,
     ) -> tuple[RunRecord, bool]:
         if idempotency_key is not None:
             existing = self.find_by_key(user_id, idempotency_key)
             if existing is not None:
                 return existing, False
         now = self._clock()
+        waiting = discover is not None and discover.max_ideas > 2
         try:
             with self._sessions.begin() as session:
                 session.add(
@@ -323,8 +330,9 @@ class SqlRunRepository:
                         user_id=user_id,
                         idea_id=idea_id,
                         idea_version=idea_version,
-                        workflow=Workflow.VALIDATE.value,
-                        status=RunState.QUEUED.value,
+                        workflow=Workflow.DISCOVER if discover else Workflow.VALIDATE,
+                        status=RunState.WAITING_FOR_APPROVAL if waiting else RunState.QUEUED,
+                        discover_request=discover.model_dump(mode="json") if discover else None,
                         profile_version=profile.version,
                         profile_snapshot=profile.model_dump(mode="json"),
                         evidence_mode=evidence_mode,
@@ -338,7 +346,16 @@ class SqlRunRepository:
                     )
                 )
                 session.flush()
-                self._event(session, run_id, ProgressKind.STATUS, notice)
+                if waiting:
+                    assert discover is not None
+                    self._event(
+                        session,
+                        run_id,
+                        ProgressKind.APPROVAL,
+                        f"Approve validation of up to {discover.max_ideas} ideas (estimated $0).",
+                    )
+                else:
+                    self._event(session, run_id, ProgressKind.STATUS, notice)
         except IntegrityError:
             existing = self.find_by_key(user_id, idempotency_key) if idempotency_key else None
             if existing is None:
@@ -469,8 +486,90 @@ class SqlRunRepository:
 
     def verdict(self, run_id: str) -> Verdict | None:
         with self._sessions() as session:
-            row = session.get(VerdictRow, run_id)
+            row = session.scalar(
+                select(VerdictRow)
+                .join(RunRow, RunRow.id == VerdictRow.run_id)
+                .where(VerdictRow.run_id == run_id, RunRow.workflow == Workflow.VALIDATE)
+            )
             return Verdict.model_validate(row.payload) if row else None
+
+    def discovery(self, run_id: str) -> DiscoveryResult | None:
+        with self._sessions() as session:
+            row = session.get(RunRow, run_id)
+            if row is None or row.discover_result is None:
+                return None
+            return DiscoveryResult.model_validate(row.discover_result)
+
+    def decide_discovery(self, run_id: str, user_id: str, approve: bool) -> bool:
+        target = RunState.QUEUED if approve else RunState.CANCELLED
+        with self._sessions.begin() as session:
+            changed = session.scalar(
+                update(RunRow)
+                .where(
+                    RunRow.id == run_id,
+                    RunRow.user_id == user_id,
+                    RunRow.workflow == Workflow.DISCOVER,
+                    RunRow.status == RunState.WAITING_FOR_APPROVAL,
+                )
+                .values(status=target, updated_at=self._clock())
+                .returning(RunRow.id)
+            )
+            if changed is None:
+                return False
+            message = "Discovery approved and queued." if approve else "Discovery declined."
+            self._event(session, run_id, ProgressKind.APPROVAL, message)
+            return True
+
+    def finish_discovery(self, run_id: str, result: DiscoveryResult) -> bool:
+        with self._sessions.begin() as session:
+            row = session.get(RunRow, run_id)
+            if row is None or row.workflow != Workflow.DISCOVER:
+                return False
+            if not self._cas(session, run_id, RunState.SUCCEEDED):
+                return False
+            drafts = (
+                {outcome.idea.idea_id: outcome.idea for outcome in result.debate.survivors}
+                if result.debate
+                else {}
+            )
+            now = self._clock()
+            for idea in result.ranked_ideas:
+                assert idea.debate_idea_id is not None
+                draft = drafts[idea.debate_idea_id]
+                session.add(
+                    IdeaRow(
+                        id=idea.idea_id,
+                        user_id=row.user_id,
+                        title=draft.title,
+                        source=IdeaOrigin.GENERATED,
+                        latest_version=1,
+                        created_at=now,
+                    )
+                )
+                session.flush()
+                session.add(
+                    IdeaVersionRow(
+                        idea_id=idea.idea_id,
+                        version=1,
+                        text=draft.pitch,
+                        created_at=now,
+                    )
+                )
+                session.add(
+                    VerdictRow(
+                        run_id=run_id,
+                        idea_id=idea.idea_id,
+                        idea_version=1,
+                        decision=idea.verdict.verdict,
+                        payload=idea.verdict.model_dump(mode="json"),
+                        created_at=now,
+                    )
+                )
+            row.discover_result = result.model_dump(mode="json")
+            self._event(
+                session, run_id, ProgressKind.RESULT, f"Discovery finished: {result.outcome}."
+            )
+            return True
 
     def _cas(
         self, session: Session, run_id: str, target: RunState, *, error: str | None = None
@@ -479,14 +578,15 @@ class SqlRunRepository:
         values: dict[str, object] = {"status": target.value, "updated_at": self._clock()}
         if error is not None:
             values["error"] = error
-        result = session.execute(
-            update(RunRow)
-            .where(
-                RunRow.id == run_id,
-                RunRow.status.in_([state.value for state in sources_for(target)]),
-            )
-            .values(**values)
+        statement = update(RunRow).where(
+            RunRow.id == run_id,
+            RunRow.status.in_([state.value for state in sources_for(target)]),
         )
+        if target == RunState.RUNNING:
+            statement = statement.where(
+                (RunRow.workflow != Workflow.DISCOVER) | (RunRow.status == RunState.QUEUED)
+            )
+        result = session.execute(statement.values(**values))
         return bool(result.rowcount)  # type: ignore[attr-defined]
 
     def _event(
@@ -571,6 +671,9 @@ def _run(row: RunRow) -> RunRecord:
         profile_version=row.profile_version,
         profile=StudentProfile.model_validate(row.profile_snapshot),
         evidence_mode="mock" if row.evidence_mode == "mock" else "live",
+        discover_request=(
+            DiscoverRequest.model_validate(row.discover_request) if row.discover_request else None
+        ),
         cost_usd=row.cost_usd,
         error=row.error,
         request_fingerprint=row.request_fingerprint,

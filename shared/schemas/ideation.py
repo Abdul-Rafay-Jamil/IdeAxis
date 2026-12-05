@@ -95,6 +95,7 @@ class IdeationRequest(V1Contract):
     gaps: Annotated[list[Gap], Field(min_length=1, max_length=30)]
     evidence: Annotated[list[EvidenceItem], Field(min_length=1, max_length=100)]
     trends: dict[Identifier, TrendLabel] = {}  # from M7, by niche id
+    deterministic_only: bool = False
     max_ideas: Annotated[int, Field(strict=True, ge=1, le=8)] = 4
     max_rounds: Annotated[int, Field(strict=True, ge=1, le=MAX_ROUNDS)] = MAX_ROUNDS
 

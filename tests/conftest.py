@@ -91,7 +91,9 @@ class LocalRunStore:
 
     def idea_text(self, run_id: str) -> str | None:
         run = self._runs.get(run_id)
-        return self._ideas.version_text(run.idea_id, run.idea_version) if run else None
+        if run is None or run.idea_id is None or run.idea_version is None:
+            return None
+        return self._ideas.version_text(run.idea_id, run.idea_version)
 
     def transition(self, run_id: str, target: RunState, message: str) -> bool:
         return self._runs.transition(run_id, target, message)
@@ -221,6 +223,7 @@ def make_harness(tmp_path: Path) -> Iterator[Callable[..., Harness]]:
         scorer_identity: ScorerIdentity | None = None,
         verdict_client: VerdictClient | None = None,
         cache: Cache | None = None,
+        discovery_http: httpx2.AsyncClient | None = None,
         **overrides: Any,
     ) -> Harness:
         profile_over, orch_over, gateway_over = split_overrides(overrides)
@@ -259,6 +262,7 @@ def make_harness(tmp_path: Path) -> Iterator[Callable[..., Harness]]:
             evidence=evidence,
             agents=agents,
             scorer_identity=scorer_identity,
+            discovery_http=discovery_http,
         )
         orch_http = stack.enter_context(TestClient(orchestrator_app(orch_settings, container=orch)))
 

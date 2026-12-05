@@ -24,7 +24,9 @@ from shared.schemas.api import (
     ValidateRequest,
 )
 from shared.schemas.common import Identifier
+from shared.schemas.discovery import DiscoverAccepted, DiscoverRequest, DiscoveryApproval
 from shared.schemas.ideas import StudentProfile
+from shared.schemas.runs import RunState, TraceList
 
 KEEPALIVE_SECONDS = 15.0
 IdempotencyKey = Annotated[
@@ -101,6 +103,31 @@ def build_router(container: Container) -> APIRouter:
             status=submission.status,
             evidence_mode=submission.evidence_mode,
         )
+
+    @router.post("/discover", response_model=DiscoverAccepted, status_code=202)
+    def discover(
+        body: DiscoverRequest,
+        user_id: User,
+        idempotency_key: IdempotencyKey = None,
+    ) -> DiscoverAccepted:
+        limit("discover", user_id, settings.validate_rate_limit_per_minute)
+        submission = profile.discover(user_id, body, idempotency_key)
+        if submission.status == RunState.QUEUED:
+            container.orchestrator.submit(submission.run_id)
+        return submission
+
+    @router.post("/runs/{run_id}/approve", response_model=DiscoverAccepted)
+    def approve(run_id: Identifier, body: DiscoveryApproval, user_id: User) -> DiscoverAccepted:
+        limit("discover_approval", user_id, settings.validate_rate_limit_per_minute)
+        result = profile.approve(user_id, run_id, body)
+        if result.status == RunState.QUEUED:
+            container.orchestrator.submit(run_id)
+        return result
+
+    @router.get("/runs/{run_id}/traces", response_model=TraceList)
+    def traces(run_id: Identifier, user_id: User) -> TraceList:
+        limit("traces", user_id, settings.events_rate_limit_per_minute)
+        return profile.traces(user_id, run_id)
 
     @router.get("/runs/{run_id}", response_model=RunView)
     def get_run(run_id: Identifier, user_id: User) -> RunView:

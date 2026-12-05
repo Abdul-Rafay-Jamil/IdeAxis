@@ -233,6 +233,13 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 - **Gap:** tier-1 knowledge-base requests cannot reach 300 (117 accepted + 177 remaining = 294 at most). Reaching 300 needs the tier-2 (DEV) decision or more requests built from the knowledge base.
 
 
+### 2026-12-05 - Batch 6B: Discover orchestration
+
+- M1 handles Discover and approvals. M3 wires the live M6 catalog, M7 analysis, cited M8 debate
+  and M9/M11 scoring. M2 stores requests, approvals, results and generated ideas.
+- Nine-service native smoke returned three ranked fixture verdicts. M12 review, UI and platform
+  verification remain open. [Batch 6B handoff](handoff/batch-6b.md)
+
 ### 2026-12-05 - Batch 6A: M7 analyst and M8 idea debate (offline; no provider call, nothing pushed)
 
 - **Completed:** M7 (`services/analyst`) clusters the 3,541-card snapshot into 28 named niches, builds 12-month mention and launch series, applies a share-based rising/flat/saturated rule and cites 86 gaps. M8 (`services/ideation`) runs a bounded (at most 3 rounds) Ideator, Gap Analyst and Skeptic debate with citation checks, dropped ideas and a call budget. Contracts in `shared/schemas/analysis.py` and `ideation.py`; ADR 008; Dockerfiles and a compose `discovery` profile (`docker compose config` passes, images not built).

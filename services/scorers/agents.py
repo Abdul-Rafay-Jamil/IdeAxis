@@ -99,6 +99,7 @@ class ScoringAgents:
         max_evidence: int = 10,
         quote_chars: int = 600,
         allow_fallback: bool = True,
+        local_model: ModelClient | None = None,
         prompt_version: str = "m10-prompt@v2",
     ) -> None:
         self._v3 = prompt_version == "m10-prompt@v3"
@@ -108,6 +109,7 @@ class ScoringAgents:
         self._max_evidence = max_evidence
         self._quote_chars = quote_chars
         self._allow_fallback = allow_fallback
+        self._local_model = local_model or model
 
     @property
     def rubrics_version(self) -> str:
@@ -180,9 +182,10 @@ class ScoringAgents:
                 for item in evidence
             ],
             extras=list(extras),
-            allow_fallback=self._allow_fallback,
+            allow_fallback=self._allow_fallback and not request.local_only,
         )
-        response = await self._model.score(model_request)
+        model = self._local_model if request.local_only else self._model
+        response = await model.score(model_request)
         judgment = response.judgment
         # Defence in depth: M9 re-runs the deterministic checks on what M10 returned.
         if self._v3 and response.prompt_version != self._prompt_version:

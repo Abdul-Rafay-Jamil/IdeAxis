@@ -73,8 +73,10 @@ class RunRow(Base):
 
     id: Mapped[str] = mapped_column(String(128), primary_key=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    idea_id: Mapped[str] = mapped_column(String(128), nullable=False)
-    idea_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    idea_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    idea_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    discover_request: Mapped[dict[str, Any] | None] = mapped_column(JsonDocument, nullable=True)
+    discover_result: Mapped[dict[str, Any] | None] = mapped_column(JsonDocument, nullable=True)
     workflow: Mapped[str] = mapped_column(String(32), nullable=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False)
     profile_version: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -121,7 +123,7 @@ class VerdictRow(Base):
     __tablename__ = "verdicts"
 
     run_id: Mapped[str] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"), primary_key=True)
-    idea_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    idea_id: Mapped[str] = mapped_column(String(128), primary_key=True)
     idea_version: Mapped[int] = mapped_column(Integer, nullable=False)
     decision: Mapped[str] = mapped_column(String(32), nullable=False)
     payload: Mapped[dict[str, Any]] = mapped_column(JsonDocument, nullable=False)

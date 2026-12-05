@@ -26,6 +26,7 @@ from shared.schemas.api import (
 )
 from shared.schemas.common import Identifier
 from shared.schemas.ideas import StudentProfile
+from shared.schemas.replay import ReplayAvailability
 
 KEEPALIVE_SECONDS = 15.0
 IdempotencyKey = Annotated[
@@ -121,6 +122,11 @@ def build_router(container: Container) -> APIRouter:
     ) -> TracePage:
         limit("agenticops", user_id, settings.events_rate_limit_per_minute)
         return profile.run_trace(user_id, run_id, after, limit_count)
+
+    @router.get("/runs/{run_id}/replay", response_model=ReplayAvailability)
+    def replay_availability(run_id: Identifier, user_id: User) -> ReplayAvailability:
+        limit("agenticops", user_id, settings.events_rate_limit_per_minute)
+        return profile.replay_availability(user_id, run_id)
 
     @router.get("/runs/{run_id}/metrics", response_model=RunMetrics)
     def run_metrics(run_id: Identifier, user_id: User) -> RunMetrics:

@@ -17,6 +17,7 @@ from shared.schemas.internal import (
     TraceAppend,
     Transition,
 )
+from shared.schemas.replay import ReplayInputs
 from shared.schemas.runs import ProgressKind, RunState, TraceRecord
 from shared.schemas.verdict import Verdict
 
@@ -43,8 +44,14 @@ class HttpRunStore:
         body = Transition(target=target, message=message)
         return self._ack("POST", f"/internal/runs/{run_id}/transition", body)
 
-    def finish_succeeded(self, run_id: str, verdict: Verdict, message: str) -> bool:
-        body = FinishSucceeded(verdict=verdict, message=message)
+    def finish_succeeded(
+        self,
+        run_id: str,
+        verdict: Verdict,
+        message: str,
+        replay: ReplayInputs | None = None,
+    ) -> bool:
+        body = FinishSucceeded(verdict=verdict, message=message, replay=replay)
         return self._ack("POST", f"/internal/runs/{run_id}/succeed", body)
 
     def finish_failed(self, run_id: str, error: str, message: str) -> bool:

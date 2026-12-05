@@ -151,3 +151,8 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 - Added owner-scoped run listing, paged traces and measured-only metrics through M1 and M2. Persisted dependency, model and tool attempts with failed/retried/timed-out outcomes.
 - Added pre-dispatch reservations for supported calls, steps, scout pages and completion tokens. Managed paid inference stays blocked while its cost cannot be bounded before dispatch.
 - Ruff lint and format, strict mypy (154 files) and offline pytest passed (509 passed, 2 datastore integration skips). [API examples, verification and remaining work](handoff/batch-6a.md#batch-6a2-api-and-usage-handoff).
+
+## Batch 6A.3 - Protected replay and evaluation - 2026-12-05
+
+- Added expiring protected Validate recordings, an owner-authorized status endpoint and a read-only offline M11 comparison command. Migration `0003` preserves the existing run and trace contracts.
+- Added a synthetic behavior runner for future nightly and Kubernetes jobs. It leaves human-labelled sets and development baselines separate. Ruff, formatting, strict mypy (164 files), offline pytest (527 passed, 2 datastore skips) and the standalone runner (9/9 passed, exit 0) passed. [Contracts and handoff](handoff/batch-6a.md#batch-6a3-protected-replay-and-synthetic-evaluation).

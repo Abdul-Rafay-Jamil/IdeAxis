@@ -18,6 +18,7 @@ from shared.schemas.common import (
     V1Contract,
 )
 from shared.schemas.ideas import StudentProfile
+from shared.schemas.replay import ReplayInputs
 from shared.schemas.runs import ProgressEvent, ProgressKind, RunState, Workflow
 from shared.schemas.verdict import Verdict
 
@@ -80,6 +81,7 @@ class Transition(Contract):
 
 class FinishSucceeded(Contract):
     verdict: Verdict
+    replay: ReplayInputs | None = None
     message: Text
 
 

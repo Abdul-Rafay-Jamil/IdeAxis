@@ -17,16 +17,19 @@ from services.profile.models import (
     IdeaRow,
     IdeaVersionRow,
     ProfileRow,
+    ReplayRow,
     RunEventRow,
     RunRow,
     TraceRow,
     UserRow,
     VerdictRow,
 )
+from services.profile.replays import record_replay
 from shared.run_states import sources_for
 from shared.schemas.api import ProfileInput
 from shared.schemas.ideas import Compute, Goal, Idea, IdeaOrigin, IdeaVersion, StudentProfile
 from shared.schemas.internal import RunRecord
+from shared.schemas.replay import ReplayInputs
 from shared.schemas.runs import ProgressEvent, ProgressKind, RunState, TraceRecord, Workflow
 from shared.schemas.verdict import Decision, Verdict
 
@@ -106,7 +109,13 @@ class RunRepository(Protocol):
     def find_by_key(self, user_id: str, key: str) -> RunRecord | None: ...
     def stale(self, states: list[RunState], older_than: datetime) -> list[RunRecord]: ...
     def transition(self, run_id: str, target: RunState, message: str) -> bool: ...
-    def finish_succeeded(self, run_id: str, verdict: Verdict, message: str) -> bool: ...
+    def finish_succeeded(
+        self,
+        run_id: str,
+        verdict: Verdict,
+        message: str,
+        replay: ReplayInputs | None = None,
+    ) -> bool: ...
     def finish_failed(self, run_id: str, error: str, message: str) -> bool: ...
     def add_cost(self, run_id: str, cost_usd: float) -> None: ...
     def append_event(
@@ -393,7 +402,13 @@ class SqlRunRepository:
             self._event(session, run_id, ProgressKind.STATUS, message)
             return True
 
-    def finish_succeeded(self, run_id: str, verdict: Verdict, message: str) -> bool:
+    def finish_succeeded(
+        self,
+        run_id: str,
+        verdict: Verdict,
+        message: str,
+        replay: ReplayInputs | None = None,
+    ) -> bool:
         """Persist the verdict and the terminal state atomically; a second call is a no-op."""
         with self._sessions.begin() as session:
             if not self._cas(session, run_id, RunState.SUCCEEDED):
@@ -408,6 +423,8 @@ class SqlRunRepository:
                     created_at=self._clock(),
                 )
             )
+            if replay is not None:
+                record_replay(session, verdict, replay, self._clock())
             self._event(session, run_id, ProgressKind.RESULT, message)
             return True
 
@@ -497,6 +514,26 @@ class SqlRunRepository:
         with self._sessions() as session:
             query = select(TraceRow).where(TraceRow.run_id.in_(run_ids))
             return [TraceRecord.model_validate(row.payload) for row in session.scalars(query)]
+
+    def replay_expiry(self, user_id: str, run_id: str) -> datetime | None:
+        with self._sessions() as session:
+            return session.scalar(
+                select(ReplayRow.expires_at)
+                .join(RunRow, RunRow.id == ReplayRow.run_id)
+                .where(RunRow.user_id == user_id, ReplayRow.run_id == run_id)
+            )
+
+    def export_replay(self, user_id: str, run_id: str) -> str | None:
+        with self._sessions() as session:
+            return session.scalar(
+                select(ReplayRow.payload)
+                .join(RunRow, RunRow.id == ReplayRow.run_id)
+                .where(
+                    RunRow.user_id == user_id,
+                    ReplayRow.run_id == run_id,
+                    ReplayRow.expires_at > self._clock(),
+                )
+            )
 
     def verdict(self, run_id: str) -> Verdict | None:
         with self._sessions() as session:

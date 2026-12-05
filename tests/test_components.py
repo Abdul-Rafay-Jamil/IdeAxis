@@ -451,5 +451,6 @@ def test_schema_has_the_expected_tables(sessions: sessionmaker[Session]) -> None
         "runs",
         "run_events",
         "trace_records",
+        "replay_records",
         "verdicts",
     }

@@ -38,6 +38,7 @@ from services.verdict.rules import VerdictSettings
 from shared.internal import HEADER
 from shared.internal_client import InternalClient
 from shared.schemas.internal import RunRecord
+from shared.schemas.replay import ReplayInputs
 from shared.schemas.runs import ProgressKind, RunState, TraceRecord
 from shared.schemas.verdict import Verdict, VerdictRequest
 
@@ -96,8 +97,14 @@ class LocalRunStore:
     def transition(self, run_id: str, target: RunState, message: str) -> bool:
         return self._runs.transition(run_id, target, message)
 
-    def finish_succeeded(self, run_id: str, verdict: Verdict, message: str) -> bool:
-        return self._runs.finish_succeeded(run_id, verdict, message)
+    def finish_succeeded(
+        self,
+        run_id: str,
+        verdict: Verdict,
+        message: str,
+        replay: ReplayInputs | None = None,
+    ) -> bool:
+        return self._runs.finish_succeeded(run_id, verdict, message, replay)
 
     def finish_failed(self, run_id: str, error: str, message: str) -> bool:
         return self._runs.finish_failed(run_id, error, message)

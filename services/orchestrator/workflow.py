@@ -43,6 +43,7 @@ from shared.cache_keys import scoring_cache_key
 from shared.schemas.ideas import EvidenceItem
 from shared.schemas.inference import ScoringUsage
 from shared.schemas.internal import RunRecord
+from shared.schemas.replay import ReplayInputs
 from shared.schemas.runs import (
     ProgressKind,
     RunState,
@@ -279,10 +280,16 @@ class ValidateWorkflow:
                 self._cache.set, key, inputs.model_dump_json(), self._config.cache_ttl_seconds
             )
 
-        verdict = await self._decide(run, inputs, recorder)
+        verdict, request = await self._decide(run, inputs, recorder)
+        try:
+            replay_inputs = ReplayInputs.from_request(request)
+        except ValueError:
+            replay_inputs = None
         await recorder.trace(ORCHESTRATOR, TraceKind.DECISION, "validate_finished")
         message = f"Verdict {verdict.verdict.value} computed by the deterministic engine."
-        if not await asyncio.to_thread(self._runs.finish_succeeded, run.id, verdict, message):
+        if not await asyncio.to_thread(
+            self._runs.finish_succeeded, run.id, verdict, message, replay_inputs
+        ):
             logger.info("run_already_final", extra={"fields": {"run_id": run.id}})
 
     async def _must_pause(self, run: RunRecord, recorder: RunRecorder, text: str) -> bool:
@@ -609,7 +616,9 @@ class ValidateWorkflow:
         )
         return response
 
-    async def _decide(self, run: RunRecord, inputs: ScoredInputs, recorder: RunRecorder) -> Verdict:
+    async def _decide(
+        self, run: RunRecord, inputs: ScoredInputs, recorder: RunRecorder
+    ) -> tuple[Verdict, VerdictRequest]:
         self._charge(run.id, VERDICT_ENGINE)
         timing = recorder.start()
         try:
@@ -714,7 +723,7 @@ class ValidateWorkflow:
             calls=len(timing.attempts),
             steps=1,
         )
-        return verdict
+        return verdict, request
 
     def _charge(
         self,

@@ -1,4 +1,4 @@
-"""SQLAlchemy tables. Alembic revision 0001 must stay in sync (checked by a test)."""
+"""SQLAlchemy storage for M2. Keep the Alembic head in sync."""
 
 from datetime import datetime
 from typing import Any
@@ -115,6 +115,14 @@ class TraceRow(Base):
     run_id: Mapped[str] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"), primary_key=True)
     step_id: Mapped[int] = mapped_column(Integer, primary_key=True)
     payload: Mapped[dict[str, Any]] = mapped_column(JsonDocument, nullable=False)
+
+
+class ReplayRow(Base):
+    __tablename__ = "replay_records"
+
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"), primary_key=True)
+    expires_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False, index=True)
+    payload: Mapped[str | None] = mapped_column(Text)
 
 
 class VerdictRow(Base):

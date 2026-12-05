@@ -27,6 +27,7 @@ from shared.schemas.internal import (
     TokenCheck,
     UserRef,
 )
+from shared.schemas.replay import ReplayAvailability
 from shared.schemas.runs import ProgressEvent, RunState
 
 logger = logging.getLogger("ideaxis.gateway")
@@ -87,6 +88,14 @@ class ProfileClient:
                 "GET",
                 f"/internal/users/{user_id}/runs/{run_id}/trace",
                 params={"after": after, "limit": limit},
+            )
+        )
+
+    def replay_availability(self, user_id: str, run_id: str) -> ReplayAvailability:
+        return ReplayAvailability.model_validate(
+            self._client.call(
+                "GET",
+                f"/internal/users/{user_id}/runs/{run_id}/replay",
             )
         )
 

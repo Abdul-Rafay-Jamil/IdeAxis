@@ -50,3 +50,5 @@ build/
 /evidence/local/
 *.sqlite
 *.sqlite-journal
+
+*.replay.json

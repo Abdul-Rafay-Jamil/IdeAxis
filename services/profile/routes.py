@@ -46,6 +46,7 @@ from shared.schemas.internal import (
     Transition,
     UserRef,
 )
+from shared.schemas.replay import ReplayAvailability, ReplayState
 from shared.schemas.runs import RunState, TraceRecord
 
 _ERRORS = {code: {"model": ErrorEnvelope} for code in (401, 404, 409, 422)}
@@ -125,6 +126,17 @@ def build_router(container: ProfileContainer) -> APIRouter:
     def run_view(user_id: Identifier, run_id: Identifier) -> RunView:
         return container.reads.run_view(user_id, run_id)
 
+    @router.get("/users/{user_id}/runs/{run_id}/replay", response_model=ReplayAvailability)
+    def replay_availability(user_id: Identifier, run_id: Identifier) -> ReplayAvailability:
+        run = container.reads.authorize_run(user_id, run_id)
+        expires = runs.replay_expiry(user_id, run_id)
+        state: ReplayState
+        if expires is not None:
+            state = "ready" if expires > utc_now() else "expired"
+        else:
+            state = "unsupported" if run.status in TERMINAL_STATES else "incomplete"
+        return ReplayAvailability(run_id=run_id, state=state, expires_at=expires)
+
     @router.get("/users/{user_id}/runs/{run_id}/events", response_model=EventList)
     def user_events(
         user_id: Identifier, run_id: Identifier, after: Annotated[int, Query(ge=0)] = 0
@@ -193,7 +205,7 @@ def build_router(container: ProfileContainer) -> APIRouter:
             record.idea_version,
         ):
             raise ApiError(422, "invalid_request")
-        return Ack(ok=runs.finish_succeeded(run_id, body.verdict, body.message))
+        return Ack(ok=runs.finish_succeeded(run_id, body.verdict, body.message, body.replay))
 
     @router.post("/runs/{run_id}/fail", response_model=Ack)
     def fail(run_id: Identifier, body: FinishFailed) -> Ack:

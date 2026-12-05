@@ -176,3 +176,131 @@ Verification on Python 3.12.10: Ruff lint and format passed, strict mypy passed 
 pgvector integration modules were skipped because connection URLs were unset. The
 checks ran offline with in-process services and fixtures. Container, cluster, hosted
 provider and Jenkins verification remain pending.
+
+## Batch 6A.3: protected replay and synthetic evaluation
+
+### Replay availability and authorization
+
+`GET /runs/{run_id}/replay` uses the same Bearer authentication and owner check as
+the trace API. Anonymous requests return 401. Unknown and foreign run IDs return
+404. The response is availability metadata only:
+
+```json
+{"schema_version":1,"run_id":"run_example","state":"ready","expires_at":"2026-12-12T06:00:00Z"}
+```
+
+State is `incomplete` for unfinished runs, `unsupported` for terminal runs without
+a usable recording (including failures and older successful runs), and `expired`
+when retention elapsed. The ordinary trace route contains no replay inputs. There
+is no browser or cross-account export route.
+
+M2 migration `0003` adds protected storage to the existing database. For supported
+successful Validate runs, M2 commits the replay bundle with the original verdict.
+The bundle stores evidence IDs, platform/origin and document fingerprint, projected
+validated scores, capacity, gate flags, effective weights, thresholds, observed
+attempts and reported usage, and model/prompt/rubric/engine provenance where present.
+It omits raw evidence URLs and excerpts, idea/profile text, scorer explanations,
+tool responses, exception text and credentials. Model usage may be missing after
+transport loss; a cache hit can omit prompt metadata. Failed executions retain
+their ordinary redacted traces and have no replayable verdict bundle.
+
+Bundles are capped at 64 KiB and 256 observed steps. They expire after seven days.
+M2 denies expired exports. New captures and the operator purge command clear expired
+payloads, preserving only the expiry metadata until the run is deleted. Schedule
+a daily purge in a later deployment. PostgreSQL access, backups, and exported copies
+remain subject to operator retention and access policy. The M2 service role needs
+the new table; keep DB connections and exports in access-controlled storage.
+
+### Protected export and offline comparison
+
+An authorized M2 operator uses an appropriately scoped database role and verifies
+the ownership and authorization to export. Supply `IDEAXIS_PROFILE_DATABASE_URL`
+through the approved secret mechanism. Prepare a protected directory outside all
+Git checkouts. On Windows the file inherits the directory ACL; on POSIX it is created
+with mode 0600. Existing files are refused.
+
+```powershell
+python -m scripts.manage_replays export --owner <user-id> --run <run-id> --output C:/private/example.replay.json
+python -m scripts.replay_validate C:/private/example.replay.json
+python -m scripts.replay_validate C:/private/example.replay.json --candidate C:/private/candidate-rules.json
+python -m scripts.manage_replays purge
+```
+
+The candidate file uses `ReplayRules` v1 with engine `m11@v1`, `weights_version`,
+`thresholds` (`T_go`, `T_no`, `floor`, `confidence`), and all six integer
+dimension weights summing to 100 for the recorded goal. The replay command checks
+bundle size, checksum, expiry, schema and engine compatibility. It requires an
+exact match on the original verdict, gates, score, confidence and stability before
+evaluating a candidate. The checksum detects changed contents; it does not authenticate
+a bundle from an unknown sender. Use only trusted exports or synthetic fixtures.
+
+The result includes `kind: "offline_replay"`, original evidence mode, bundle checksum,
+original/reproduced outcomes and optional candidate outcome. These values describe an
+offline M11 comparison using fixed evidence and scores. Replay does not rerun retrieval
+or models or recompute what-if proposals, and writes nothing to the original run.
+
+Example offline replay result excerpt:
+
+```json
+{
+  "schema_version": 1,
+  "kind": "offline_replay",
+  "source": "recorded",
+  "original_evidence_mode": "mock",
+  "run_id": "run_example",
+  "engine": "m11@v1",
+  "original": {"decision": "GO"},
+  "reproduced": {"decision": "GO"},
+  "candidate": {"decision": "PIVOT"}
+}
+```
+
+### Synthetic behavior evaluation
+
+```powershell
+python -m scripts.eval_agenticops --output eval/results/agenticops-behavior.json
+```
+
+The v1 entry point runs nine reproducible fixture scenarios. It emits only the JSON
+report, with `evidence_kind: "synthetic_behavior"`, case-level expected and actual
+outcomes, `passed`, `failure_category`, versions, and aggregate pass/fail counts.
+Exit 0 means all expected outcomes matched. Exit 1 means a behavior mismatch.
+Exit 2 means the runner/report could not complete. Store the artifact with the source
+revision in the future Jenkins nightly and Kubernetes evaluation Job. Use a reviewed
+Python 3.12 checkout with the pinned dev requirements, test fixtures and a writable
+artifact directory. Neither external credentials nor private replay bundles are
+needed by this suite. This batch adds the entry point only. The Batch 4A/4B jobs
+remain separate.
+
+Example report excerpt:
+
+```json
+{
+  "schema_version": 1,
+  "suite": "agenticops-behavior@v1",
+  "evidence_kind": "synthetic_behavior",
+  "versions": {"replay_schema": 1, "verdict_engine": "m11@v1"},
+  "cases": [{
+    "case_id": "budget_exhaustion",
+    "expected": {"adapter_attempts": 1, "error": "budget_exceeded"},
+    "actual": {"adapter_attempts": 1, "error": "budget_exceeded"},
+    "passed": true,
+    "failure_category": null
+  }],
+  "metrics": {"total": 9, "passed": 9, "failed": 0},
+  "runner_error": null
+}
+```
+
+A fixture pass measures behavior under synthetic inputs. Use the existing retrieval
+development baseline and separately reviewed human-labelled evaluation for quality
+gates. The suite does not use golden or holdout labels. Remaining work includes a
+dashboard, evaluation jobs and drift reports, input-token and paid-provider admission,
+approval/resume, and verification on deployed services.
+
+Offline verification on Python 3.12.10: Ruff lint and formatting passed, strict
+mypy checked 164 files, and pytest passed 527 tests in 141.28 seconds. The two
+datastore integration modules were skipped because their URLs were unset. The standalone
+behavior command exited 0 with nine passing cases. SQLite migration upgrade, downgrade,
+and readiness checks passed. Live PostgreSQL retention and the later Job integration
+remain unverified.

@@ -8,6 +8,7 @@ from typing import Protocol
 
 from shared.schemas.ideas import StudentProfile
 from shared.schemas.internal import RunRecord
+from shared.schemas.replay import ReplayInputs
 from shared.schemas.runs import DownstreamAttempt, ProgressKind, RunState, TraceRecord
 from shared.schemas.scoring import EvidenceMode, EvidenceQuery, EvidenceResult, ScoringRequest
 from shared.schemas.verdict import Dimension, Verdict, VerdictRequest
@@ -41,7 +42,13 @@ class RunStore(Protocol):
     def get(self, run_id: str) -> RunRecord | None: ...
     def idea_text(self, run_id: str) -> str | None: ...
     def transition(self, run_id: str, target: RunState, message: str) -> bool: ...
-    def finish_succeeded(self, run_id: str, verdict: Verdict, message: str) -> bool: ...
+    def finish_succeeded(
+        self,
+        run_id: str,
+        verdict: Verdict,
+        message: str,
+        replay: ReplayInputs | None = None,
+    ) -> bool: ...
     def finish_failed(self, run_id: str, error: str, message: str) -> bool: ...
     def append_event(
         self,

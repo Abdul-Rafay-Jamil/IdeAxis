@@ -20,4 +20,6 @@
 
 | 2026-12-05 | Codex | Batch 6A.2 on `feat/agenticops-foundation`: implemented owner-scoped trace and metric APIs, downstream attempt reporting, atomic reservations, offline tests and frontend-facing contracts. | Rafay set scope and runtime restrictions. Peer and live verification pending. | Make persisted observations accessible and enforce supported budgets before dispatch. |
 
+| 2026-12-05 | Codex | Batch 6A.3 added protected replay storage, expiry, an owner-only status route, offline M11 comparisons, synthetic behavior evaluation and contract documentation. | Rafay specified data protection and batch constraints. Independent peer and live review pending. | Verify deterministic behavior without sharing private run artifacts or using held-out labels. |
+
 For each subsequent change, record the issue or PR, what the tool generated, what the developer verified or changed, and why. Keep private prompts and secrets out of the log.

@@ -232,3 +232,10 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 - **Unverified:** whether Allam follows the output fields from the prompt alone (the application still validates every reply); its acceptance rate; quality of English judgments from a 7B Arabic-focused model.
 - **Gap:** tier-1 knowledge-base requests cannot reach 300 (117 accepted + 177 remaining = 294 at most). Reaching 300 needs the tier-2 (DEV) decision or more requests built from the knowledge base.
 
+
+### 2026-12-05 - Batch 6A: M7 analyst and M8 idea debate (offline; no provider call, nothing pushed)
+
+- **Completed:** M7 (`services/analyst`) clusters the 3,541-card snapshot into 28 named niches, builds 12-month mention and launch series, applies a share-based rising/flat/saturated rule and cites 86 gaps. M8 (`services/ideation`) runs a bounded (at most 3 rounds) Ideator, Gap Analyst and Skeptic debate with citation checks, dropped ideas and a call budget. Contracts in `shared/schemas/analysis.py` and `ideation.py`; ADR 008; Dockerfiles and a compose `discovery` profile (`docker compose config` passes, images not built).
+- **Verified:** 26 new tests; native demo `scripts/discover_demo.py` on the real snapshot.
+- **Partial:** every niche is `insufficient_data` because most dated records fall in two collection months. Hosted-model roles are tested only with a scripted completer. M3 wiring, M12, k8s manifests and UI are not done.
+- **Batch 5B:** paused, state and resume steps in `docs/handoff/batch-5b-pause.md`.

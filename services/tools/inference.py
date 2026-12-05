@@ -127,8 +127,13 @@ class HostedInference:
             raise FetchError("redirect_refused", 502)
         if response.status_code == 429:
             raise FetchError("rate_limited", 429, 60)
-        if response.status_code != 200 or len(response.content) > MAX_RESPONSE_BYTES:
-            raise FetchError("upstream_error", 502)
+        if len(response.content) > MAX_RESPONSE_BYTES:
+            raise FetchError("upstream_response_too_large", 502)
+        if response.status_code != 200:
+            # Diagnostic only: the provider's own HTTP status number, never its body or
+            # headers, so an operator can tell auth (401/403) from a bad request (400) from a
+            # provider outage (5xx) without M5 ever logging or returning prompt/response text.
+            raise FetchError(f"upstream_status_{response.status_code}", 502)
         try:
             data = response.json()
             content = str(data["choices"][0]["message"]["content"] or "")

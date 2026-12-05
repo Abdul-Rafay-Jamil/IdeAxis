@@ -323,7 +323,36 @@ def test_m5_client_reaches_the_hosted_model_with_the_d6_settings_and_never_sees_
     bad = M5Client(http, "wrong-token-" + "w" * 32)
     with pytest.raises(TeacherError) as excinfo:
         asyncio.run(bad.complete([{"role": "user", "content": "x"}], {}, 2000))
+    # fatal, and carries M5's error-envelope code (diagnostic only, never prompt/response text)
     assert excinfo.value.fatal
+    assert excinfo.value.code == "refused_401:unauthenticated"
+
+
+def test_m5_client_surfaces_the_providers_own_status_without_its_body_text() -> None:
+    """A Groq-side failure (e.g. bad auth, bad request) must not collapse into one opaque code."""
+
+    def upstream(req: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(401, json={"error": {"message": "invalid api key: sk-secret-abc"}})
+
+    async def public(_: str) -> list[str]:
+        return ["93.184.215.14"]
+
+    config = HostedConfig(
+        base_url="https://inference.example.com/v1", model="openai/gpt-oss-20b", api_key="k"
+    )
+    hosted = HostedInference(
+        httpx2.AsyncClient(transport=httpx2.MockTransport(upstream)), config, public
+    )
+    app = tools_app(ToolSettings(internal_token=INTERNAL_TOKEN), hosted=hosted)  # type: ignore[arg-type]
+    http = httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="http://tools")
+    with pytest.raises(TeacherError) as excinfo:
+        asyncio.run(
+            M5Client(http, INTERNAL_TOKEN).complete([{"role": "user", "content": "x"}], {}, 2000)
+        )
+    # the real provider status (401) survives the hop through M5, but the provider's own
+    # message text (which could hold a key fragment) is never relayed anywhere
+    assert excinfo.value.code == "upstream_502:upstream_status_401"
+    assert "sk-secret-abc" not in excinfo.value.code
 
 
 def test_the_compatibility_check_uses_an_invented_request_and_reports_without_text() -> None:

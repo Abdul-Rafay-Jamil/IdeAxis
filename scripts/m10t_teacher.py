@@ -79,6 +79,16 @@ class TeacherClient(Protocol):
     ) -> Reply: ...
 
 
+def _envelope_code(response: httpx2.Response) -> str:
+    """M5's ``{"error": {"code": "..."}}`` body, or ``"unreadable"``. Never the raw text:
+    a code is a short fixed label (e.g. ``upstream_status_401``), not provider content."""
+    try:
+        code = response.json()["error"]["code"]
+    except (ValueError, KeyError, TypeError):
+        return "unreadable"
+    return str(code)[:64] if isinstance(code, str) else "unreadable"
+
+
 class M5Client:
     """Calls the local M5 service. M5 holds the key and decides which host may be reached."""
 
@@ -104,9 +114,13 @@ class M5Client:
             wait = float(response.headers.get("Retry-After", "60") or 60)
             raise TeacherError("rate_limited", retry_after=wait)
         if response.status_code in (401, 403, 503):  # no key, disabled or blocked: do not loop
-            raise TeacherError(f"refused_{response.status_code}", fatal=True)
+            code = f"refused_{response.status_code}:{_envelope_code(response)}"
+            raise TeacherError(code, fatal=True)
         if response.status_code != 200:
-            raise TeacherError(f"upstream_{response.status_code}")
+            # M5's error envelope code (e.g. "upstream_status_401") is diagnostic only: a
+            # provider HTTP status number, never prompt or completion text. Fall back to M5's
+            # own status if the body cannot be parsed.
+            raise TeacherError(f"upstream_{response.status_code}:{_envelope_code(response)}")
         try:
             result = HostedInferenceResponse.model_validate_json(response.content)
         except ValidationError as exc:

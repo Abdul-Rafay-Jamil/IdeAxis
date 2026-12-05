@@ -186,10 +186,15 @@ def load_items(path: Path) -> list[Item]:
 # Teacher-only guidance, added to the call but never to the stored or trained prompt (training
 # re-renders the request). It states the existing "reason names a cited id" rule explicitly.
 TEACHER_HINT = (
-    "\n\nWhen you cite evidence, write each cited evidence id in the reason exactly as it is "
-    "written in the evidence list (for example card_ab12#c0), so the reason can be checked."
+    "\n\nTwo rules for your reply. (1) When you cite evidence, write each cited evidence id in "
+    "the reason exactly as it is written in the evidence list (for example card_ab12#c0), so "
+    f"the reason can be checked. (2) When the evidence list has {THIN_EVIDENCE} items or fewer, "
+    f"set confidence to {THIN_CONFIDENCE_CAP} or lower, and say the evidence is thin. "
+    'Invented example of the style only: {"evidence_ids": ["card_x#c0"], "reason": "card_x#c0 '
+    'shows one user complaint; the evidence is thin, so confidence is low.", "confidence": 0.4}'
 )
 CITE_FIX = " Put every cited evidence id, character for character, inside the reason text."
+THIN_FIX = f" Set confidence to {THIN_CONFIDENCE_CAP} or lower because the evidence is thin."
 
 
 def teacher_problems(
@@ -383,6 +388,7 @@ class Runner:
                 summary.accepted += 1
                 return
             fix = CITE_FIX if any("mention a cited" in p for p in problems) else ""
+            fix += THIN_FIX if any("evidence is thin" in p for p in problems) else ""
             messages = [
                 *_with_hint(render(item.request, version)),
                 {

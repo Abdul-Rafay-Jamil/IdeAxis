@@ -425,3 +425,75 @@ def test_compat_is_refused_without_every_confirmation() -> None:
     for flags in ([], ["--live"], ["--live", "--provider-terms-reviewed"]):
         with pytest.raises(SystemExit, match="Refused"):
             main(["compat", *flags])
+
+
+# --- the provider-facing strict schema (Groq rejected response_format) ---
+
+
+def _walk(node: Any) -> Any:
+    yield node
+    if isinstance(node, dict):
+        for value in node.values():
+            yield from _walk(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _walk(value)
+
+
+def test_strict_provider_schema_uses_only_documented_constructs() -> None:
+    from services.model.prompt import json_schema
+    from services.tools.inference import _UNDOCUMENTED_KEYWORDS, strict_provider_schema
+    from shared.schemas.inference import Extra
+
+    raw = json_schema(
+        request(extras=[Extra.BUILD_HOURS, Extra.BLOCKER, Extra.DUPLICATE]), PROMPT_VERSION_V3
+    )
+    schema = strict_provider_schema(raw)
+    assert schema["additionalProperties"] is False
+    assert schema["required"] == list(schema["properties"]) == list(raw["properties"])
+    for node in (n for n in _walk(schema) if isinstance(n, dict)):
+        assert not _UNDOCUMENTED_KEYWORDS & node.keys()
+        assert not isinstance(node.get("type"), list)  # nullable fields use anyOf
+        assert "enum" not in node or node.get("type") == "string"  # no untyped enum
+        assert all(v is not None for v in node.get("enum", []))  # null is its own branch
+    dup = schema["properties"]["duplicate_evidence_id"]
+    assert dup["anyOf"][1] == {"type": "null"} and dup["anyOf"][0]["enum"] == [
+        "card_a#c0",
+        "card_b#c0",
+    ]
+    assert schema["properties"]["score"]["anyOf"][0] == {"type": "number"}
+    # the application-side schema and checks are untouched
+    assert raw["properties"]["score"]["maximum"] == 5 and raw["properties"]["score"]["minimum"] == 0
+    assert raw["properties"]["duplicate_evidence_id"] == {"enum": ["card_a#c0", "card_b#c0", None]}
+
+
+def test_m5_sends_the_strict_schema_only_in_strict_mode() -> None:
+    sent: list[dict[str, Any]] = []
+
+    def upstream(req: httpx2.Request) -> httpx2.Response:
+        sent.append(json.loads(req.content)["response_format"]["json_schema"])
+        return httpx2.Response(200, json={"choices": [{"message": {"content": "{}"}}], "usage": {}})
+
+    async def public(_: str) -> list[str]:
+        return ["93.184.215.14"]
+
+    raw = {"type": "object", "properties": {"s": {"type": ["number", "null"], "maximum": 5}},
+           "required": ["s"], "additionalProperties": False}  # fmt: skip
+    from shared.schemas.inference import HostedInferenceRequest
+
+    for strict in (True, False):
+        config = HostedConfig(
+            base_url="https://inference.example.com/v1", model="m", api_key="k",
+            strict_schema=strict,
+        )  # fmt: skip
+        hosted = HostedInference(
+            httpx2.AsyncClient(transport=httpx2.MockTransport(upstream)), config, public
+        )
+        body = HostedInferenceRequest.model_validate(
+            {"messages": [{"role": "user", "content": "x"}], "max_tokens": 100, "json_schema": raw}
+        )
+        asyncio.run(hosted.complete(body))
+    assert sent[0]["strict"] is True and sent[0]["schema"]["properties"]["s"] == {
+        "anyOf": [{"type": "number"}, {"type": "null"}]
+    }
+    assert sent[1]["strict"] is False and sent[1]["schema"] == raw

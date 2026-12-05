@@ -13,6 +13,7 @@ import json
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from typing import Any
 from urllib.parse import urlsplit
 
 import httpx2
@@ -61,6 +62,45 @@ def check_base_url(url: str) -> str:
     except ValueError:
         return url.rstrip("/")
     raise ValueError("the inference base URL must use a host name, not an IP address")
+
+
+# Groq's strict mode documents only: typed primitives, enum, array, object, anyOf (null unions),
+# every property required and additionalProperties false. It is silent on these value
+# constraints and on untyped or null-bearing enums, and rejected our schema, so the provider-
+# facing copy drops them. The application still enforces every one of them after the reply
+# (``shared/inference_checks.check_judgment``); only the provider-side hint is simplified.
+_UNDOCUMENTED_KEYWORDS = frozenset(
+    {
+        "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minLength", "maxLength",
+        "minItems", "maxItems", "uniqueItems", "pattern", "format",
+    }
+)  # fmt: skip
+
+
+def strict_provider_schema(schema: object) -> Any:
+    """A copy of a JSON schema limited to constructs Groq documents for strict mode."""
+    if isinstance(schema, list):
+        return [strict_provider_schema(s) for s in schema]
+    if not isinstance(schema, dict):
+        return schema
+    node = {k: v for k, v in schema.items() if k not in _UNDOCUMENTED_KEYWORDS}
+    if isinstance(node.get("properties"), dict):
+        node["properties"] = {k: strict_provider_schema(v) for k, v in node["properties"].items()}
+    for key in ("items", "anyOf"):
+        if key in node:
+            node[key] = strict_provider_schema(node[key])
+    enum = node.get("enum")
+    if isinstance(enum, list):  # an enum needs a type; a null member becomes an anyOf branch
+        values = [v for v in enum if v is not None]
+        rest = {k: v for k, v in node.items() if k not in ("enum", "type")}
+        branch = {**rest, "type": "string", "enum": values}
+        return {"anyOf": [branch, {"type": "null"}]} if len(values) < len(enum) else branch
+    kinds = node.get("type")
+    if isinstance(kinds, list) and "null" in kinds and len(kinds) == 2:
+        (kind,) = [k for k in kinds if k != "null"]
+        rest = {k: v for k, v in node.items() if k != "type"}
+        return {"anyOf": [{**rest, "type": kind}, {"type": "null"}]}
+    return node
 
 
 _SAFE_ERROR_FIELDS = ("type", "param", "code")  # never "message": it can echo schema or content
@@ -130,7 +170,9 @@ class HostedInference:
                 "json_schema": {
                     "name": "judgment",
                     "strict": config.strict_schema,
-                    "schema": request.json_schema,
+                    "schema": strict_provider_schema(request.json_schema)
+                    if config.strict_schema
+                    else request.json_schema,
                 },
             }
         try:

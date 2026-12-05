@@ -22,6 +22,10 @@ from shared.schemas.runs import TraceCache, TraceKind, TraceOutcome, TraceRecord
 
 _ERROR_CATEGORIES = {
     "budget_exceeded",
+    "approval_unavailable",
+    "approval_declined",
+    "approval_expired",
+    "approval_configuration_changed",
     "dependency_failed",
     "evidence_unavailable",
     "evidence_mode_mismatch",

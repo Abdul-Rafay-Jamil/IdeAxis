@@ -162,3 +162,9 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 - Added cohort-specific drift reports, bounded post-ingestion evaluation and an operator-only report API. The unified command covers synthetic behavior, retrieval, protected replay, workflow observation and drift. Final evaluation remains gated.
 - Added optional Kubernetes retrieval measurement and daily replay cleanup manifests. Live PostgreSQL, Jenkins and cluster operation remain pending. [Operator and frontend handoff](handoff/batch-6a.md#batch-6a4-drift-scheduled-evaluation-and-replay-retention).
 - Offline verification: 538 tests passed, 2 datastore skips, one Pydantic warning, Ruff and strict mypy passed, 55 resources validated statically, and 9/9 synthetic behavior cases passed. Final mode rejected missing mandatory evidence (exit 1).
+
+## Batch 6A.5 - Durable budgets and approvals - 2026-12-05
+
+- Persisted budget limits and atomic reservations in M2. Added owner-only approval reads and decisions, bounded page extensions and single-use pre-dispatch resume. Managed local requests verify input tokens and cap completion; paid and unbounded managed inference remains blocked.
+- Added behavior coverage for approval and decline, including cross-owner rejection. Mid-flight resume and live platform verification remain pending. [API and deployment handoff](handoff/batch-6a.md#batch-6a5-durable-budgets-approval-and-resume).
+- Verified offline: 549 passed, 2 datastore integration skips, SQLite migration checks, Ruff lint/format, strict mypy (175 files), and 11/11 synthetic behavior scenarios. Final evaluation blocked missing mandatory evidence (exit 1).

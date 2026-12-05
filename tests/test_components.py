@@ -450,6 +450,7 @@ def test_schema_has_the_expected_tables(sessions: sessionmaker[Session]) -> None
         "idea_versions",
         "runs",
         "run_events",
+        "run_controls",
         "trace_records",
         "replay_records",
         "verdicts",

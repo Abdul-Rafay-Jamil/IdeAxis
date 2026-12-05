@@ -37,6 +37,7 @@ from services.verdict.main import create_app as verdict_app
 from services.verdict.rules import VerdictSettings
 from shared.internal import HEADER
 from shared.internal_client import InternalClient
+from shared.schemas.approvals import PauseApproval, RunClaim, StartRun, UnitsBudget
 from shared.schemas.internal import RunRecord
 from shared.schemas.replay import ReplayInputs
 from shared.schemas.runs import ProgressKind, RunState, TraceRecord
@@ -86,6 +87,18 @@ class LocalRunStore:
     def __init__(self, runs: SqlRunRepository, ideas: SqlIdeaRepository) -> None:
         self._runs = runs
         self._ideas = ideas
+
+    def claim_run(self, run_id: str, body: StartRun) -> RunClaim:
+        return self._runs.claim_run(run_id, body)
+
+    def reserve_budget(self, run_id: str, units: UnitsBudget) -> bool:
+        return self._runs.reserve_budget(run_id, units)
+
+    def request_approval(self, run_id: str, body: PauseApproval) -> bool:
+        return self._runs.request_approval(run_id, body)
+
+    def recover_approvals(self) -> list[str]:
+        return self._runs.recover_approvals()
 
     def get(self, run_id: str) -> RunRecord | None:
         return self._runs.get(run_id)

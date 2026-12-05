@@ -13,13 +13,13 @@ import json
 import logging
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import asdict, dataclass
+from decimal import ROUND_CEILING, Decimal
 from typing import Final
 
 from pydantic import ValidationError
 
 from services.orchestrator.ports import (
     ApprovalGate,
-    BudgetExceeded,
     BudgetGuard,
     ClarificationPolicy,
     DependencyFailure,
@@ -40,6 +40,7 @@ from services.orchestrator.ports import (
 from services.orchestrator.recorder import RunRecorder, StepTiming
 from services.orchestrator.retry import RetryPolicy, call_bounded
 from shared.cache_keys import scoring_cache_key
+from shared.schemas.approvals import ApprovalPlan, PauseApproval, StartRun, UnitsBudget
 from shared.schemas.ideas import EvidenceItem
 from shared.schemas.inference import ScoringUsage
 from shared.schemas.internal import RunRecord
@@ -88,6 +89,9 @@ class WorkflowConfig:
     cache_ttl_seconds: int = 3600
     max_evidence_items: int = 12
     completion_tokens_per_attempt: int = 400
+    input_tokens_per_attempt: int = 3072
+    approval_max_extra_pages: int = 4
+    approval_ttl_seconds: int = 1800
 
 
 def sanitize_evidence(items: Sequence[EvidenceItem]) -> tuple[list[EvidenceItem], int]:
@@ -148,7 +152,23 @@ class ValidateWorkflow:
         self._verdicts = verdicts
         self._cache = cache
         self._config = config
-        settings = json.dumps(asdict(config), sort_keys=True)
+        settings = json.dumps(
+            {
+                "workflow": asdict(config),
+                "approval_actions": sorted(getattr(approvals, "actions", ())),
+                "evidence": evidence.name,
+                "page_allowance": getattr(evidence, "page_allowance", 0),
+                "agents": [
+                    (
+                        agent.name,
+                        list(agent.dimensions),
+                        getattr(agent, "budgeted_generation", False),
+                    )
+                    for agent in agents
+                ],
+            },
+            sort_keys=True,
+        )
         self._config_version = "validate@v1-" + hashlib.sha256(settings.encode()).hexdigest()[:16]
         self._clarification = clarification or NoClarification()
         self._approvals = approvals or NoApprovalRequired()
@@ -160,25 +180,29 @@ class ValidateWorkflow:
         run = await asyncio.to_thread(self._runs.get, run_id)
         if run is None:
             return
-        started = await asyncio.to_thread(
-            self._runs.transition, run_id, RunState.RUNNING, "Validation started."
+        claim = await asyncio.to_thread(
+            self._runs.claim_run,
+            run_id,
+            StartRun(limits=self._budget.limits, config_version=self._config_version),
         )
-        if not started:
+        if not claim.started:
             return
         recorder = RunRecorder(self._runs, run_id)
         try:
-            recorder.root_step = await recorder.trace(
-                ORCHESTRATOR,
-                TraceKind.DECISION,
-                "validate_started",
-                config_version=self._config_version,
-                rubrics_version=self._config.rubrics_version,
-            )
+            recorder.root_step = claim.root_step
+            if claim.approval is None:
+                recorder.root_step = await recorder.trace(
+                    ORCHESTRATOR,
+                    TraceKind.DECISION,
+                    "validate_started",
+                    config_version=self._config_version,
+                    rubrics_version=self._config.rubrics_version,
+                )
             if run.evidence_mode != self._evidence.mode:
                 raise WorkflowFailure(
                     "evidence_mode_mismatch", "The run and evidence provider modes differ."
                 )
-            await self._validate(run, recorder)
+            await self._validate(run, recorder, resumed=claim.approval is not None)
         except WorkflowFailure as failure:
             await self._fail(recorder, run_id, failure.code, failure.message)
         except asyncio.CancelledError:
@@ -223,7 +247,13 @@ class ValidateWorkflow:
         finally:
             await asyncio.to_thread(self._runs.finish_failed, run_id, code, message)
 
-    async def _validate(self, run: RunRecord, recorder: RunRecorder) -> None:
+    async def _validate(
+        self,
+        run: RunRecord,
+        recorder: RunRecorder,
+        *,
+        resumed: bool = False,
+    ) -> None:
         timing = recorder.start()
         text = await asyncio.to_thread(self._runs.idea_text, run.id)
         if text is None:
@@ -238,11 +268,13 @@ class ValidateWorkflow:
             "load_run_inputs",
             timing=timing,
         )
-        if await self._must_pause(run, recorder, text):
+        if not resumed and await self._must_pause(run, recorder, text):
             return
 
         timing = recorder.start()
         try:
+            if not isinstance(self._scorer_identity, FixtureScorerIdentity):
+                await self._charge(run.id, "scorer_identity", steps=0, calls=1)
             scorer = await self._scorer_identity.identity()
         except TransientError as exc:
             await recorder.trace(
@@ -303,24 +335,46 @@ class ValidateWorkflow:
                 f"{len(questions)} clarifying question(s) need an answer.",
             )
             return True
-        actions = ["evidence_retrieval"]
-        if any(getattr(agent, "budgeted_generation", False) for agent in self._agents):
-            actions.append("model_scoring")
-        pending = next(
-            (action for action in actions if self._approvals.requires_approval(action, 0.0)), None
-        )
-        if pending:
-            await recorder.trace(ORCHESTRATOR, TraceKind.DECISION, "approval_required")
-            await asyncio.to_thread(
-                self._runs.transition,
-                run.id,
-                RunState.WAITING_FOR_APPROVAL,
-                "Evidence retrieval needs approval."
-                if pending == "evidence_retrieval"
-                else "Model scoring needs approval.",
+        managed = any(getattr(agent, "budgeted_generation", False) for agent in self._agents)
+        limits = self._budget.limits
+        pages = getattr(self._evidence, "page_allowance", 0) * self._config.retry.attempts
+        increase = max(0, pages - limits.pages)
+        if increase > self._config.approval_max_extra_pages:
+            raise WorkflowFailure(
+                "budget_exceeded", "Scout pages exceed the bounded approval limit."
             )
-            return True
-        return False
+        evidence_required = self._approvals.requires_approval("evidence_retrieval", 0.0)
+        model_required = managed and self._approvals.requires_approval("model_scoring", 0.0)
+        if not (increase or evidence_required or model_required):
+            return False
+        if recorder.root_step is None:
+            raise WorkflowFailure("approval_unavailable", "The approval checkpoint is unavailable.")
+        # Approve the entire pre-dispatch execution envelope, under the original safety caps.
+        # A page extension can only cover configured scout retries. No paid grant is representable.
+        plan = ApprovalPlan(
+            operation="evidence_retrieval" if increase or evidence_required else "model_scoring",
+            reason="page_budget_increase" if increase else "policy_required",
+            current=limits,
+            increase=UnitsBudget(pages=increase),
+            estimate=limits.plus(UnitsBudget(pages=increase)).model_copy(
+                update={"cost_microusd": 0}
+            ),
+            config_version=self._config_version,
+        )
+        created = await asyncio.to_thread(
+            self._runs.request_approval,
+            run.id,
+            PauseApproval(
+                plan=plan,
+                root_step=recorder.root_step,
+                ttl_seconds=self._config.approval_ttl_seconds,
+            ),
+        )
+        if not created:
+            raise WorkflowFailure(
+                "approval_unavailable", "The approval checkpoint could not be saved."
+            )
+        return True
 
     async def _cached_inputs(self, key: str, recorder: RunRecorder) -> ScoredInputs | None:
         timing = recorder.start()
@@ -380,7 +434,7 @@ class ValidateWorkflow:
         )
 
     async def _retrieve(self, run: RunRecord, text: str, recorder: RunRecorder) -> EvidenceResult:
-        self._charge(run.id, "evidence")
+        await self._charge(run.id, "evidence")
         pages = getattr(self._evidence, "page_allowance", 0)
         query = EvidenceQuery(
             run_id=run.id,
@@ -475,7 +529,7 @@ class ValidateWorkflow:
         agent: ValidationAgent,
         recorder: RunRecorder,
     ) -> ScoringResponse:
-        self._charge(run.id, agent.name)
+        await self._charge(run.id, agent.name)
         per_attempt = (
             self._config.completion_tokens_per_attempt
             if getattr(agent, "budgeted_generation", False)
@@ -492,6 +546,9 @@ class ValidateWorkflow:
             agent=agent.name,
             dimensions=list(agent.dimensions),
             completion_tokens_per_attempt=per_attempt,
+            input_tokens_per_attempt=self._config.input_tokens_per_attempt
+            if per_attempt is not None
+            else None,
             rubrics_version=self._config.rubrics_version,
         )
         await recorder.event(ProgressKind.AGENT, "Scoring started.", agent=agent.name)
@@ -521,6 +578,8 @@ class ValidateWorkflow:
                     steps=0,
                     calls=1 + generations,
                     tokens=generations * (per_attempt or 0),
+                    input_tokens=generations * self._config.input_tokens_per_attempt,
+                    model_calls=generations,
                 ),
                 on_attempt=timing.attempts.append,
             )
@@ -607,7 +666,7 @@ class ValidateWorkflow:
                 f"{usage.fallbacks} dimension(s) used the hosted fallback model.",
                 agent=agent.name,
             )
-        self._charge(run.id, f"{agent.name}:spend", cost, steps=0)
+        await self._charge(run.id, f"{agent.name}:spend", cost, steps=0)
         await recorder.event(
             ProgressKind.AGENT,
             f"Scored {len(response.scores)} dimension(s); "
@@ -619,7 +678,7 @@ class ValidateWorkflow:
     async def _decide(
         self, run: RunRecord, inputs: ScoredInputs, recorder: RunRecorder
     ) -> tuple[Verdict, VerdictRequest]:
-        self._charge(run.id, VERDICT_ENGINE)
+        await self._charge(run.id, VERDICT_ENGINE)
         timing = recorder.start()
         try:
             request = VerdictRequest(
@@ -725,7 +784,7 @@ class ValidateWorkflow:
         )
         return verdict, request
 
-    def _charge(
+    async def _charge(
         self,
         run_id: str,
         step: str,
@@ -735,21 +794,22 @@ class ValidateWorkflow:
         calls: int = 0,
         pages: int = 0,
         tokens: int = 0,
+        input_tokens: int = 0,
+        model_calls: int = 0,
     ) -> None:
-        try:
-            self._budget.charge(
-                run_id,
-                step,
-                cost_usd,
-                steps=steps,
-                calls=calls,
-                pages=pages,
-                tokens=tokens,
-            )
-        except BudgetExceeded as exc:
-            raise WorkflowFailure(
-                "budget_exceeded", "The run exceeded an operational budget."
-            ) from exc
+        units = UnitsBudget(
+            steps=steps,
+            calls=calls,
+            pages=pages,
+            completion_tokens=tokens,
+            input_tokens=input_tokens,
+            model_calls=model_calls,
+            cost_microusd=int(
+                (Decimal(str(cost_usd)) * 1_000_000).to_integral_value(rounding=ROUND_CEILING)
+            ),
+        )
+        if not await asyncio.to_thread(self._runs.reserve_budget, run_id, units):
+            raise WorkflowFailure("budget_exceeded", "The run exceeded an operational budget.")
 
     @staticmethod
     def _retry_reporter(

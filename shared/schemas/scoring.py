@@ -54,6 +54,7 @@ class ScoringRequest(V1Contract):
     dimensions: Annotated[list[Dimension], Field(min_length=1)]
     rubrics_version: VersionTag
     completion_tokens_per_attempt: Annotated[int, Field(strict=True, ge=1, le=2048)] | None = None
+    input_tokens_per_attempt: Annotated[int, Field(strict=True, ge=1, le=65536)] | None = None
 
 
 class Abstention(Contract):

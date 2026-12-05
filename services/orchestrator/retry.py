@@ -32,7 +32,7 @@ async def call_bounded[T](
     policy: RetryPolicy,
     *,
     retry_on: tuple[type[Exception], ...],
-    before_attempt: Callable[[], None] | None = None,
+    before_attempt: Callable[[], Awaitable[None]] | None = None,
     on_attempt: Callable[[AttemptObservation], None] | None = None,
     on_retry: Callable[[int, Exception], Awaitable[None]] | None = None,
 ) -> tuple[T, int]:
@@ -45,7 +45,7 @@ async def call_bounded[T](
     last: Exception | None = None
     for attempt in range(1, policy.attempts + 1):
         if before_attempt is not None:
-            before_attempt()
+            await before_attempt()
         start, clock = datetime.now(UTC), time.perf_counter()
         error: BaseException | None = None
         try:

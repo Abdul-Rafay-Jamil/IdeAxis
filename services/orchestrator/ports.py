@@ -6,6 +6,7 @@ from decimal import Decimal
 from threading import Lock
 from typing import Protocol
 
+from shared.schemas.approvals import PauseApproval, RunClaim, StartRun, UnitsBudget
 from shared.schemas.ideas import StudentProfile
 from shared.schemas.internal import RunRecord
 from shared.schemas.replay import ReplayInputs
@@ -39,6 +40,10 @@ class BudgetExceeded(Exception):
 class RunStore(Protocol):
     """What M3 needs from the run store. Implemented over HTTP by M2's internal API."""
 
+    def claim_run(self, run_id: str, body: StartRun) -> RunClaim: ...
+    def reserve_budget(self, run_id: str, units: UnitsBudget) -> bool: ...
+    def request_approval(self, run_id: str, body: PauseApproval) -> bool: ...
+    def recover_approvals(self) -> list[str]: ...
     def get(self, run_id: str) -> RunRecord | None: ...
     def idea_text(self, run_id: str) -> str | None: ...
     def transition(self, run_id: str, target: RunState, message: str) -> bool: ...
@@ -112,12 +117,14 @@ class ClarificationPolicy(Protocol):
 
 
 class ApprovalGate(Protocol):
-    """Decides whether an action needs explicit approval. The approve endpoint is pending."""
+    """Decides whether the safe pre-dispatch checkpoint needs approval."""
 
     def requires_approval(self, action: str, estimated_cost_usd: float) -> bool: ...
 
 
 class BudgetGuard(Protocol):
+    @property
+    def limits(self) -> UnitsBudget: ...
     def charge(
         self,
         run_id: str,
@@ -140,6 +147,14 @@ class BudgetGuard(Protocol):
 class NoClarification:
     def questions(self, idea_text: str, profile: StudentProfile) -> list[str]:
         return []
+
+
+@dataclass(frozen=True)
+class ConfiguredApproval:
+    actions: frozenset[str]
+
+    def requires_approval(self, action: str, estimated_cost_usd: float) -> bool:
+        return action in self.actions
 
 
 class NoApprovalRequired:
@@ -169,15 +184,30 @@ class StepBudget:
         max_steps: int = 40,
         max_cost_usd: float = 1.0,
         *,
-        max_calls: int = 32,
+        max_calls: int = 40,
         max_pages: int = 4,
         max_tokens: int = 9600,
+        max_input_tokens: int = 96000,
+        max_model_calls: int = 24,
     ) -> None:
         self._limits = BudgetUnits(
             max_steps, max_calls, max_pages, max_tokens, Decimal(str(max_cost_usd))
         )
         self._used: dict[str, BudgetUnits] = {}
         self._lock = Lock()
+        self._durable_limits = UnitsBudget(
+            steps=max_steps,
+            calls=max_calls,
+            pages=max_pages,
+            completion_tokens=max_tokens,
+            input_tokens=max_input_tokens,
+            model_calls=max_model_calls,
+            cost_microusd=int(Decimal(str(max_cost_usd)) * 1_000_000),
+        )
+
+    @property
+    def limits(self) -> UnitsBudget:
+        return self._durable_limits
 
     def charge(
         self,

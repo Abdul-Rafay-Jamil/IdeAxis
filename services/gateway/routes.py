@@ -24,6 +24,7 @@ from shared.schemas.api import (
     ValidateAccepted,
     ValidateRequest,
 )
+from shared.schemas.approvals import ApprovalDecision, ApprovalRead, ApprovalView
 from shared.schemas.common import Identifier
 from shared.schemas.drift import OperatorReports
 from shared.schemas.ideas import StudentProfile
@@ -133,6 +134,26 @@ def build_router(container: Container) -> APIRouter:
     def run_metrics(run_id: Identifier, user_id: User) -> RunMetrics:
         limit("agenticops", user_id, settings.events_rate_limit_per_minute)
         return profile.run_metrics(user_id, run_id)
+
+    @router.get("/runs/{run_id}/approval", response_model=ApprovalRead)
+    def run_approval(run_id: Identifier, user_id: User) -> ApprovalRead:
+        limit("agenticops", user_id, settings.events_rate_limit_per_minute)
+        return profile.approval(user_id, run_id)
+
+    @router.post("/runs/{run_id}/approval/{approval_id}", response_model=ApprovalView)
+    def decide_approval(
+        run_id: Identifier,
+        approval_id: Identifier,
+        body: ApprovalDecision,
+        user_id: User,
+    ) -> ApprovalView:
+        limit("agenticops", user_id, settings.events_rate_limit_per_minute)
+        result = profile.decide_approval(user_id, run_id, approval_id, body)
+        if result.status == "expired":
+            raise ApiError(409, "approval_conflict")
+        if result.status == "approved":
+            container.orchestrator.submit(run_id)
+        return result
 
     @router.get("/agenticops/reports", response_model=OperatorReports)
     def evaluation_reports(user_id: User) -> OperatorReports:

@@ -91,6 +91,13 @@ class LlamaCppProvider:
         schema: dict[str, Any],
         max_tokens: int,
     ) -> Generation:
+        if request.input_tokens_per_attempt is not None:
+            return await self._bounded_generate(
+                messages,
+                schema,
+                request.input_tokens_per_attempt,
+                max_tokens,
+            )
         body: dict[str, Any] = {
             "messages": messages,
             "temperature": 0,
@@ -126,6 +133,72 @@ class LlamaCppProvider:
                 for key in ("prompt_tokens", "completion_tokens")
             ),
         )
+
+    async def _bounded_generate(
+        self,
+        messages: list[dict[str, str]],
+        schema: dict[str, Any],
+        input_limit: int,
+        output_limit: int,
+    ) -> Generation:
+        async def post(path: str, payload: dict[str, Any]) -> dict[str, Any]:
+            try:
+                response = await self._client.post(path, json=payload)
+            except httpx2.TimeoutException as exc:
+                raise ProviderError("runtime_timeout") from exc
+            except httpx2.HTTPError as exc:
+                raise ProviderError("runtime_unavailable") from exc
+            if response.status_code != 200:
+                raise ProviderError("runtime_bounded_request_rejected")
+            try:
+                value = response.json()
+            except ValueError as exc:
+                raise ProviderError("runtime_bad_response") from exc
+            if not isinstance(value, dict):
+                raise ProviderError("runtime_bad_response")
+            return value
+
+        template: dict[str, Any] = {"messages": messages}
+        if self._template_kwargs:
+            template["chat_template_kwargs"] = self._template_kwargs
+        prompt = (await post("/apply-template", template)).get("prompt")
+        if not isinstance(prompt, str) or not prompt:
+            raise ProviderError("runtime_bad_template")
+        result = await post(
+            "/tokenize", {"content": prompt, "add_special": True, "parse_special": True}
+        )
+        tokens = result.get("tokens")
+        if (
+            not isinstance(tokens, list)
+            or not tokens
+            or any(type(t) is not int or t < 0 for t in tokens)
+        ):
+            raise ProviderError("runtime_bad_tokenization")
+        if len(tokens) > input_limit:
+            raise ProviderError("input_token_budget_exceeded")
+        # Pass the measured IDs directly. No second, potentially different tokenization.
+        response = await post(
+            "/completion",
+            {
+                "prompt": tokens,
+                "n_predict": output_limit,
+                "json_schema": schema,
+                "temperature": 0,
+                "seed": 0,
+                "stream": False,
+                "return_tokens": True,
+            },
+        )
+        content = response.get("content")
+        emitted = response.get("tokens_predicted")
+        if (
+            not isinstance(content, str)
+            or type(emitted) is not int
+            or not 0 <= emitted <= output_limit
+            or response.get("truncated") is not False
+        ):
+            raise ProviderError("runtime_budget_accounting_invalid")
+        return Generation(text=content, tokens_in=len(tokens), tokens_out=emitted)
 
     async def ready(self) -> bool:
         """Ready only when the runtime is up and serving the pinned artifact."""

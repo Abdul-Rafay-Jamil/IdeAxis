@@ -13,6 +13,7 @@ from services.scorers.agents import ModelOutputInvalid, ScoringAgents
 from services.verdict.replay import replay
 from shared.schemas.replay import ReplayBundle
 from tests.conftest import Harness
+from tests.test_approvals import pending
 from tests.test_model_service import Scripted, request
 from tests.test_replay import recorded
 from tests.test_scoring_agents import EVIDENCE, RUBRIC_SET, D, Judge, item, plan, scoring_request
@@ -115,6 +116,35 @@ def unauthorized_read(make: Make) -> dict[str, Any]:
     }
 
 
+def approval_behavior(make: Make, approve: bool) -> dict[str, Any]:
+    harness = make(approval_actions={"evidence_retrieval"})
+    owner = harness.with_profile("fixture-owner@example.test")
+    run_id, request = pending(harness, owner)
+    decision = f"/runs/{run_id}/approval/{request.id}"
+    action = {"decision": "approve" if approve else "decline"}
+    prior = harness.runs.get(run_id)
+    foreign_status = None
+    if not approve:
+        foreign = harness.with_profile("fixture-foreign@example.test")
+        foreign_status = harness.client.post(decision, json=action, headers=foreign).status_code
+    status = harness.client.post(decision, json=action, headers=owner).status_code
+    run = harness.wait(owner, run_id)
+    retrievals = sum(t.operation == "retrieve_evidence" for t in harness.runs.traces(run_id))
+    if approve:
+        return {
+            "paused": bool(prior and prior.status == "waiting_for_approval"),
+            "decision": status,
+            "terminal": run["status"],
+            "retrievals": retrievals,
+        }
+    return {
+        "decision": status,
+        "foreign_decision": foreign_status,
+        "error": run["error"],
+        "retrievals": retrievals,
+    }
+
+
 @pytest.mark.parametrize("case_id", CASES)
 def test_agenticops_behavior(
     case_id: str,
@@ -131,6 +161,8 @@ def test_agenticops_behavior(
         "failed_dependency": lambda: failed_dependency(make_harness),
         "deterministic_replay": lambda: deterministic_replay(make_harness),
         "unauthorized_read": lambda: unauthorized_read(make_harness),
+        "approval_resume": lambda: approval_behavior(make_harness, True),
+        "approval_decline": lambda: approval_behavior(make_harness, False),
     }
     actual = scenarios[case_id]()
     record_property("agenticops_outcome", json.dumps(actual, sort_keys=True))

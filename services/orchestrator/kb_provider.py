@@ -69,7 +69,11 @@ class M6EvidenceProvider:
         attempts: list[DownstreamAttempt] = []
         response = await self._recorded_search(request, attempts)
         pages: int | None = 0
-        if len(response.items) < self._min_items and self._scouts is not None:
+        if (
+            len(response.items) < self._min_items
+            and self._scouts is not None
+            and query.page_limit != 0
+        ):
             pages = await self._scout(
                 query.idea_text, query.page_limit, attempts
             )  # failures remain non-fatal

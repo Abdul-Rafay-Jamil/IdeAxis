@@ -52,9 +52,11 @@ def test_evaluation_exit_codes(
     raw = output.read_text()
     assert "sensitive diagnostic" not in raw and "test secret" not in raw
     report = json.loads(raw)
-    assert report["evidence_kind"] == "synthetic_behavior" and report["metrics"]["total"] == 9
+    assert report["evidence_kind"] == "synthetic_behavior" and report["metrics"]["total"] == len(
+        eval_agenticops.CASES
+    )
     if mode == "fail":
         assert report["cases"][0]["failure_category"] == "unexpected_outcome"
         assert report["cases"][0]["actual"] == {"error": "accepted", "attempts": 1}
     if mode == "broken":
-        assert report["runner_error"] and report["metrics"]["failed"] == 9
+        assert report["runner_error"] and report["metrics"]["failed"] == len(eval_agenticops.CASES)

@@ -24,4 +24,6 @@
 
 | 2026-12-05 | Codex | Batch 6A.4 added drift comparisons, bounded ingestion measurement, operator report reads, evaluation commands and Kubernetes cleanup and evaluation configuration. | Rafay set scope and runtime constraints. Human baseline approval, live runtime verification and peer review pending. | Distinguish measured behavior, incompatible or incomplete observations and final evidence. |
 
+| 2026-12-05 | Codex | Batch 6A.5 added an M2 reservation ledger, bounded owner approvals, checkpoint recovery, M10 local token admission and behavior cases. | Rafay defined scope and safety constraints. Live PostgreSQL and native inference await review. | Preserve budget decisions across restarts and fail closed after ambiguous dispatch. |
+
 For each subsequent change, record the issue or PR, what the tool generated, what the developer verified or changed, and why. Keep private prompts and secrets out of the log.

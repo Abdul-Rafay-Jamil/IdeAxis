@@ -203,6 +203,7 @@ class ScoringAgents:
             extras=list(extras),
             allow_fallback=self._allow_fallback and request.completion_tokens_per_attempt is None,
             completion_tokens_per_attempt=request.completion_tokens_per_attempt,
+            input_tokens_per_attempt=request.input_tokens_per_attempt,
         )
         response = await self._model.score(model_request)
         judgment = response.judgment

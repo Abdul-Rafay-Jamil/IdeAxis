@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from services.model.prompt import PROMPT_VERSION, json_schema, render
-from services.model.providers import Generation, Provider, ProviderError
+from services.model.providers import Generation, LlamaCppProvider, Provider, ProviderError
 from shared.inference_checks import check_judgment, parse_output, strip_unrequested
 from shared.schemas.inference import (
     Attempt,
@@ -84,9 +84,14 @@ class ScoringService:
         self.stats["requests"] += 1
         if (
             request.completion_tokens_per_attempt is not None
-            and self._primary.identity.kind == "hosted"
-        ):
+            or request.input_tokens_per_attempt is not None
+        ) and self._primary.identity.kind == "hosted":
             raise Unavailable("unbounded_hosted_cost")
+        if request.input_tokens_per_attempt is not None and (
+            self._primary.identity.kind != "fixture"
+            and not isinstance(self._primary, LlamaCppProvider)
+        ):
+            raise Unavailable("unbounded_input_tokens")
         messages = render(request)
         if sum(len(m["content"]) for m in messages) > self._limits.max_input_chars:
             raise InputTooLarge
@@ -147,6 +152,7 @@ class ScoringService:
             self._fallback is None
             or not request.allow_fallback
             or request.completion_tokens_per_attempt is not None
+            or request.input_tokens_per_attempt is not None
         ):
             return False
         return unavailable is None or self._fallback_on_unavailable
@@ -208,6 +214,19 @@ class ScoringService:
             )
             attempts.append(_failed(provider, exc.code, telemetry(outcome)))
             raise
+        if request.input_tokens_per_attempt is not None and (
+            not generation.tokens_reported
+            or generation.tokens_in > request.input_tokens_per_attempt
+            or generation.tokens_out
+            > min(
+                self._limits.max_output_tokens,
+                request.completion_tokens_per_attempt or self._limits.max_output_tokens,
+            )
+            or generation.cost_usd != 0
+        ):
+            code = "runtime_budget_accounting_invalid"
+            attempts.append(_failed(provider, code, telemetry(TraceOutcome.FAILED, generation)))
+            raise ProviderError(code)
         parsed = parse_output(generation.text)
         problems = list(parsed.problems)
         judgment = parsed.judgment

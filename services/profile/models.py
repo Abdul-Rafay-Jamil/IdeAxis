@@ -101,6 +101,20 @@ class RunRow(Base):
     )
 
 
+class RunControlRow(Base):
+    __tablename__ = "run_controls"
+
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"), primary_key=True)
+    limits: Mapped[dict[str, Any]] = mapped_column(JsonDocument, nullable=False)
+    reserved: Mapped[dict[str, Any]] = mapped_column(JsonDocument, nullable=False)
+    approval: Mapped[dict[str, Any] | None] = mapped_column(JsonDocument)
+    approval_status: Mapped[str | None] = mapped_column(String(16))
+    approval_expiry: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    root_step: Mapped[int | None] = mapped_column(Integer)
+
+    __table_args__ = (Index("ix_run_controls_approval", "approval_status", "approval_expiry"),)
+
+
 class RunEventRow(Base):
     __tablename__ = "run_events"
 

@@ -462,3 +462,117 @@ synthetic passes. A fixture drift check returned 0 at the exact tolerance and
 unavailable. The historical retrieval baseline remains development evidence.
 The private snapshot, embedding files and live database were unavailable for a
 fresh retrieval measurement.
+
+## Batch 6A.5: durable budgets, approval and resume
+
+### API for the dashboard
+
+Send the usual M1 `Authorization: Bearer <access_token>`. Both endpoints use the
+per-user AgenticOps rate limit. M1 derives the user from the verified session.
+M2 rechecks ownership through the run record and requires the internal service
+token on its private routes.
+
+| M1 route | Use |
+| --- | --- |
+| `GET /runs/{run_id}/approval` | Returns `{"schema_version":1,"approval":null}` if the caller owns the run and no request exists, otherwise returns the request including its status. |
+| `POST /runs/{run_id}/approval/{approval_id}` | Accepts exactly `{"decision":"approve"}` or `{"decision":"decline"}`. Returns the persisted approval. Approving schedules a resume. Repeating the same choice is safe. |
+
+Anonymous calls return 401. Unknown and foreign IDs return 404. Expired,
+invalidated and contradictory decisions return 409 in the shared error envelope.
+Read the run status after a decision. A 200 approval response confirms the
+decision, while budget admission and the final verdict still run normally.
+
+Example GET excerpt (values illustrate a bounded two-page increase):
+
+```json
+{
+  "schema_version": 1,
+  "approval": {
+    "schema_version": 1,
+    "id": "approval_run_example",
+    "run_id": "run_example",
+    "status": "pending",
+    "plan": {
+      "schema_version": 1,
+      "operation": "evidence_retrieval",
+      "reason": "page_budget_increase",
+      "current": {"pages": 2},
+      "increase": {"pages": 2},
+      "estimate": {"pages": 4, "cost_microusd": 0},
+      "config_version": "validate@v1-example"
+    },
+    "created_at": "2026-12-05T08:00:00Z",
+    "expires_at": "2026-12-05T08:30:00Z",
+    "decided_at": null,
+    "consumed_at": null
+  }
+}
+```
+
+The real response includes every budget field. Treat the estimate as an
+upper bound on the admitted envelope. Display the requested increase separately
+from the current budget and measured usage. Status progresses from
+`pending` to `approved` to `consumed`, or to `declined`, `expired` or
+`invalidated` when the checkpoint configuration changes. The run can remain
+`waiting_for_approval` briefly after approval. The existing SSE stream reports
+`kind: "approval"` with the approval ID as `action_id`. Use the status endpoint
+to refresh decisions after reconnect. Trace records contain fixed lifecycle
+codes. They omit idea text, model input, evidence, and authorization data.
+
+### Admission and recovery
+
+M2 migration `0004` adds one control row per run. It persists limits, reserved
+units and the approval decision, and serializes updates on the owning run.
+The run claim and allowance are transactional. Each parallel operation or retry
+must reserve its worst-case dispatch allowance before invoking an adapter.
+M2 stores reserves in integer slots and micro-USD. Failed attempts and ambiguous
+transport outcomes keep their reserves. Reservations and measured trace usage
+have separate meanings.
+
+The default envelope is 40 workflow steps, 40 calls, 4 scout pages, 24 model
+generation attempts, 96,000 input tokens, 9,600 completion tokens and USD 1.00
+of reported-cost capacity. Managed Validate dispatch only allows zero-provider-
+cost local or fixture inference. M3 reserves up to two provider attempts per
+dimension on each managed scorer dispatch. M5 continues to enforce one attempt
+per bounded scout page and one for uncached robots. M3 also charges planned
+delegated work to its call budget. Local template and tokenizer preparation
+is bounded by the generation attempt count and its timeout.
+
+M10 uses the pinned llama.cpp template and tokenizer for managed local
+requests. It checks the returned token count before generation and passes
+those exact token IDs into native completion, capped by the requested output
+limit. Defaults are 3,072 input and 400 completion tokens per attempt. Invalid
+or missing tokenizer data fails closed. Unbounded hosted primary or fallback
+remains blocked for managed runs. Approval cannot increase money, model calls
+or token limits and cannot authorize any unknown provider charge.
+[llama.cpp server contract](https://raw.githubusercontent.com/ggml-org/llama.cpp/b12973/tools/server/README.md)
+
+Use `IDEAXIS_ORCHESTRATOR_APPROVAL_ACTIONS` as a JSON array of
+`"evidence_retrieval"` and/or `"model_scoring"` to require explicit consent
+within the configured budget. The default is empty. A bounded scout page
+shortfall can request up to `IDEAXIS_ORCHESTRATOR_APPROVAL_MAX_EXTRA_PAGES`
+extra pages (default 4). Requests default to a 1,800-second lifetime
+(`IDEAXIS_ORCHESTRATOR_APPROVAL_TTL_SECONDS`). One request authorizes the
+pre-dispatch execution envelope, including any configured consent checks.
+Only the server proposes the bounds.
+
+The checkpoint is before evidence, provider lookup and scoring. It can
+be resumed by a new M3 worker after approval without redoing expensive work.
+M2 grants one transition to running and marks the approval consumed.
+M3 recovery rediscovers approved requests after missed notifications and expires
+requests independently of an HTTP read. Declined, expired, invalidated and
+interrupted runs fail closed. A run already claimed for execution is never
+replayed automatically. Mid-flight and clarification resume need durable
+operation-level checkpoints and idempotency support in downstream services.
+Existing legacy waits without a durable approval record have no resume path.
+
+Apply migration `0004` before rolling out M2. Coordinate M1/M2/M3 and the
+M9/M10 contract change together. Native llama.cpp, live PostgreSQL concurrency,
+container rollout and Batch 4A/4B Jenkins delivery remain unverified.
+
+Offline verification on Python 3.12: 549 tests passed in 213.88 seconds.
+The two datastore integration modules were skipped because their URLs were
+unset. SQLite migration upgrade, downgrade and schema checks passed. Ruff lint,
+formatting and strict mypy (175 files) passed. Synthetic behavior v2 passed
+11 of 11 scenarios. The final evaluation command returned exit 1 with
+mandatory inputs unavailable.

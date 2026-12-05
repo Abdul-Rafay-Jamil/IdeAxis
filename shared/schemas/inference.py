@@ -79,6 +79,7 @@ class ModelScoreRequest(V1Contract):
     extras: list[Extra] = []
     allow_fallback: bool = True
     completion_tokens_per_attempt: Annotated[int, Field(strict=True, ge=1, le=2048)] | None = None
+    input_tokens_per_attempt: Annotated[int, Field(strict=True, ge=1, le=65536)] | None = None
 
 
 class ModelJudgment(Contract):

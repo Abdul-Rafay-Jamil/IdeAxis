@@ -570,3 +570,41 @@ def test_m10_reaches_the_hosted_model_only_through_m5() -> None:
     unauthenticated = HostedProvider(tools, "wrong-token-" + "w" * 32)
     with pytest.raises(ProviderError, match="hosted_error"):
         run(unauthenticated.generate(request(), render(request()), json_schema(request()), 200))
+
+
+def test_llamacpp_budget_uses_measured_ids_and_rejects_input_before_generation() -> None:
+    called: list[str] = []
+
+    def handler(http: httpx2.Request) -> httpx2.Response:
+        path = http.url.path
+        called.append(path)
+        if path == "/apply-template":
+            return httpx2.Response(200, json={"prompt": "private prepared prompt"})
+        if path == "/tokenize":
+            return httpx2.Response(200, json={"tokens": [1, 4, 8]})
+        assert path == "/completion"
+        payload = json.loads(http.content)
+        assert payload["prompt"] == [1, 4, 8] and payload["n_predict"] == 120
+        return httpx2.Response(
+            200,
+            json={
+                "content": json.dumps(GOOD),
+                "tokens_predicted": 11,
+                "truncated": False,
+            },
+        )
+
+    provider = llama(handler)
+    limited = request().model_copy(
+        update={
+            "input_tokens_per_attempt": 2,
+            "completion_tokens_per_attempt": 120,
+        }
+    )
+    with pytest.raises(Unavailable, match="input_token_budget_exceeded"):
+        run(ScoringService(provider, Limits()).score(limited))
+    assert called == ["/apply-template", "/tokenize"]
+    allowed = limited.model_copy(update={"input_tokens_per_attempt": 3})
+    outcome = run(ScoringService(provider, Limits()).score(allowed))
+    assert outcome.usage.tokens_in == 3 and outcome.usage.tokens_out == 11
+    assert called[-3:] == ["/apply-template", "/tokenize", "/completion"]

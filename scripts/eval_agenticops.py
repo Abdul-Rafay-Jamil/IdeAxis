@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from typing import Any
 from xml.etree import ElementTree
 
-SUITE_VERSION = "agenticops-behavior@v1"
+SUITE_VERSION = "agenticops-behavior@v2"
 ROOT = Path(__file__).resolve().parents[1]
 CASES: dict[str, dict[str, Any]] = {
     "invalid_json": {"error": "model_output_invalid", "attempts": 2},
@@ -22,6 +22,18 @@ CASES: dict[str, dict[str, Any]] = {
     "budget_exhaustion": {"error": "budget_exceeded", "adapter_attempts": 1},
     "failed_dependency": {"error": "verdict_unavailable", "calls": 2},
     "deterministic_replay": {"matches_original": True, "repeat_equal": True, "source": "synthetic"},
+    "approval_resume": {
+        "paused": True,
+        "decision": 200,
+        "terminal": "succeeded",
+        "retrievals": 1,
+    },
+    "approval_decline": {
+        "decision": 200,
+        "foreign_decision": 404,
+        "error": "approval_declined",
+        "retrievals": 0,
+    },
     "unauthorized_read": {
         "anonymous_trace": 401,
         "anonymous_replay": 401,

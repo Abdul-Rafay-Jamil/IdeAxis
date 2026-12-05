@@ -4,6 +4,13 @@ from pydantic import BaseModel
 
 from shared.errors import NotFound
 from shared.internal_client import InternalClient
+from shared.schemas.approvals import (
+    ApprovalRecovery,
+    PauseApproval,
+    RunClaim,
+    StartRun,
+    UnitsBudget,
+)
 from shared.schemas.internal import (
     Ack,
     CacheHit,
@@ -25,6 +32,26 @@ from shared.schemas.verdict import Verdict
 class HttpRunStore:
     def __init__(self, client: InternalClient) -> None:
         self._client = client
+
+    def claim_run(self, run_id: str, body: StartRun) -> RunClaim:
+        return RunClaim.model_validate(
+            self._client.call(
+                "POST",
+                f"/internal/runs/{run_id}/claim",
+                body=body,
+            )
+        )
+
+    def reserve_budget(self, run_id: str, units: UnitsBudget) -> bool:
+        return self._ack("POST", f"/internal/runs/{run_id}/reserve", units)
+
+    def request_approval(self, run_id: str, body: PauseApproval) -> bool:
+        return self._ack("POST", f"/internal/runs/{run_id}/approval", body)
+
+    def recover_approvals(self) -> list[str]:
+        return ApprovalRecovery.model_validate(
+            self._client.call("POST", "/internal/approvals/recover")
+        ).run_ids
 
     def get(self, run_id: str) -> RunRecord | None:
         try:

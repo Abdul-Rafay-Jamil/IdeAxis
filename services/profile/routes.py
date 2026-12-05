@@ -24,6 +24,16 @@ from shared.schemas.api import (
     RunView,
     TokenResponse,
 )
+from shared.schemas.approvals import (
+    ApprovalDecision,
+    ApprovalRead,
+    ApprovalRecovery,
+    ApprovalView,
+    PauseApproval,
+    RunClaim,
+    StartRun,
+    UnitsBudget,
+)
 from shared.schemas.common import Identifier
 from shared.schemas.drift import OperatorReports
 from shared.schemas.ideas import StudentProfile
@@ -166,6 +176,37 @@ def build_router(container: ProfileContainer) -> APIRouter:
     def versions(user_id: Identifier, idea_id: Identifier) -> IdeaVersionList:
         return container.reads.versions(user_id, idea_id)
 
+    @router.get("/users/{user_id}/runs/{run_id}/approval", response_model=ApprovalRead)
+    def run_approval(user_id: Identifier, run_id: Identifier) -> ApprovalRead:
+        return ApprovalRead(approval=runs.approval_for(run_id, user_id))
+
+    @router.post(
+        "/users/{user_id}/runs/{run_id}/approval/{approval_id}", response_model=ApprovalView
+    )
+    def decide_approval(
+        user_id: Identifier,
+        run_id: Identifier,
+        approval_id: Identifier,
+        body: ApprovalDecision,
+    ) -> ApprovalView:
+        return runs.decide_approval(run_id, user_id, approval_id, body)
+
+    @router.post("/runs/{run_id}/claim", response_model=RunClaim)
+    def claim_run(run_id: Identifier, body: StartRun) -> RunClaim:
+        return runs.claim_run(run_id, body)
+
+    @router.post("/runs/{run_id}/reserve", response_model=Ack)
+    def reserve_budget(run_id: Identifier, body: UnitsBudget) -> Ack:
+        return Ack(ok=runs.reserve_budget(run_id, body))
+
+    @router.post("/runs/{run_id}/approval", response_model=Ack)
+    def request_approval(run_id: Identifier, body: PauseApproval) -> Ack:
+        return Ack(ok=runs.request_approval(run_id, body))
+
+    @router.post("/approvals/recover", response_model=ApprovalRecovery)
+    def recover_approvals() -> ApprovalRecovery:
+        return ApprovalRecovery(run_ids=runs.recover_approvals())
+
     # --- run store used by M3 ---
     @router.get("/runs/stale", response_model=StaleRuns)
     def stale(
@@ -197,7 +238,6 @@ def build_router(container: ProfileContainer) -> APIRouter:
         if body.target not in {
             RunState.RUNNING,
             RunState.WAITING_FOR_ANSWER,
-            RunState.WAITING_FOR_APPROVAL,
         }:
             raise ApiError(422, "invalid_request")
         return Ack(ok=runs.transition(run_id, body.target, body.message))

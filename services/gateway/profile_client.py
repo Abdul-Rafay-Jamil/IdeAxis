@@ -16,6 +16,7 @@ from shared.schemas.api import (
     TokenResponse,
     ValidateRequest,
 )
+from shared.schemas.approvals import ApprovalDecision, ApprovalRead, ApprovalView
 from shared.schemas.drift import OperatorReports
 from shared.schemas.ideas import StudentProfile
 from shared.schemas.internal import (
@@ -89,6 +90,25 @@ class ProfileClient:
                 "GET",
                 f"/internal/users/{user_id}/runs/{run_id}/trace",
                 params={"after": after, "limit": limit},
+            )
+        )
+
+    def approval(self, user_id: str, run_id: str) -> ApprovalRead:
+        return ApprovalRead.model_validate(
+            self._client.call(
+                "GET",
+                f"/internal/users/{user_id}/runs/{run_id}/approval",
+            )
+        )
+
+    def decide_approval(
+        self, user_id: str, run_id: str, approval_id: str, body: ApprovalDecision
+    ) -> ApprovalView:
+        return ApprovalView.model_validate(
+            self._client.call(
+                "POST",
+                f"/internal/users/{user_id}/runs/{run_id}/approval/{approval_id}",
+                body=body,
             )
         )
 

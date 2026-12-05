@@ -178,6 +178,15 @@ def load_items(path: Path) -> list[Item]:
     return items
 
 
+# Teacher-only guidance, added to the call but never to the stored or trained prompt (training
+# re-renders the request). It states the existing "reason names a cited id" rule explicitly.
+TEACHER_HINT = (
+    "\n\nWhen you cite evidence, write each cited evidence id in the reason exactly as it is "
+    "written in the evidence list (for example card_ab12#c0), so the reason can be checked."
+)
+CITE_FIX = " Put every cited evidence id, character for character, inside the reason text."
+
+
 def teacher_problems(
     judgment: ModelJudgment, request: ModelScoreRequest, version: str
 ) -> list[str]:
@@ -198,6 +207,11 @@ def teacher_problems(
     if judgment.evidence_ids and not any(i in judgment.reason for i in judgment.evidence_ids):
         problems.append("the reason does not mention a cited evidence id")
     return problems
+
+
+def _with_hint(messages: list[dict[str, str]]) -> list[dict[str, str]]:
+    last = {**messages[-1], "content": messages[-1]["content"] + TEACHER_HINT}
+    return [*messages[:-1], last]
 
 
 class Store:
@@ -342,7 +356,7 @@ class Runner:
 
     async def _one(self, item: Item, summary: Summary) -> None:
         version = self._s.prompt_version
-        messages = render(item.request, version)
+        messages = _with_hint(render(item.request, version))
         schema = json_schema(item.request, version)
         problems: list[str] = []
         reply: Reply | None = None
@@ -363,13 +377,16 @@ class Runner:
                 self._finish(item, "accepted", parsed.judgment, reply, [])
                 summary.accepted += 1
                 return
+            fix = CITE_FIX if any("mention a cited" in p for p in problems) else ""
             messages = [
-                *render(item.request, version),
+                *_with_hint(render(item.request, version)),
                 {
                     "role": "user",
                     "content": "That reply was rejected: "
                     + "; ".join(problems[:5])
-                    + ". Reply again with the JSON object only.",
+                    + "."
+                    + fix
+                    + " Reply again with the JSON object only.",
                 },
             ]
         assert reply is not None

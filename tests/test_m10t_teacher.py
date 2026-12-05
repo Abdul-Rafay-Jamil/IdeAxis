@@ -527,3 +527,23 @@ def test_merge_keeps_one_draft_per_request_in_priority_order_with_provenance(
         from scripts.m10t_merge import main as merge_main
 
         merge_main(["--requests", "x.jsonl", "--store", "nolabel", "--out", "o.jsonl"])
+
+
+def test_teacher_only_hint_is_sent_but_validation_and_the_stored_prompt_are_unchanged(
+    tmp_path: Path,
+) -> None:
+    from scripts.m10t_teacher import CITE_FIX, TEACHER_HINT
+    from services.model.prompt import render
+
+    no_id = OK | {"reason": "The problem looks real to me."}  # cites an id, never names it
+    client = Scripted(reply(no_id), reply(OK))
+    r, store, _ = runner(tmp_path, client)
+    assert run(r, [item()]).accepted == 1
+    assert client.calls[0][-1]["content"].endswith(TEACHER_HINT)
+    assert CITE_FIX in client.calls[1][-1]["content"]  # the retry says exactly what to fix
+    assert "mention a cited" in client.calls[1][-1]["content"]
+    plain = render(item().request, PROMPT_VERSION_V3)
+    assert TEACHER_HINT not in plain[-1]["content"]  # training re-renders without the hint
+    r2, store2, _ = runner(tmp_path / "again", Scripted(reply(no_id), reply(no_id)))
+    summary = run(r2, [item()])
+    assert summary.rejected == 1 and "mention a cited" in str(store2.results)  # still rejected

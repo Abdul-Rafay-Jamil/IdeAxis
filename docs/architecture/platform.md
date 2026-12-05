@@ -105,10 +105,8 @@ The base `k8s/` and the Compose `app` profile are unchanged. The new modules are
 6. **Resources (measured on Momin's laptop, to be confirmed on Rafay's):** M6 peaks at about 715 MiB RSS (request 768Mi, limit 1Gi), and M4 and M5 are small (64Mi/192Mi). Expect roughly +0.9–1.1 GiB on the node. With the measured ~1.98 GiB baseline working set this should fit in 3.75 GiB, but it is tight, so measure it. If it does not fit, keep the base stack up, set `kb` replicas to 0 when you are not demonstrating, or fall back to `bge-small-en-v1.5`, which needs a new manifest, revision and migration.
 7. **Verify:** kb pod ready only after the model loads and `kb-migrate` completes; `tools` can reach `https://hn.algolia.com` while `kb`, `scouts`, `orchestrator` pods cannot reach the internet; scouts→tools, scouts→kb, orchestrator→kb, orchestrator→scouts, kb→postgres allowed; other paths (e.g. gateway→kb, tools→postgres) denied; one CronJob triggered manually (`kubectl create job --from=cronjob/scout-devto scout-devto-manual`) ingests without duplicates on a second run.
 
-## Future Jenkins delivery and cluster
+## Jenkins delivery and remaining cluster work
 
-1. Poll protected main for merges or use a controlled webhook. Check out the exact SHA, build, tag and scan each module image, then push to the registry. Use scoped Jenkins credentials for registry access and a test-cluster kubeconfig.
-2. Apply manifests with immutable SHA or digest references, await rollout and smoke-test an end-to-end run. Fail without promotion on errors. Undo a bad rollout and verify the previous version.
-3. On a nightly trigger, run the evaluation Job against an isolated candidate deployment. Compare quality, behavior and cost with the stored baseline, record results and fail on regression.
-4. Add ingress, gateway HPA, pgvector, JSONL trace storage, scout and ingestion CronJobs, and evaluation and artifact-import Jobs. Use Secrets for credentials and ConfigMaps for budgets, weights and rubric versions.
-5. Retain default-deny policies and narrow service permissions. Demonstrate M5-only external egress once M5 exists.
+The [Jenkins runbook](delivery.md) covers the Batch 4A pipeline, image gates, scoped credentials, digest releases, rollback and nightly evaluation. Check [Batch 4A evidence](../../evidence/batch-4a.md) for verification status.
+
+Remaining cluster work includes ingress, gateway HPA, pgvector, JSONL trace storage, scout and ingestion CronJobs, and cluster evaluation and artifact-import Jobs. Retain default-deny policies, narrow service permissions, Secrets for credentials and ConfigMaps for budgets, weights and rubric versions. Demonstrate M5-only external egress once M5 exists.

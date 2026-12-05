@@ -256,6 +256,20 @@ def test_hosted_fallback_is_used_after_two_invalid_outputs_and_is_labelled() -> 
     assert "failed validation twice" in (response.fallback_reason or "")
     assert [a.kind for a in response.attempts] == ["pretrained", "pretrained", "hosted"]
     assert service.stats["fallbacks"] == 1
+    observations = [a.telemetry for a in response.attempts]
+    assert [a.fallback_used for a in observations if a] == [False, False, True]
+    assert [a.outcome for a in observations if a] == ["failed", "failed", "succeeded"]
+
+
+def test_budgeted_model_refuses_unpriced_fallback_and_hosted_primary() -> None:
+    primary = Scripted("pretrained", ["oops", "oops"])
+    hosted = Scripted("hosted", [json.dumps(GOOD)])
+    budgeted = request().model_copy(update={"completion_tokens_per_attempt": 128})
+    with pytest.raises(OutputInvalid):
+        run(ScoringService(primary, Limits(), fallback=hosted).score(budgeted))
+    with pytest.raises(Unavailable, match="unbounded_hosted_cost"):
+        run(ScoringService(hosted, Limits()).score(budgeted))
+    assert hosted.calls == 0 and primary.calls == 2
 
 
 def test_fallback_respects_the_request_and_the_unavailability_policy() -> None:

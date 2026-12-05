@@ -121,7 +121,11 @@ class RunRepository(Protocol):
     ) -> ProgressEvent | None: ...
     def events_after(self, run_id: str, after: int, limit: int = 200) -> list[ProgressEvent]: ...
     def append_trace(self, record: TraceRecord) -> TraceRecord | None: ...
-    def traces(self, run_id: str) -> list[TraceRecord]: ...
+    def list_for_user(self, user_id: str, limit: int, offset: int) -> list[RunRecord]: ...
+    def traces(
+        self, run_id: str, *, after: int = 0, limit: int | None = None
+    ) -> list[TraceRecord]: ...
+    def traces_for_runs(self, run_ids: list[str]) -> list[TraceRecord]: ...
     def verdict(self, run_id: str) -> Verdict | None: ...
 
 
@@ -468,12 +472,31 @@ class SqlRunRepository:
             )
             return stored
 
-    def traces(self, run_id: str) -> list[TraceRecord]:
+    def list_for_user(self, user_id: str, limit: int, offset: int) -> list[RunRecord]:
         with self._sessions() as session:
             rows = session.scalars(
-                select(TraceRow).where(TraceRow.run_id == run_id).order_by(TraceRow.step_id)
-            ).all()
-            return [TraceRecord.model_validate(row.payload) for row in rows]
+                select(RunRow)
+                .where(RunRow.user_id == user_id)
+                .order_by(RunRow.created_at.desc(), RunRow.id.desc())
+                .offset(offset)
+                .limit(limit)
+            )
+            return [_run(row) for row in rows]
+
+    def traces(self, run_id: str, *, after: int = 0, limit: int | None = None) -> list[TraceRecord]:
+        query = (
+            select(TraceRow)
+            .where(TraceRow.run_id == run_id, TraceRow.step_id > after)
+            .order_by(TraceRow.step_id)
+            .limit(limit)
+        )
+        with self._sessions() as session:
+            return [TraceRecord.model_validate(row.payload) for row in session.scalars(query)]
+
+    def traces_for_runs(self, run_ids: list[str]) -> list[TraceRecord]:
+        with self._sessions() as session:
+            query = select(TraceRow).where(TraceRow.run_id.in_(run_ids))
+            return [TraceRecord.model_validate(row.payload) for row in session.scalars(query)]
 
     def verdict(self, run_id: str) -> Verdict | None:
         with self._sessions() as session:

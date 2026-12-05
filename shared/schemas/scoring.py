@@ -17,6 +17,7 @@ from shared.schemas.common import (
 )
 from shared.schemas.ideas import EvidenceItem, StudentProfile
 from shared.schemas.inference import ScoringUsage
+from shared.schemas.runs import DownstreamAttempt
 from shared.schemas.verdict import Dimension, DimensionScore
 
 EvidenceMode = Literal["mock", "live"]
@@ -28,6 +29,7 @@ class EvidenceQuery(V1Contract):
     version: PositiveInt
     idea_text: Text
     profile: StudentProfile
+    page_limit: Count | None = None
     max_items: Annotated[int, Field(strict=True, gt=0, le=50)] = 12
 
 
@@ -38,6 +40,7 @@ class EvidenceResult(V1Contract):
     items: list[EvidenceItem]
     pages: Count | None = None
     embedding_model: VersionTag | None = None
+    downstream: list[DownstreamAttempt] = []
 
 
 class ScoringRequest(V1Contract):
@@ -50,6 +53,7 @@ class ScoringRequest(V1Contract):
     agent: Identifier
     dimensions: Annotated[list[Dimension], Field(min_length=1)]
     rubrics_version: VersionTag
+    completion_tokens_per_attempt: Annotated[int, Field(strict=True, ge=1, le=2048)] | None = None
 
 
 class Abstention(Contract):

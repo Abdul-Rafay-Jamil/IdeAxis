@@ -371,6 +371,15 @@ def test_a_failing_model_fails_the_run_instead_of_substituting_mock_scores(
     assert run["status"] == "failed" and run["error"] == "scorer_unavailable"
     assert run["verdict"] is None
     assert isinstance(ProviderError("x"), Exception)
+    trace = harness.client.get(f"/runs/{run['run_id']}/trace", headers=headers).json()["items"]
+    model_attempts = [step for step in trace if step["module"] == "m10"]
+    assert model_attempts and all(step["outcome"] == "failed" for step in model_attempts)
+    assert all(step["tokens_in"] is None for step in model_attempts)
+    metrics = harness.client.get(f"/runs/{run['run_id']}/metrics", headers=headers).json()[
+        "metrics"
+    ]
+    assert metrics["usage"]["model_calls"]["total"] == len(model_attempts)
+    assert metrics["usage"]["tokens_in"]["total"] is None
 
 
 class _AlwaysDown:

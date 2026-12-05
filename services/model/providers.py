@@ -43,6 +43,7 @@ class Generation:
     tokens_in: int = 0
     tokens_out: int = 0
     cost_usd: float = 0.0
+    tokens_reported: bool = True
 
 
 class Provider(Protocol):
@@ -120,6 +121,10 @@ class LlamaCppProvider:
             text=str(text),
             tokens_in=int(usage.get("prompt_tokens") or 0),
             tokens_out=int(usage.get("completion_tokens") or 0),
+            tokens_reported=all(
+                type(usage.get(key)) is int and usage[key] >= 0
+                for key in ("prompt_tokens", "completion_tokens")
+            ),
         )
 
     async def ready(self) -> bool:

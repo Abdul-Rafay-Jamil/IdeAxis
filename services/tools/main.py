@@ -14,6 +14,7 @@ from pydantic_settings import SettingsConfigDict
 from services.tools.connectors import CONNECTORS
 from services.tools.fetcher import Fetcher, FetchError, FetchLimits, system_resolver
 from services.tools.inference import HostedConfig, HostedInference, check_base_url
+from shared.attempt_headers import attempt_headers
 from shared.http import ApiError, ErrorEnvelope, ServiceSettings, create_service
 from shared.internal import require_internal_token
 from shared.schemas.inference import HostedIdentity, HostedInferenceRequest, HostedInferenceResponse
@@ -111,7 +112,9 @@ def create_app(
         try:
             return await fetcher.fetch(request)
         except FetchError as exc:
-            headers = {"Retry-After": str(exc.retry_after)} if exc.retry_after else None
+            headers = attempt_headers(exc.attempts)
+            if exc.retry_after:
+                headers["Retry-After"] = str(exc.retry_after)
             raise ApiError(exc.status, exc.code, headers) from exc
 
     @app.get("/internal/sources", dependencies=auth)

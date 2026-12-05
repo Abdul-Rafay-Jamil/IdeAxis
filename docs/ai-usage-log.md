@@ -18,4 +18,6 @@
 
 | 2026-12-05 | Codex | Batch 6A on `feat/agenticops-foundation`: compared the briefs and existing contracts, extended the persisted trace path, propagated version and usage data, added verification and documented the handoff. | Rafay specified the scope and branch strategy. Peer review and live runtime checks pending. | Record useful Validate telemetry while keeping raw inputs and private model data out of the trace. |
 
+| 2026-12-05 | Codex | Batch 6A.2 on `feat/agenticops-foundation`: implemented owner-scoped trace and metric APIs, downstream attempt reporting, atomic reservations, offline tests and frontend-facing contracts. | Rafay set scope and runtime restrictions. Peer and live verification pending. | Make persisted observations accessible and enforce supported budgets before dispatch. |
+
 For each subsequent change, record the issue or PR, what the tool generated, what the developer verified or changed, and why. Keep private prompts and secrets out of the log.

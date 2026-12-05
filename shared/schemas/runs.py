@@ -54,6 +54,8 @@ class TraceModule(StrEnum):
     ORCHESTRATOR = "m3"
     KNOWLEDGE = "m6"
     SCORERS = "m9"
+    MODEL = "m10"
+    TOOLS = "m5"
     VERDICT = "m11"
 
 
@@ -68,6 +70,30 @@ class TraceCache(StrEnum):
     HIT = "hit"
     MISS = "miss"
     INVALID = "invalid"
+
+
+class DownstreamAttempt(Contract):
+    module: TraceModule
+    operation: Identifier
+    started_at: AwareDatetime
+    finished_at: AwareDatetime
+    latency_ms: Count
+    outcome: TraceOutcome
+    model: VersionTag | None = None
+    fallback_used: bool | None = None
+    tokens_in: Count | None = None
+    tokens_out: Count | None = None
+    cost_usd: NonNegative | None = None
+
+    @model_validator(mode="after")
+    def ordered(self) -> Self:
+        if self.finished_at < self.started_at:
+            raise ValueError("attempt timestamps must be ordered")
+        return self
+
+
+class AttemptReports(Contract):
+    attempts: Annotated[list[DownstreamAttempt], Field(max_length=16)] = []
 
 
 class TraceRecord(V1Contract):
@@ -110,7 +136,15 @@ class TraceRecord(V1Contract):
     model_calls: Count | None = None
     steps: Count | None = None
     fallback_count: Count | None = None
+    attempt: PositiveInt | None = None
+    fallback_used: bool | None = None
     error_category: Identifier | None = None
+    usage_incomplete: bool = False
+    tokens_measured: bool | None = None
+    cost_measured: bool | None = None
+    attempt_tokens_in: Count | None = None
+    attempt_tokens_out: Count | None = None
+    attempt_cost_usd: NonNegative | None = None
 
     @model_validator(mode="after")
     def check_structured_step(self) -> Self:

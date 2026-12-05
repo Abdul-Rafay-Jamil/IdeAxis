@@ -1,20 +1,29 @@
 """Replaceable interfaces the Validate workflow depends on."""
 
 from collections.abc import Mapping
+from dataclasses import dataclass
+from decimal import Decimal
+from threading import Lock
 from typing import Protocol
 
 from shared.schemas.ideas import StudentProfile
 from shared.schemas.internal import RunRecord
-from shared.schemas.runs import ProgressKind, RunState, TraceRecord
+from shared.schemas.runs import DownstreamAttempt, ProgressKind, RunState, TraceRecord
 from shared.schemas.scoring import EvidenceMode, EvidenceQuery, EvidenceResult, ScoringRequest
 from shared.schemas.verdict import Dimension, Verdict, VerdictRequest
 
 
-class TransientError(Exception):
+class DependencyFailure(Exception):
+    def __init__(self, message: str, attempts: list[DownstreamAttempt] | None = None) -> None:
+        super().__init__(message)
+        self.attempts = attempts or []
+
+
+class TransientError(DependencyFailure):
     """A dependency failed in a way that a bounded retry may resolve."""
 
 
-class EvidenceUnavailable(Exception):
+class EvidenceUnavailable(DependencyFailure):
     """The evidence provider cannot serve this query; retrying will not help."""
 
 
@@ -102,8 +111,18 @@ class ApprovalGate(Protocol):
 
 
 class BudgetGuard(Protocol):
-    def charge(self, run_id: str, step: str, cost_usd: float) -> None:
-        """Record a step and raise BudgetExceeded when a per-run limit would be crossed."""
+    def charge(
+        self,
+        run_id: str,
+        step: str,
+        cost_usd: float = 0,
+        *,
+        steps: int = 1,
+        calls: int = 0,
+        pages: int = 0,
+        tokens: int = 0,
+    ) -> None:
+        """Reserve units before work. Unknown or ambiguous attempts keep their reservation."""
         ...
 
     def release(self, run_id: str) -> None:
@@ -121,23 +140,68 @@ class NoApprovalRequired:
         return False
 
 
+@dataclass(frozen=True)
+class BudgetUnits:
+    steps: int = 0
+    calls: int = 0
+    pages: int = 0
+    tokens: int = 0
+    cost: Decimal = Decimal(0)
+
+    def values(self) -> tuple[Decimal, ...]:
+        return tuple(
+            Decimal(value) for value in (self.steps, self.calls, self.pages, self.tokens, self.cost)
+        )
+
+
 class StepBudget:
-    """Per-run step and spend ceilings, counted in process memory."""
+    """Atomic per-run reservations, scoped to the worker that won the run CAS."""
 
-    def __init__(self, max_steps: int = 40, max_cost_usd: float = 1.0) -> None:
-        self._max_steps = max_steps
-        self._max_cost = max_cost_usd
-        self._steps: dict[str, int] = {}
-        self._cost: dict[str, float] = {}
+    def __init__(
+        self,
+        max_steps: int = 40,
+        max_cost_usd: float = 1.0,
+        *,
+        max_calls: int = 32,
+        max_pages: int = 4,
+        max_tokens: int = 9600,
+    ) -> None:
+        self._limits = BudgetUnits(
+            max_steps, max_calls, max_pages, max_tokens, Decimal(str(max_cost_usd))
+        )
+        self._used: dict[str, BudgetUnits] = {}
+        self._lock = Lock()
 
-    def charge(self, run_id: str, step: str, cost_usd: float) -> None:
-        steps = self._steps.get(run_id, 0) + 1
-        cost = self._cost.get(run_id, 0.0) + cost_usd
-        if steps > self._max_steps or cost > self._max_cost:
-            raise BudgetExceeded(step)
-        self._steps[run_id] = steps
-        self._cost[run_id] = cost
+    def charge(
+        self,
+        run_id: str,
+        step: str,
+        cost_usd: float = 0,
+        *,
+        steps: int = 1,
+        calls: int = 0,
+        pages: int = 0,
+        tokens: int = 0,
+    ) -> None:
+        units = BudgetUnits(steps, calls, pages, tokens, Decimal(str(cost_usd)))
+        if not units.cost.is_finite() or any(value < 0 for value in units.values()):
+            raise ValueError("budget charges must be finite and nonnegative")
+        with self._lock:
+            old = self._used.get(run_id, BudgetUnits())
+            proposed = BudgetUnits(
+                old.steps + steps,
+                old.calls + calls,
+                old.pages + pages,
+                old.tokens + tokens,
+                old.cost + units.cost,
+            )
+            if any(
+                total > cap
+                for total, cap in zip(proposed.values(), self._limits.values(), strict=True)
+            ):
+                raise BudgetExceeded(step)
+            self._used[run_id] = proposed
 
     def release(self, run_id: str) -> None:
-        self._steps.pop(run_id, None)
-        self._cost.pop(run_id, None)
+        with self._lock:
+            self._used.pop(run_id, None)

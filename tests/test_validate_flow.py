@@ -140,7 +140,10 @@ def test_traces_use_one_run_id_and_exclude_idea_text_and_secrets(harness: Harnes
     assert root.operation == "validate_started" and root.parent_step is None
     assert root.config_version and root.config_version.startswith("validate@v1-")
     assert {t.trace_id for t in traces} == {accepted["run_id"]}
-    assert {t.parent_step for t in children} == {root.step_id}
+    by_id = {t.step_id: t for t in traces}
+    assert all(t.parent_step and t.parent_step in by_id for t in children)
+    assert all(t.parent_step == root.step_id for t in children if t.attempt is None)
+    assert all(t.parent_step < t.step_id for t in children if t.parent_step is not None)
     for trace in traces:
         assert trace.started_at is not None and trace.finished_at is not None
         assert trace.started_at <= trace.finished_at == trace.ts

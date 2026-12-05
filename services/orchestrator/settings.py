@@ -21,6 +21,12 @@ class OrchestratorSettings(ServiceSettings):
     scorer_timeout_seconds: float = Field(default=15.0, gt=0, le=1800)
     retry_attempts: int = Field(default=2, ge=1, le=5)
     retry_backoff_seconds: float = Field(default=0.2, ge=0, le=5)
+    max_run_steps: int = Field(default=40, ge=1, le=100)
+    max_run_calls: int = Field(default=32, ge=1, le=100)
+    max_run_pages: int = Field(default=4, ge=0, le=20)
+    max_run_completion_tokens: int = Field(default=9600, ge=0, le=500000)
+    max_run_cost_usd: float = Field(default=1.0, ge=0, le=100)
+    completion_tokens_per_attempt: int = Field(default=400, ge=1, le=2048)
     cache_ttl_seconds: int = Field(default=3600, ge=1, le=86400)
     rubrics_version: str = "rubrics@v1"
     max_concurrent_runs: int = Field(default=2, ge=1, le=16)

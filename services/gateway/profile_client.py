@@ -4,6 +4,7 @@ import logging
 
 from shared.errors import DomainError
 from shared.internal_client import InternalClient
+from shared.schemas.agenticops import OperationalMetrics, RunMetrics, RunPage, TracePage
 from shared.schemas.api import (
     Credentials,
     IdeaList,
@@ -69,6 +70,41 @@ class ProfileClient:
         body = SubmitRequest(request=request, idempotency_key=idempotency_key)
         return SubmissionView.model_validate(
             self._client.call("POST", f"/internal/users/{user_id}/submissions", body=body)
+        )
+
+    def list_runs(self, user_id: str, limit: int, offset: int) -> RunPage:
+        return RunPage.model_validate(
+            self._client.call(
+                "GET",
+                f"/internal/users/{user_id}/runs",
+                params={"limit": limit, "offset": offset},
+            )
+        )
+
+    def run_trace(self, user_id: str, run_id: str, after: int, limit: int) -> TracePage:
+        return TracePage.model_validate(
+            self._client.call(
+                "GET",
+                f"/internal/users/{user_id}/runs/{run_id}/trace",
+                params={"after": after, "limit": limit},
+            )
+        )
+
+    def run_metrics(self, user_id: str, run_id: str) -> RunMetrics:
+        return RunMetrics.model_validate(
+            self._client.call(
+                "GET",
+                f"/internal/users/{user_id}/runs/{run_id}/metrics",
+            )
+        )
+
+    def recent_metrics(self, user_id: str, limit: int) -> OperationalMetrics:
+        return OperationalMetrics.model_validate(
+            self._client.call(
+                "GET",
+                f"/internal/users/{user_id}/metrics",
+                params={"limit": limit},
+            )
         )
 
     def run_view(self, user_id: str, run_id: str) -> RunView:

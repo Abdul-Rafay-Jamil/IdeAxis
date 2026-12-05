@@ -11,6 +11,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from services.gateway.container import Container
 from shared.http import ApiError, ErrorEnvelope
 from shared.run_states import is_terminal
+from shared.schemas.agenticops import OperationalMetrics, RunMetrics, RunPage, TracePage
 from shared.schemas.api import (
     Credentials,
     IdeaList,
@@ -101,6 +102,38 @@ def build_router(container: Container) -> APIRouter:
             status=submission.status,
             evidence_mode=submission.evidence_mode,
         )
+
+    @router.get("/runs", response_model=RunPage)
+    def list_runs(
+        user_id: User,
+        limit_count: Annotated[int, Query(alias="limit", ge=1, le=50)] = 20,
+        offset: Annotated[int, Query(ge=0, le=10000)] = 0,
+    ) -> RunPage:
+        limit("agenticops", user_id, settings.events_rate_limit_per_minute)
+        return profile.list_runs(user_id, limit_count, offset)
+
+    @router.get("/runs/{run_id}/trace", response_model=TracePage)
+    def run_trace(
+        run_id: Identifier,
+        user_id: User,
+        after: Annotated[int, Query(ge=0)] = 0,
+        limit_count: Annotated[int, Query(alias="limit", ge=1, le=200)] = 100,
+    ) -> TracePage:
+        limit("agenticops", user_id, settings.events_rate_limit_per_minute)
+        return profile.run_trace(user_id, run_id, after, limit_count)
+
+    @router.get("/runs/{run_id}/metrics", response_model=RunMetrics)
+    def run_metrics(run_id: Identifier, user_id: User) -> RunMetrics:
+        limit("agenticops", user_id, settings.events_rate_limit_per_minute)
+        return profile.run_metrics(user_id, run_id)
+
+    @router.get("/metrics", response_model=OperationalMetrics)
+    def recent_metrics(
+        user_id: User,
+        limit_count: Annotated[int, Query(alias="limit", ge=1, le=50)] = 20,
+    ) -> OperationalMetrics:
+        limit("agenticops", user_id, settings.events_rate_limit_per_minute)
+        return profile.recent_metrics(user_id, limit_count)
 
     @router.get("/runs/{run_id}", response_model=RunView)
     def get_run(run_id: Identifier, user_id: User) -> RunView:

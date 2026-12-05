@@ -3,11 +3,13 @@
 import asyncio
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from services.orchestrator.ports import RunStore
+from services.orchestrator.retry import AttemptObservation
 from shared.schemas.runs import (
+    DownstreamAttempt,
     ProgressKind,
     TraceCache,
     TraceKind,
@@ -21,8 +23,8 @@ from shared.schemas.runs import (
 class StepTiming:
     started_at: datetime
     monotonic_start: float
-    retries: int = 0
-    timed_out_attempts: int = 0
+    attempts: list[AttemptObservation] = field(default_factory=list)
+    downstream: list[DownstreamAttempt] = field(default_factory=list)
 
 
 class RunRecorder:
@@ -81,6 +83,9 @@ class RunRecorder:
         pages: int | None = None,
         steps: int = 0,
         fallback_count: int | None = None,
+        usage_incomplete: bool = False,
+        tokens_measured: bool | None = None,
+        cost_measured: bool | None = None,
     ) -> int | None:
         finished_at = self._clock()
         record = TraceRecord(
@@ -103,9 +108,10 @@ class RunRecorder:
             tokens_in=tokens_in,
             tokens_out=tokens_out,
             cost_usd=cost_usd,
-            retries=timing.retries if timing else 0,
-            timed_out_attempts=(timing.timed_out_attempts if timing else 0)
-            + int(outcome == TraceOutcome.TIMED_OUT),
+            retries=max(0, len(timing.attempts) - 1) if timing else 0,
+            timed_out_attempts=(
+                sum(isinstance(a.error, TimeoutError) for a in timing.attempts) if timing else 0
+            ),
             model=model,
             models=models,
             prompt_version=prompt_version,
@@ -119,10 +125,88 @@ class RunRecorder:
             pages=pages,
             steps=steps,
             fallback_count=fallback_count,
+            usage_incomplete=usage_incomplete,
+            tokens_measured=tokens_measured,
+            cost_measured=cost_measured,
             cache_hit=cache == TraceCache.HIT,
             cache_status=cache,
             error=error,
             error_category=error,
             ts=finished_at,
         )
-        return await asyncio.to_thread(self._runs.append_trace, record)
+        step = await asyncio.to_thread(self._runs.append_trace, record)
+        if timing is not None and step is not None:
+            for attempt in timing.attempts:
+                await self._append_attempt(record, step, attempt)
+            for number, detail in enumerate(
+                sorted(timing.downstream, key=lambda item: item.started_at), 1
+            ):
+                category = {
+                    TraceOutcome.SUCCEEDED: None,
+                    TraceOutcome.TIMED_OUT: "timed_out",
+                    TraceOutcome.CANCELLED: "interrupted",
+                    TraceOutcome.FAILED: "dependency_failed",
+                }[detail.outcome]
+                child = TraceRecord(
+                    run_id=self._run_id,
+                    trace_id=self._run_id,
+                    step_id=1,
+                    parent_step=step,
+                    agent=agent,
+                    kind=TraceKind.TOOL_CALL,
+                    module=detail.module,
+                    operation=detail.operation,
+                    outcome=detail.outcome,
+                    attempt=number,
+                    latency_ms=detail.latency_ms,
+                    started_at=detail.started_at,
+                    finished_at=detail.finished_at,
+                    ts=detail.finished_at,
+                    model=detail.model,
+                    fallback_used=detail.fallback_used,
+                    error=category,
+                    error_category=category,
+                    attempt_tokens_in=detail.tokens_in,
+                    attempt_tokens_out=detail.tokens_out,
+                    attempt_cost_usd=detail.cost_usd,
+                )
+                await asyncio.to_thread(self._runs.append_trace, child)
+        return step
+
+    async def _append_attempt(
+        self,
+        parent: TraceRecord,
+        step: int,
+        attempt: AttemptObservation,
+    ) -> None:
+        outcome, category = attempt_outcome(attempt.error)
+        record = TraceRecord(
+            run_id=self._run_id,
+            trace_id=self._run_id,
+            step_id=1,
+            parent_step=step,
+            agent=parent.agent,
+            kind=TraceKind.TOOL_CALL,
+            module=parent.module,
+            operation="dependency_attempt",
+            tool=parent.tool,
+            attempt=attempt.number,
+            started_at=attempt.started_at,
+            finished_at=attempt.finished_at,
+            ts=attempt.finished_at,
+            latency_ms=attempt.latency_ms,
+            outcome=outcome,
+            error=category,
+            error_category=category,
+        )
+        await asyncio.to_thread(self._runs.append_trace, record)
+
+
+def attempt_outcome(error: BaseException | None) -> tuple[TraceOutcome, str | None]:
+    if error is None:
+        return TraceOutcome.SUCCEEDED, None
+    if isinstance(error, TimeoutError):
+        return TraceOutcome.TIMED_OUT, "timed_out"
+    if isinstance(error, asyncio.CancelledError):
+        return TraceOutcome.CANCELLED, "interrupted"
+    return TraceOutcome.FAILED, "dependency_failed"

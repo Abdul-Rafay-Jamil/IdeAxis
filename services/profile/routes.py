@@ -5,12 +5,14 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
+from services.profile.agenticops import AgenticOpsReads
 from services.profile.container import ProfileContainer
 from services.profile.repositories import InvalidTraceParent, utc_now
 from shared.errors import NotFound
 from shared.http import ApiError, ErrorEnvelope
 from shared.internal import require_internal_token
 from shared.run_states import TERMINAL_STATES
+from shared.schemas.agenticops import OperationalMetrics, RunMetrics, RunPage, TracePage
 from shared.schemas.api import (
     Credentials,
     IdeaList,
@@ -53,6 +55,7 @@ def build_router(container: ProfileContainer) -> APIRouter:
     guard = require_internal_token(container.settings.internal_token.get_secret_value())
     router = APIRouter(prefix="/internal", dependencies=[Depends(guard)], responses=_ERRORS)  # type: ignore[arg-type]
     runs = container.runs
+    ops = AgenticOpsReads(runs)
 
     # --- accounts ---
     @router.post("/auth/register", status_code=201, response_model=RegisterResponse)
@@ -90,6 +93,33 @@ def build_router(container: ProfileContainer) -> APIRouter:
             evidence_mode=run.evidence_mode,
             created=result.created,
         )
+
+    @router.get("/users/{user_id}/runs", response_model=RunPage)
+    def user_runs(
+        user_id: Identifier,
+        limit: Annotated[int, Query(ge=1, le=50)] = 20,
+        offset: Annotated[int, Query(ge=0, le=10000)] = 0,
+    ) -> RunPage:
+        return ops.list_runs(user_id, limit, offset)
+
+    @router.get("/users/{user_id}/runs/{run_id}/trace", response_model=TracePage)
+    def user_trace(
+        user_id: Identifier,
+        run_id: Identifier,
+        after: Annotated[int, Query(ge=0)] = 0,
+        limit: Annotated[int, Query(ge=1, le=200)] = 100,
+    ) -> TracePage:
+        return ops.trace(user_id, run_id, after, limit)
+
+    @router.get("/users/{user_id}/runs/{run_id}/metrics", response_model=RunMetrics)
+    def user_run_metrics(user_id: Identifier, run_id: Identifier) -> RunMetrics:
+        return ops.metrics(user_id, run_id)
+
+    @router.get("/users/{user_id}/metrics", response_model=OperationalMetrics)
+    def user_metrics(
+        user_id: Identifier, limit: Annotated[int, Query(ge=1, le=50)] = 20
+    ) -> OperationalMetrics:
+        return ops.recent_metrics(user_id, limit)
 
     @router.get("/users/{user_id}/runs/{run_id}", response_model=RunView)
     def run_view(user_id: Identifier, run_id: Identifier) -> RunView:

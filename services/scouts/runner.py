@@ -13,6 +13,7 @@ from typing import Literal, Protocol
 import httpx2
 
 from services.scouts.adapters import Cursor, Scout
+from shared.attempt_headers import reported_attempts
 from shared.internal import HEADER
 from shared.schemas.kb import (
     FetchRequest,
@@ -22,12 +23,14 @@ from shared.schemas.kb import (
     ScoutRecord,
     ScoutRunReport,
 )
+from shared.schemas.runs import DownstreamAttempt
 
 STOP_CODES = {"rate_limited", "quota_exhausted", "robots_disallowed", "destination_blocked"}
 
 
 class ToolError(Exception):
-    def __init__(self, code: str) -> None:
+    def __init__(self, code: str, attempts: list[DownstreamAttempt] | None = None) -> None:
+        self.attempts = attempts or []
         super().__init__(code)
         self.code = code
 
@@ -61,7 +64,7 @@ class HttpToolClient:
                 code = str(response.json()["error"]["code"])
             except (ValueError, KeyError, TypeError):
                 code = f"tools_status_{response.status_code}"
-            raise ToolError(code)
+            raise ToolError(code, reported_attempts(response.headers))
         return FetchResponse.model_validate_json(response.content)
 
 
@@ -77,7 +80,7 @@ class InProcessToolClient:
         try:
             return await self._fetch(request)
         except FetchError as exc:
-            raise ToolError(exc.code) from exc
+            raise ToolError(exc.code, exc.attempts) from exc
 
 
 class HttpKbSink:
@@ -143,21 +146,29 @@ async def run_scout(
     cursor: Cursor | None = None,
     max_records: int = 100,
     trigger: Literal["scheduled", "on_demand"] = "scheduled",
+    page_limit: int | None = None,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> ScoutRunReport:
     cursor = cursor or Cursor()
     started = now()
     requests = fetched = rejected = 0
     errors: list[str] = []
+    attempts: list[DownstreamAttempt] = []
     records: dict[str, ScoutRecord] = {}  # keyed by source id: repeated pages never inflate
     for request in scout.requests(cursor):
-        if len(records) >= max_records:
+        if len(records) >= max_records or (page_limit is not None and requests >= page_limit):
             break
         requests += 1
         try:
+            if page_limit is not None:
+                request = request.model_copy(update={"max_attempts": 1})
             response = await tools.fetch(request)
+            if trigger == "on_demand":
+                attempts.extend(response.attempts)
             items = scout.items(response.data)
         except ToolError as exc:
+            if trigger == "on_demand":
+                attempts.extend(exc.attempts)
             errors.append(f"{request.endpoint}: {exc.code}")
             if exc.code in STOP_CODES or exc.code == "tools_unavailable":
                 break
@@ -200,6 +211,7 @@ async def run_scout(
         rejected=rejected,
         errors=errors[:50],
         ingestion=ingestion,
+        page_attempts=attempts,
     )
 
 

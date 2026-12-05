@@ -145,3 +145,9 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 - Extended the existing trace records with parent linkage, timings, outcomes, accurate retry counts, configuration and scoring versions, citation IDs and observed usage. The existing internal write route retains its default acknowledgement. Historical v1 records remain readable.
 - Offline checks passed: Ruff lint and formatting, strict mypy (150 source files), and pytest (502 passed, two datastore integration modules skipped because their URLs were unset).
 - Replay, downstream attempt traces, comprehensive budgets, evaluation, drift and dashboards remain open. Batch 4A/4B deployment integration is separate. [Handoff and verification](handoff/batch-6a.md).
+
+## Batch 6A.2 - AgenticOps APIs, metrics and budgets - 2026-12-05
+
+- Added owner-scoped run listing, paged traces and measured-only metrics through M1 and M2. Persisted dependency, model and tool attempts with failed/retried/timed-out outcomes.
+- Added pre-dispatch reservations for supported calls, steps, scout pages and completion tokens. Managed paid inference stays blocked while its cost cannot be bounded before dispatch.
+- Ruff lint and format, strict mypy (154 files) and offline pytest passed (509 passed, 2 datastore integration skips). [API examples, verification and remaining work](handoff/batch-6a.md#batch-6a2-api-and-usage-handoff).

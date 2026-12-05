@@ -16,6 +16,7 @@ from services.orchestrator.ports import (
     RunStore,
     ScorerIdentity,
     ScoringCache,
+    StepBudget,
     ValidationAgent,
     VerdictClient,
 )
@@ -200,6 +201,14 @@ def build_orchestrator_container(
                 backoff_seconds=settings.retry_backoff_seconds,
             ),
             cache_ttl_seconds=settings.cache_ttl_seconds,
+            completion_tokens_per_attempt=settings.completion_tokens_per_attempt,
+        ),
+        budget=StepBudget(
+            max_steps=settings.max_run_steps,
+            max_calls=settings.max_run_calls,
+            max_pages=settings.max_run_pages,
+            max_tokens=settings.max_run_completion_tokens,
+            max_cost_usd=settings.max_run_cost_usd,
         ),
         scorer_identity=scorer_identity,
     )

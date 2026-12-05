@@ -557,7 +557,7 @@ async def compat_check(client: TeacherClient, settings: Settings) -> dict[str, A
     """One call on the synthetic request: does the provider return a draft that passes?"""
     request = synthetic_request()
     reply = await client.complete(
-        render(request, settings.prompt_version),
+        _with_hint(render(request, settings.prompt_version)),
         json_schema(request, settings.prompt_version),
         settings.max_output_tokens,
     )

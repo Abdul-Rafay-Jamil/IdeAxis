@@ -409,7 +409,11 @@ def test_the_compatibility_check_uses_an_invented_request_and_reports_without_te
     good = {"abstain": False, "score": 3.0, "confidence": 0.5, "basis": "evidence",
             "evidence_ids": ["card_t1#c0"],
             "reason": "card_t1#c0 hints at a small need."}  # fmt: skip
-    ok = asyncio.run(compat_check(Scripted(reply(good)), Settings()))
+    client = Scripted(reply(good))
+    ok = asyncio.run(compat_check(client, Settings()))
+    from scripts.m10t_teacher import TEACHER_HINT
+
+    assert client.calls[0][-1]["content"].endswith(TEACHER_HINT)  # the check sends the hint too
     assert ok["passes_all_checks"] and ok["valid_json"] and not ok["empty_reply"]
     empty = asyncio.run(compat_check(Scripted(reply("")), Settings()))
     assert (

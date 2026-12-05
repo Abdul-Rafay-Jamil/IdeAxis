@@ -42,7 +42,7 @@ class HostedConfig:
     timeout_seconds: float = 60.0
     # Reasoning models (decision D6). A reasoning model can spend the whole budget on hidden
     # reasoning and return nothing, so the effort is pinned low and the cap is raised.
-    reasoning_effort: str | None = None  # "low", "medium" or "high"; None sends nothing
+    reasoning_effort: str | None = None  # low/medium/high, none/default (Qwen); None: nothing
     token_param: str = "max_tokens"  # some providers want "max_completion_tokens"
     strict_schema: bool = True
 

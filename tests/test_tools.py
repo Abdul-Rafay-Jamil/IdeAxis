@@ -368,3 +368,16 @@ def test_fetch_errors_map_to_structured_responses() -> None:
     assert response.status_code == 429
     assert response.json() == {"error": {"code": "rate_limited"}}
     assert response.headers["Retry-After"] == "7"
+
+
+def test_qwen_reasoning_values_are_accepted_for_the_hosted_route() -> None:
+    from services.tools.main import ToolSettings
+
+    for value in ("none", "default", "low"):
+        assert (
+            ToolSettings(
+                internal_token="t" * 40,
+                inference_reasoning_effort=value,  # type: ignore[arg-type]
+            ).inference_reasoning_effort
+            == value
+        )

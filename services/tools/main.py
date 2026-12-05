@@ -41,7 +41,7 @@ class ToolSettings(ServiceSettings):
     inference_price_out_per_mtok: float = Field(default=0.0, ge=0, le=1000)
     inference_daily_requests: int = Field(default=200, ge=1, le=100_000)
     inference_max_tokens: int = Field(default=600, ge=16, le=8192)
-    inference_reasoning_effort: Literal["low", "medium", "high"] | None = None
+    inference_reasoning_effort: Literal["none", "default", "low", "medium", "high"] | None = None
     inference_token_param: Literal["max_tokens", "max_completion_tokens"] = "max_tokens"
     inference_strict_schema: bool = True
     inference_timeout_seconds: float = Field(default=60.0, gt=0, le=300)

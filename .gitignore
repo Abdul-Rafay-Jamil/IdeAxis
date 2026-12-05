@@ -48,5 +48,7 @@ build/
 /local-data/
 /eval/results/
 /evidence/local/
+/delivery-results/
+/.jenkins-home/
 *.sqlite
 *.sqlite-journal

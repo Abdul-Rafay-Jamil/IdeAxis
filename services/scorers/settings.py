@@ -1,6 +1,7 @@
 """M9 configuration. Variables use the ``IDEAXIS_SCORERS_`` prefix."""
 
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import SettingsConfigDict
@@ -21,6 +22,8 @@ class ScorerSettings(ServiceSettings):
     max_evidence: int = Field(default=10, ge=1, le=12)
     quote_chars: int = Field(default=600, ge=100, le=700)
     allow_fallback: bool = True
+    # Must equal M10's prompt version. v3 lets feasibility rest on the profile (decision D1).
+    prompt_version: Literal["m10-prompt@v2", "m10-prompt@v3"] = "m10-prompt@v2"
 
     @field_validator("internal_token")
     @classmethod

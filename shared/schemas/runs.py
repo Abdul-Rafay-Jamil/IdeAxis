@@ -21,6 +21,7 @@ from shared.schemas.verdict import Verdict
 class Workflow(StrEnum):
     DISCOVER = "discover"
     VALIDATE = "validate"
+    CHALLENGE = "challenge"
 
 
 class RunState(StrEnum):
@@ -69,9 +70,14 @@ class TraceRecord(V1Contract):
     ts: AwareDatetime
 
 
+class TraceList(V1Contract):
+    items: list[TraceRecord]
+
+
 class RankedIdea(Contract):
     idea_id: Identifier
     title: Text
+    debate_idea_id: Identifier | None = None
     reason: Text
     verdict: Verdict
 
@@ -98,6 +104,11 @@ class RunStatus(V1Contract):
                 raise ValueError("successful Validate runs require a verdict only")
             if self.verdict.run_id != self.run_id:
                 raise ValueError("Validate verdict must belong to the run")
+        elif self.workflow == Workflow.CHALLENGE:
+            if self.ranked_ideas is not None or (
+                self.verdict is not None and self.verdict.run_id != self.run_id
+            ):
+                raise ValueError("a challenge can carry only its own revised verdict")
         elif self.ranked_ideas is None or self.verdict is not None:
             raise ValueError("successful Discover runs require a ranked list only")
         elif any(idea.idea_id != idea.verdict.idea_id for idea in self.ranked_ideas):

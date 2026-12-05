@@ -228,6 +228,34 @@ services:
     depends_on:
       model:
         condition: service_healthy
+  # Batch 6A discovery services. Start with: docker compose --profile app --profile discovery up
+  # M7 reads the M6 snapshot directory read-only; M8 needs no model (roles=deterministic) and
+  # reaches a hosted model only through M5 when IDEAXIS_IDEATION_ROLES=hosted.
+  analyst:
+    <<: *service
+    image: ideaxis/analyst:${IDEAXIS_IMAGE_TAG:-foundation}
+    profiles: [discovery]
+    build:
+      context: .
+      dockerfile: services/analyst/Dockerfile
+    environment:
+      IDEAXIS_ANALYST_LOG_LEVEL: ${IDEAXIS_ANALYST_LOG_LEVEL:-INFO}
+      IDEAXIS_ANALYST_INTERNAL_TOKEN: ${IDEAXIS_INTERNAL_TOKEN:-}
+      IDEAXIS_ANALYST_SNAPSHOT_DIR: /snapshot
+    volumes:
+      - ${IDEAXIS_SNAPSHOT_DIR:-./.snapshot-absent}:/snapshot:ro
+  ideation:
+    <<: *service
+    image: ideaxis/ideation:${IDEAXIS_IMAGE_TAG:-foundation}
+    profiles: [discovery]
+    build:
+      context: .
+      dockerfile: services/ideation/Dockerfile
+    environment:
+      IDEAXIS_IDEATION_LOG_LEVEL: ${IDEAXIS_IDEATION_LOG_LEVEL:-INFO}
+      IDEAXIS_IDEATION_INTERNAL_TOKEN: ${IDEAXIS_INTERNAL_TOKEN:-}
+      IDEAXIS_IDEATION_ROLES: ${IDEAXIS_IDEATION_ROLES:-deterministic}
+      IDEAXIS_IDEATION_TOOLS_URL: http://tools:8000
   model:
     <<: *service
     image: ideaxis/model:${IDEAXIS_IMAGE_TAG:-foundation}

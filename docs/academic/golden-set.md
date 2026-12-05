@@ -4,6 +4,58 @@
 (`scripts/golden_set.py`, tested in `tests/test_human_labels.py`). **No case has been written and no
 human judgment exists.** Both developers are needed from step 1.
 
+## Case selection and freeze (2026-12-05)
+
+The 24 cases in [`eval/golden/cases.json`](../../eval/golden/cases.json) were **drafted by ChatGPT** and then
+revised once by Claude Code (the `source` field of each case says which; the original draft is kept privately).
+**They were selected with knowledge-base coverage in mind.** An idea whose topic the local knowledge base does not
+cover retrieves nothing, and M11's evidence gate (3 independent sources on 2 platforms) runs before every other gate,
+so a case meant to be a GO, PIVOT or NO-GO would end as INSUFFICIENT EVIDENCE. Ten cases were therefore replaced or
+reworded, topics were tried once against the real retrieval, and the choice was made for relevance of the retrieved
+items, not only for the count. Nothing was injected into the knowledge base, no threshold was changed and no
+retrieval result was edited. This means the **set is biased towards topics the knowledge base covers**; the report
+should say so. The intended verdicts are coverage targets, not labels, and the freeze hashes are in the private
+`golden-freeze.json`.
+
+## Approved reference verdicts (2026-12-05)
+
+**Provisional human-reviewed reference verdicts, not independently established ground truth.** Both developers
+approved all 24 final verdicts, which are in [`eval/golden/labels.json`](../../eval/golden/labels.json) (reasoning,
+no evidence excerpts). The split and kinds are those of the frozen cases and were not changed.
+
+- **What was labelled.** Each developer labelled all 24 cases on the frozen sheets (hashes verified: `cases.json`
+  `c2295bd0ee70`, `evidence.json` `e0042c311569`, sheets `eece692c5a72`). Both sheets say `labelled_blind: no`, and
+  Rafay's sheet carries notes that refer to Momin's labels. **The reviews were not independent or blind.**
+- **Original judgments are kept** in `labels.json` next to the approved verdict. They disagree on 8 of 24 cases
+  (g01, g05, g06, g12, g14, g17, g18, g24).
+- **The reconciliation was AI-assisted.** Momin selected the verdicts with an AI assistant and reported Rafay's
+  approval in chat. The approved file records `APPROVED` for all 24 rows with the comment *no separate signed
+  approval supplied*. Every row carries the provenance *AI-assisted reconciliation; reviews not independent*.
+  Treat Rafay's approval as reported, not as a signed record.
+- **Agreement, recomputed from the two sheets** (`scripts.golden_set merge`, checked by hand): verdict agreement
+  16 of 24 = 0.667, Cohen's kappa 0.534. Because the labels are non-blind these are **concordance, not inter-reviewer
+  reliability**, and the tool prints `reliability: null`. Against the approved verdicts, Momin matches 18 of 24 and
+  Rafay 22 of 24. Those two figures describe how the final choice leaned, and say nothing about accuracy.
+- **Reference distribution:** 6 GO, 4 PIVOT, 10 NO-GO, 4 INSUFFICIENT EVIDENCE. Each split has 3 GO, 2 PIVOT,
+  5 NO-GO and 2 INSUFFICIENT EVIDENCE. The plan intended 3 PIVOT and 4 NO-GO per split, so the approved set
+  has fewer PIVOT cases than planned. The intended verdicts were coverage targets, not labels.
+- **g02 and g14 are approved human judgment overrides** (retained by Momin's decision of 2026-12-05). Rafay's recorded scores give weighted scores of **69.0 (g02)** and **67.5 (g14)**, both
+  startup cases and below the current GO threshold `T_go` of 70, with no floor breach, so M11 would call them
+  PIVOT. The approved verdict is GO for both: g02 is a deliberate borderline slot, and g14 was chosen on the
+  niche family-facing features. Both are flagged `human_override` in `labels.json`. The thresholds, the verdicts
+  and the frozen cases were not changed.
+- **Weighted-score check** (`python -m scripts.golden_set scores eval/golden/labels.json --reviewer rafay`): only
+  Rafay recorded dimension scores (22 cases; g11 and g23 have none). The score-implied verdict matches the approved
+  one on 18 of 22. The four others are g02 and g14 (the overrides above), and g09 and g21 (duplicate-gate NO-GOs, 51.5 and 50.0, which a hard
+  gate settles whatever the score). g06 (49.5) and g18 (48.0) sit just below `T_no`, and their NO-GO matches.
+  These are one reviewer's scores, not reconciled ones.
+- **Use.** Do not tune the model or the thresholds on the holdout cases. Tuning cases may be used for threshold work
+  ([verdict calibration](verdict-calibration.md)). The case `source` strings still say *review pending*, because
+  `cases.json` is frozen; this section is the record of the review.
+- **Training protection.** No training dataset exists yet. `python -m scripts.golden_set exclusion` produces the
+  file for `m10t_dataset split --golden`, and a test builds examples from all 24 golden ideas and checks that none
+  survives the split.
+
 ## What the requirements actually say
 
 | Source | Requirement |

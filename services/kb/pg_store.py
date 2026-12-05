@@ -18,10 +18,18 @@ from services.kb.store import (
     ChunkView,
     Ranked,
     SourceRow,
+    analysis_card,
     build_coverage,
     terms,
 )
-from shared.schemas.kb import Coverage, IngestionReport, SearchFilters, Source
+from shared.schemas.kb import (
+    MAX_CARD_MENTIONS,
+    AnalysisCard,
+    Coverage,
+    IngestionReport,
+    SearchFilters,
+    Source,
+)
 
 CARD_COLUMNS = (
     "c.id, c.name, c.summaries, c.tags, c.niche_tags, c.sources, c.primary_source, "
@@ -125,6 +133,24 @@ class PgKnowledgeStore:
                 text(f"SELECT {CARD_COLUMNS} FROM kb.cards c WHERE c.id = :id"), {"id": card_id}
             ).first()
         return _card(row) if row else None
+
+    def analysis_cards(self, limit: int) -> list[AnalysisCard]:
+        sql = text(f"""
+            SELECT {CARD_COLUMNS}, first_chunk.id AS citation, ARRAY(
+                SELECT (s.published_at AT TIME ZONE 'UTC')::date FROM kb.card_sources s
+                WHERE s.card_id = c.id AND s.published_at IS NOT NULL
+                ORDER BY s.published_at LIMIT :mentions
+            ) AS dates
+            FROM kb.cards c JOIN LATERAL (
+                SELECT ch.id FROM kb.chunks ch WHERE ch.card_id = c.id ORDER BY ch.idx LIMIT 1
+            ) first_chunk ON true
+            ORDER BY c.id LIMIT :limit
+        """)
+        with self._engine.connect() as conn:
+            return [
+                analysis_card(_card(row), row.citation, row.dates)
+                for row in conn.execute(sql, {"limit": limit, "mentions": MAX_CARD_MENTIONS + 1})
+            ]
 
     def has_source(self, source_record_id: str) -> bool:
         with self._engine.connect() as conn:

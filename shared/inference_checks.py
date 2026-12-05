@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pydantic import ValidationError
 
 from shared.schemas.inference import Extra, ModelJudgment, ModelScoreRequest
+from shared.schemas.verdict import PROFILE_CONFIDENCE_CAP, Dimension
 
 MAX_OUTPUT_CHARS = 4000
 _CITATION = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}#c(?:0|[1-9][0-9]*)")
@@ -44,8 +45,15 @@ def parse_output(text: str) -> Parsed:
         return Parsed(None, problems, True)
 
 
-def check_judgment(judgment: ModelJudgment, request: ModelScoreRequest) -> list[str]:
-    """Problems that make a judgment unusable for this request. Empty means it passes."""
+def check_judgment(
+    judgment: ModelJudgment, request: ModelScoreRequest, *, allow_profile_basis: bool = False
+) -> list[str]:
+    """Problems that make a judgment unusable for this request. Empty means it passes.
+
+    ``allow_profile_basis`` is true only under prompt v3. It lets a feasibility judgment rest
+    on the student profile alone (``basis == "profile"``) with no evidence id. Every other
+    dimension, and every judgment under v2, keeps the strict evidence rules.
+    """
     problems: list[str] = []
     supplied = {item.evidence_id for item in request.evidence}
     cited = judgment.evidence_ids
@@ -65,10 +73,14 @@ def check_judgment(judgment: ModelJudgment, request: ModelScoreRequest) -> list[
             problems.append("a score needs both score and confidence")
         elif (judgment.score * 2) % 1 != 0:
             problems.append("score must be a multiple of 0.5")
-        if not supplied:
+        if judgment.basis == "profile":
+            problems.extend(_profile_problems(judgment, request, allow_profile_basis))
+        elif not supplied:
             problems.append("scored without any supplied evidence; must abstain")
         elif not cited:
             problems.append("a score must cite at least one evidence id")
+    if judgment.basis == "profile" and judgment.abstain:
+        problems.append("an abstention has no basis; basis must be evidence")
     extras = set(request.extras)
     if Extra.BUILD_HOURS in extras and judgment.estimated_build_hours is None:
         problems.append("estimated_build_hours is required for this dimension")
@@ -77,6 +89,22 @@ def check_judgment(judgment: ModelJudgment, request: ModelScoreRequest) -> list[
             problems.append("a named legal or safety blocker requires a risk score of 1 or less")
     if Extra.DUPLICATE in extras and judgment.duplicate_product is not None:
         problems.extend(_duplicate_problems(judgment, request))
+    return problems
+
+
+def _profile_problems(
+    judgment: ModelJudgment, request: ModelScoreRequest, allowed: bool
+) -> list[str]:
+    """A score taken from the student profile: feasibility only, uncertain, no external id."""
+    if not allowed:
+        return ["a profile-based score is not allowed by this prompt version"]
+    problems = []
+    if request.dimension is not Dimension.FEASIBILITY:
+        problems.append("only feasibility may be scored from the profile")
+    if judgment.evidence_ids:
+        problems.append("a profile-based score cites no evidence id")
+    if judgment.confidence is not None and judgment.confidence > PROFILE_CONFIDENCE_CAP:
+        problems.append(f"a profile-based score has confidence at most {PROFILE_CONFIDENCE_CAP}")
     return problems
 
 

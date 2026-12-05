@@ -117,6 +117,7 @@ def assign_splits(
     golden_ids: set[str],
     golden_texts: set[str],
     threshold: float = NEAR_DUPLICATE,
+    test_share: float = 0.0,
 ) -> tuple[list[TrainingExample], int]:
     """Deterministic split by idea text, after dropping every protected idea and its variants.
 
@@ -126,8 +127,8 @@ def assign_splits(
     idea whose text matches another's, share a split, so dev ideas are never seen in training.
     Returns the kept examples and the number excluded.
     """
-    if not 0 < dev_share < 1:
-        raise ValueError("dev_share must be between 0 and 1")
+    if not 0 < dev_share < 1 or not 0 <= test_share < 1 or dev_share + test_share >= 1:
+        raise ValueError("dev_share and test_share must be shares whose sum is below 1")
     golden_prints = {fingerprint(t) for t in golden_texts}
     kept: list[TrainingExample] = []
     excluded = 0
@@ -142,9 +143,41 @@ def assign_splits(
             excluded += 1
             continue
         bucket = int(hashlib.sha256(key.encode()).hexdigest()[:8], 16) / 0xFFFFFFFF
-        split: Split = "dev" if bucket < dev_share else "train"
+        # One bucket per idea text, so every dimension of an idea shares a split and the three
+        # splits cannot share an idea.
+        split: Split = (
+            "dev" if bucket < dev_share else "test" if bucket < dev_share + test_share else "train"
+        )
         kept.append(example.model_copy(update={"split": split}))
     return kept, excluded
+
+
+def leakage(
+    examples: Sequence[TrainingExample],
+    protected_ids: set[str],
+    protected_texts: set[str],
+    threshold: float = NEAR_DUPLICATE,
+) -> list[dict[str, Any]]:
+    """Examples whose idea is a protected one or a close variant of one. Must be empty.
+
+    Run on the final train, validation and test files as an independent check on ``split``.
+    """
+    prints = {fingerprint(t) for t in protected_texts}
+    found: dict[str, dict[str, Any]] = {}
+    for e in examples:
+        text = e.request.idea_text
+        best = max((similarity(text, t) for t in protected_texts), default=0.0)
+        if e.idea_id in protected_ids or fingerprint(text) in prints or best >= threshold:
+            found.setdefault(e.idea_id, {"idea_id": e.idea_id, "similarity": round(best, 3)})
+    return sorted(found.values(), key=lambda row: str(row["idea_id"]))
+
+
+def divide_rows(
+    rows: Sequence[dict[str, str]], reviewers: Sequence[str]
+) -> dict[str, list[dict[str, str]]]:
+    """Share review rows between reviewers without overlap, alternating so each gets a spread
+    of dimensions. The reviewer columns stay blank: a person fills them in."""
+    return {name: list(rows[i :: len(reviewers)]) for i, name in enumerate(reviewers)}
 
 
 def coverage(examples: Sequence[TrainingExample]) -> dict[str, Any]:
@@ -268,12 +301,12 @@ def assistant_text(example: TrainingExample) -> str:
     """The target exactly as M10 asks the model to write it: schema fields, schema order."""
     target = strip_unrequested(example.target, example.request)
     values = target.model_dump(mode="json")
-    order = json_schema(example.request)["properties"]
+    order = json_schema(example.request, example.prompt_version)["properties"]
     return json.dumps({name: values.get(name) for name in order}, ensure_ascii=False)
 
 
 def chat_record(example: TrainingExample) -> dict[str, Any]:
-    messages = render(example.request)
+    messages = render(example.request, example.prompt_version)
     messages.append({"role": "assistant", "content": assistant_text(example)})
     return {"messages": messages, "example_id": example.example_id, "origin": example.origin}
 
@@ -351,6 +384,8 @@ def apply_review(
         if not reviewer or not decision:
             outcome["left_unreviewed"] += 1
             continue
+        if row.get("example_id") not in by_id:
+            raise ValueError(f"review row names an unknown example: {row.get('example_id')!r}")
         example = by_id[row["example_id"]]
         errors = row.get("errors_found", "").strip()
         parts = (f"errors: {errors}" if errors else "", row.get("note", "").strip())
@@ -371,6 +406,9 @@ def apply_review(
                 score=_optional_float(row["corrected_score"]),
                 confidence=_optional_float(row["corrected_confidence"]),
                 evidence_ids=row["corrected_evidence_ids"].split(),
+                # A correction keeps how the score rests (evidence or profile). A reviewer who
+                # changes it rejects the draft instead.
+                basis="evidence" if abstain else example.target.basis,
                 reason=row["corrected_reason"].strip(),
                 estimated_build_hours=example.target.estimated_build_hours,
                 legal_or_safety_blocker=example.target.legal_or_safety_blocker,
@@ -423,24 +461,45 @@ def main(argv: Sequence[str] | None = None) -> None:
         help="other protected ideas, e.g. eval/m10/dev-ideas.json (repeatable)",
     )
     p.add_argument("--similarity", type=float, default=NEAR_DUPLICATE)
-    p.add_argument("--dev-share", type=float, default=0.2)
+    p.add_argument("--dev-share", type=float, default=0.2, help="validation share")
+    p.add_argument("--test-share", type=float, default=0.0, help="held-out test share")
     p.add_argument("--out", type=Path, required=True)
     p = sub.add_parser("export")
     p.add_argument("examples", type=Path)
-    p.add_argument("--split", choices=["train", "dev"], required=True)
+    p.add_argument("--split", choices=["train", "dev", "test"], required=True)
     p.add_argument("--origins", default="teacher_draft,human_checked,human_written")
     p.add_argument("--out", type=Path, required=True)
     p = sub.add_parser("review-sheet")
     p.add_argument("examples", type=Path)
     p.add_argument("--count", type=int, default=60)
     p.add_argument("--seed", type=int, default=5)
+    p.add_argument("--between", nargs="+", metavar="NAME", help="write one sheet per reviewer")
     p.add_argument("--out", type=Path, required=True)
+    p = sub.add_parser("verify-clean", help="fail if any example is a protected idea")
+    p.add_argument("examples", type=Path, nargs="+")
+    p.add_argument("--golden", type=Path, required=True)
+    p.add_argument("--exclude", type=Path, action="append", default=[])
+    p.add_argument("--similarity", type=float, default=NEAR_DUPLICATE)
+    p.add_argument("--out", type=Path, help="also write the report here (outside Git)")
     p = sub.add_parser("apply-review")
     p.add_argument("examples", type=Path)
-    p.add_argument("sheet", type=Path)
+    p.add_argument("sheet", type=Path, nargs="+")
     p.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
 
+    if args.command == "verify-clean":
+        p_ids, p_texts = protected_ideas(json.loads(args.golden.read_text(encoding="utf-8")))
+        for path in args.exclude:
+            more_ids, more_texts = protected_ideas(json.loads(path.read_text(encoding="utf-8")))
+            p_ids, p_texts = p_ids | more_ids, p_texts | more_texts
+        leaks = {p.name: leakage(load(p), p_ids, p_texts, args.similarity) for p in args.examples}
+        text = json.dumps({"protected_texts": len(p_texts), "leaks": leaks}, indent=2)
+        print(text)
+        if args.out:
+            outside_repo(args.out).write_text(text, encoding="utf-8")
+        if any(leaks.values()):
+            raise SystemExit("protected ideas found in the training files")
+        return
     examples = load(args.examples)
     if args.command == "coverage":
         report = coverage(examples)
@@ -459,7 +518,9 @@ def main(argv: Sequence[str] | None = None) -> None:
             more_ids, more_texts = protected_ideas(json.loads(path.read_text(encoding="utf-8")))
             ids |= more_ids
             texts |= more_texts
-        kept, excluded = assign_splits(examples, args.dev_share, ids, texts, args.similarity)
+        kept, excluded = assign_splits(
+            examples, args.dev_share, ids, texts, args.similarity, args.test_share
+        )
         out.write_text(dump(kept), encoding="utf-8")
         report = {
             "golden_set": "given" if args.golden else "none exists yet",
@@ -475,14 +536,19 @@ def main(argv: Sequence[str] | None = None) -> None:
         print(f"{len(records)} chat records -> {out}")
     elif args.command == "review-sheet":
         rows = review_rows(examples, args.count, args.seed)
-        with out.open("w", encoding="utf-8", newline="") as handle:
-            writer = csv.DictWriter(handle, fieldnames=REVIEW_COLUMNS)
-            writer.writeheader()
-            writer.writerows(rows)
-        print(f"{len(rows)} drafts to review -> {out}")
+        shares = divide_rows(rows, args.between) if args.between else {"": rows}
+        for name, share in shares.items():
+            target = out.with_name(f"{out.stem}-{name}{out.suffix}") if name else out
+            with target.open("w", encoding="utf-8", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=REVIEW_COLUMNS)
+                writer.writeheader()
+                writer.writerows(share)
+            print(f"{len(share)} drafts to review -> {target}")
     else:
-        with args.sheet.open(encoding="utf-8", newline="") as handle:
-            rows = list(csv.DictReader(handle))
+        rows = []
+        for sheet in args.sheet:
+            with sheet.open(encoding="utf-8", newline="") as handle:
+                rows += list(csv.DictReader(handle))
         updated, outcome = apply_review(examples, rows, datetime.now(UTC))
         out.write_text(dump(updated), encoding="utf-8")
         print(json.dumps(dict(outcome)))

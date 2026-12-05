@@ -37,6 +37,7 @@ from services.verdict.main import create_app as verdict_app
 from services.verdict.rules import VerdictSettings
 from shared.internal import HEADER
 from shared.internal_client import InternalClient
+from shared.schemas.critic import EvaluationContext
 from shared.schemas.internal import RunRecord
 from shared.schemas.runs import ProgressKind, RunState, TraceRecord
 from shared.schemas.verdict import Verdict, VerdictRequest
@@ -91,13 +92,21 @@ class LocalRunStore:
 
     def idea_text(self, run_id: str) -> str | None:
         run = self._runs.get(run_id)
-        return self._ideas.version_text(run.idea_id, run.idea_version) if run else None
+        if run is None or run.idea_id is None or run.idea_version is None:
+            return None
+        return self._ideas.version_text(run.idea_id, run.idea_version)
 
     def transition(self, run_id: str, target: RunState, message: str) -> bool:
         return self._runs.transition(run_id, target, message)
 
-    def finish_succeeded(self, run_id: str, verdict: Verdict, message: str) -> bool:
-        return self._runs.finish_succeeded(run_id, verdict, message)
+    def finish_succeeded(
+        self,
+        run_id: str,
+        verdict: Verdict,
+        message: str,
+        evaluation: EvaluationContext | None = None,
+    ) -> bool:
+        return self._runs.finish_succeeded(run_id, verdict, message, evaluation)
 
     def finish_failed(self, run_id: str, error: str, message: str) -> bool:
         return self._runs.finish_failed(run_id, error, message)
@@ -221,6 +230,8 @@ def make_harness(tmp_path: Path) -> Iterator[Callable[..., Harness]]:
         scorer_identity: ScorerIdentity | None = None,
         verdict_client: VerdictClient | None = None,
         cache: Cache | None = None,
+        discovery_http: httpx2.AsyncClient | None = None,
+        critic_http: httpx2.AsyncClient | None = None,
         **overrides: Any,
     ) -> Harness:
         profile_over, orch_over, gateway_over = split_overrides(overrides)
@@ -259,6 +270,8 @@ def make_harness(tmp_path: Path) -> Iterator[Callable[..., Harness]]:
             evidence=evidence,
             agents=agents,
             scorer_identity=scorer_identity,
+            discovery_http=discovery_http,
+            critic_http=critic_http,
         )
         orch_http = stack.enter_context(TestClient(orchestrator_app(orch_settings, container=orch)))
 

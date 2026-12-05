@@ -99,12 +99,17 @@ class ScoringAgents:
         max_evidence: int = 10,
         quote_chars: int = 600,
         allow_fallback: bool = True,
+        local_model: ModelClient | None = None,
+        prompt_version: str = "m10-prompt@v2",
     ) -> None:
+        self._v3 = prompt_version == "m10-prompt@v3"
+        self._prompt_version = prompt_version
         self._rubrics = rubrics
         self._model = model
         self._max_evidence = max_evidence
         self._quote_chars = quote_chars
         self._allow_fallback = allow_fallback
+        self._local_model = local_model or model
 
     @property
     def rubrics_version(self) -> str:
@@ -112,8 +117,14 @@ class ScoringAgents:
 
     async def score(self, request: ScoringRequest) -> ScoringResponse:
         spec = AGENTS.get(request.agent)
-        if spec is None or tuple(request.dimensions) != spec.dimensions:
-            raise RequestMismatch("unknown agent or dimensions")
+        if spec is None:
+            raise RequestMismatch("unknown agent")
+        dimensions = tuple(request.dimensions)
+        selected = tuple(dimension for dimension in spec.dimensions if dimension in dimensions)
+        if dimensions != (
+            selected if request.selective and request.local_only else spec.dimensions
+        ):
+            raise RequestMismatch("invalid dimensions for this agent")
         if request.rubrics_version != self._rubrics.set_version:
             raise RequestMismatch("rubric set version mismatch")
         evidence = [item for item in request.evidence if not instruction_like(item.quote)]
@@ -122,7 +133,7 @@ class ScoringAgents:
         outcomes = await asyncio.gather(
             *(
                 self._dimension(request, spec, dimension, evidence, features)
-                for dimension in spec.dimensions
+                for dimension in dimensions
             )
         )
         responses = [o.response for o in outcomes if o.response is not None]
@@ -152,7 +163,11 @@ class ScoringAgents:
         features: dict[str, float],
     ) -> _Outcome:
         extras = spec.extras.get(dimension, ())
-        if not evidence and Extra.BUILD_HOURS not in extras:
+        # Evidence-dependent dimensions need evidence. Feasibility asks for build hours, and
+        # under v3 the risk agent may still name a plain legal or safety blocker, so those two
+        # reach the model without evidence (v2 sends only feasibility).
+        gate_fields = {Extra.BUILD_HOURS, Extra.BLOCKER} if self._v3 else {Extra.BUILD_HOURS}
+        if not evidence and not gate_fields & set(extras):
             return _Outcome(abstention=Abstention(dimension=dimension, reason=NO_EVIDENCE))
         rubric = self._rubrics.rubrics[dimension]
         selected = select(features, self._rubrics.features[dimension])
@@ -173,12 +188,15 @@ class ScoringAgents:
                 for item in evidence
             ],
             extras=list(extras),
-            allow_fallback=self._allow_fallback,
+            allow_fallback=self._allow_fallback and not request.local_only,
         )
-        response = await self._model.score(model_request)
+        model = self._local_model if request.local_only else self._model
+        response = await model.score(model_request)
         judgment = response.judgment
         # Defence in depth: M9 re-runs the deterministic checks on what M10 returned.
-        if check_judgment(judgment, model_request):
+        if self._v3 and response.prompt_version != self._prompt_version:
+            raise ModelOutputInvalid("M10 answered under a different prompt version than M9")
+        if check_judgment(judgment, model_request, allow_profile_basis=self._v3):
             raise ModelOutputInvalid("model output failed M9's checks")
         outcome = _Outcome(
             response=response,
@@ -195,6 +213,7 @@ class ScoringAgents:
             score=float(judgment.score),
             confidence=float(judgment.confidence),
             evidence_ids=list(judgment.evidence_ids),
+            basis=judgment.basis,
             features=selected,
             reason=judgment.reason,
             rubric_version=rubric.version,

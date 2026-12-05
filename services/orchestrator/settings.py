@@ -29,6 +29,13 @@ class OrchestratorSettings(ServiceSettings):
     # mock). M2's IDEAXIS_PROFILE_EVIDENCE_MODE must be "live" when this is "m6".
     evidence_provider: Literal["mock", "m6"] = "mock"
     kb_url: str = "http://kb:8000"
+    analyst_url: str = "http://analyst:8000"
+    ideation_url: str = "http://ideation:8000"
+    critic_url: str | None = None
+    critic_timeout_seconds: float = Field(default=12, gt=0, le=60)
+    challenge_timeout_seconds: float = Field(default=90, gt=0, le=3600)
+    discover_timeout_seconds: float = Field(default=120, gt=0, le=3600)
+    discover_stage_timeout_seconds: float = Field(default=25, gt=0, le=120)
     kb_timeout_seconds: float = Field(default=15.0, gt=0, le=60)
     # Empty disables on-demand scouting when the knowledge base returns too little evidence.
     scouts_url: str | None = None

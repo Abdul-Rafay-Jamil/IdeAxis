@@ -32,6 +32,8 @@ from shared.schemas.api import (
     RunView,
     ValidateRequest,
 )
+from shared.schemas.challenge import ClaimChallenge
+from shared.schemas.discovery import DiscoverRequest
 from shared.schemas.ideas import IdeaVersion, StudentProfile
 from shared.schemas.internal import RunRecord
 from shared.schemas.runs import ProgressEvent, RunState, RunStatus, Workflow
@@ -193,6 +195,62 @@ class ValidationService:
         )
         return Submission(run, version, created)
 
+    def discover(
+        self, user_id: str, request: DiscoverRequest, idempotency_key: str | None
+    ) -> RunRecord:
+        profile = self._profiles.get(user_id)
+        if profile is None:
+            raise ProfileRequired
+        fingerprint = hashlib.sha256(("discover:" + request.model_dump_json()).encode()).hexdigest()
+        run, _ = self._runs.create(
+            self._new_id("run"),
+            user_id,
+            None,
+            None,
+            profile,
+            "live",
+            idempotency_key,
+            fingerprint,
+            "Discovery queued.",
+            discover=request,
+        )
+        if run.request_fingerprint != fingerprint:
+            raise IdempotencyConflict
+        return run
+
+    def challenge(
+        self,
+        user_id: str,
+        idea_id: str,
+        request: ClaimChallenge,
+        key: str | None,
+    ) -> RunRecord:
+        fingerprint = hashlib.sha256(
+            f"challenge:{idea_id}:{request.model_dump_json()}".encode()
+        ).hexdigest()
+        if key is not None:
+            existing = self._runs.find_by_key(user_id, key)
+            if existing is not None:
+                if existing.request_fingerprint != fingerprint:
+                    raise IdempotencyConflict
+                return existing
+        base = self._runs.challenge_base(user_id, idea_id, request)
+        run, _ = self._runs.create(
+            self._new_id("run"),
+            user_id,
+            idea_id,
+            request.version,
+            base.baseline.profile,
+            "live",
+            key,
+            fingerprint,
+            "Claim challenge queued.",
+            challenge=request,
+        )
+        if run.request_fingerprint != fingerprint:
+            raise IdempotencyConflict
+        return run
+
 
 class ReadService:
     """Ownership-checked reads. Other users' resources are reported as not found."""
@@ -208,10 +266,28 @@ class ReadService:
         record = self._runs.get(run_id, user_id)
         if record is None:
             raise NotFound
-        verdict = self._runs.verdict(run_id) if record.status == RunState.SUCCEEDED else None
+        challenge = (
+            self._runs.challenge_result(run_id)
+            if record.workflow == Workflow.CHALLENGE and record.status == RunState.SUCCEEDED
+            else None
+        )
+        verdict = (
+            self._runs.verdict(run_id)
+            if record.workflow == Workflow.VALIDATE and record.status == RunState.SUCCEEDED
+            else challenge.verdict
+            if challenge
+            else None
+        )
+        context = self._runs.evaluation(run_id, verdict.idea_id) if verdict else None
+        discovery = (
+            self._runs.discovery(run_id)
+            if record.workflow == Workflow.DISCOVER and record.status == RunState.SUCCEEDED
+            else None
+        )
         status = RunStatus(
             run_id=record.id,
-            workflow=Workflow.VALIDATE,
+            workflow=record.workflow,
+            ranked_ideas=discovery.ranked_ideas if discovery else None,
             status=record.status,
             updated_at=record.updated_at,
             cost_usd=record.cost_usd,
@@ -226,7 +302,12 @@ class ReadService:
             idea_version=record.idea_version,
             profile_version=record.profile_version,
             evidence_mode=mode,
-            notice=notice_for(mode, self._scoring_mode, verdict),
+            notice=notice_for(mode, self._scoring_mode, verdict)
+            if record.workflow == Workflow.VALIDATE
+            else None,
+            discovery=discovery,
+            challenge=challenge,
+            reviews=context.reviews if context else [],
         )
 
     def authorize_run(self, user_id: str, run_id: str) -> RunRecord:
@@ -263,7 +344,12 @@ class ReadService:
         return IdeaVersionList(
             idea=idea,
             versions=[
-                IdeaVersionView(version=item.version, run_id=item.run_id, verdict=item.verdict)
+                IdeaVersionView(
+                    version=item.version,
+                    run_id=item.run_id,
+                    verdict=item.verdict,
+                    reviews=list(item.reviews),
+                )
                 for item in listings
             ],
         )

@@ -8,8 +8,6 @@ import asyncio
 import logging
 from typing import Protocol
 
-from services.orchestrator.workflow import ValidateWorkflow
-
 logger = logging.getLogger("ideaxis.gateway")
 
 
@@ -17,8 +15,12 @@ class RunDispatcher(Protocol):
     def submit(self, run_id: str) -> None: ...
 
 
+class RunExecutor(Protocol):
+    async def execute(self, run_id: str) -> None: ...
+
+
 class AsyncioDispatcher:
-    def __init__(self, workflow: ValidateWorkflow, max_concurrent: int = 2) -> None:
+    def __init__(self, workflow: RunExecutor, max_concurrent: int = 2) -> None:
         self._workflow = workflow
         self._max_concurrent = max_concurrent
         self._loop: asyncio.AbstractEventLoop | None = None

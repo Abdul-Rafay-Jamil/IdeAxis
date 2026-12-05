@@ -1,0 +1,23 @@
+{
+  "comment": "Knowledge-base cards that report a same-job product or project as discontinued, archived, no longer maintained or shut down. A training request whose evidence holds one of these AND at least two other items about the same job has mixed signals about demand and competition, and is tagged conflicting_evidence on demand_pain, competition and differentiation. Nothing is edited or injected: the evidence is exactly what retrieval returned. Cards are listed by id with a reason in our own words. Chosen by Claude Code on 2026-12-05 by reading the retrieved items; every use needs a human check at review time. A card deprecated only because a newer version replaced it is NOT listed (that is succession, not contradiction). Two further candidates (a trading showcase and a style-guide tool) were read and dropped because the other retrieved items were not the same job.",
+  "dimensions": [
+    "demand_pain",
+    "competition",
+    "differentiation"
+  ],
+  "min_other_items": 2,
+  "cards": [
+    {
+      "card_id": "card_49b191428a9b9fa4",
+      "reason": "an open headless-commerce platform whose maintainers say it was discontinued"
+    },
+    {
+      "card_id": "card_b22a88f163bab766",
+      "reason": "a React photo-sharing clone whose author says it is no longer maintained"
+    },
+    {
+      "card_id": "card_e2b19324752ed2b4",
+      "reason": "a hosted background-removal service reported as shut down, with a post about rebuilding it"
+    }
+  ]
+}

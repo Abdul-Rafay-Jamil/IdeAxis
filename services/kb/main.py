@@ -6,6 +6,7 @@ while readiness reports false until the model and the migrated schema are both a
 
 import asyncio
 import threading
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -20,8 +21,13 @@ from services.kb.store import KnowledgeStore
 from shared.http import ApiError, ErrorEnvelope, ServiceSettings, create_service
 from shared.internal import require_internal_token
 from shared.schemas.common import CitationId
+from shared.schemas.discovery import EvidenceBatch, EvidenceBatchRequest
+from shared.schemas.ideas import EvidenceItem
 from shared.schemas.kb import (
+    MAX_ANALYSIS_CARDS,
+    MAX_CARD_MENTIONS,
     SOURCES,
+    AnalysisCatalog,
     Coverage,
     IngestionReport,
     IngestRequest,
@@ -131,6 +137,34 @@ def create_app(
             )
         except EmbeddingMismatch as exc:
             raise ApiError(409, "embedding_model_mismatch") from exc
+
+    @app.get("/internal/analysis-cards", response_model=AnalysisCatalog, dependencies=auth)
+    def analysis_catalog() -> AnalysisCatalog:
+        cards = store.analysis_cards(MAX_ANALYSIS_CARDS + 1)
+        if len(cards) > MAX_ANALYSIS_CARDS or any(
+            len(card.mentions) > MAX_CARD_MENTIONS for card in cards
+        ):
+            raise ApiError(409, "analysis_catalog_limit")
+        return AnalysisCatalog(cards=cards)
+
+    @app.post("/internal/evidence-batch", response_model=EvidenceBatch, dependencies=auth)
+    def evidence_batch(request: EvidenceBatchRequest) -> EvidenceBatch:
+        now = datetime.now(UTC)
+        hits = [to_hit(view, 0.0, {}) for view in store.chunks(list(dict.fromkeys(request.ids)))]
+        return EvidenceBatch(
+            items=[
+                EvidenceItem(
+                    evidence_id=hit.evidence_id,
+                    card_id=hit.card_id,
+                    quote=hit.quote,
+                    url=hit.url,
+                    source=hit.source,
+                    retrieved_at=now,
+                    independent_source_id=hit.card_id,
+                )
+                for hit in hits
+            ]
+        )
 
     @app.get("/internal/coverage", response_model=Coverage, dependencies=auth)
     def coverage() -> Coverage:

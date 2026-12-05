@@ -163,6 +163,25 @@ class Coverage(Contract):
     embedding_model: VersionTag | None
 
 
+class AnalysisCard(Contract):
+    card_id: Identifier
+    evidence_id: CitationId
+    name: str
+    summary: str
+    tags: list[str]
+    taxonomy: list[str]
+    platforms: list[Source]
+    mentions: list[date]
+
+
+MAX_ANALYSIS_CARDS = 5000
+MAX_CARD_MENTIONS = 256
+
+
+class AnalysisCatalog(V1Contract):
+    cards: Annotated[list[AnalysisCard], Field(max_length=MAX_ANALYSIS_CARDS)]
+
+
 class SearchResponse(V1Contract):
     query: Text
     mode: RetrievalMode

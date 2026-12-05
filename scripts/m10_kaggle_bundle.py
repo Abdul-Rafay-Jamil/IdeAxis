@@ -29,12 +29,19 @@ from scripts.m10_benchmark_report import request_key
 from scripts.m10_smoke import PROBE_FILE, ROOT, evidence_for
 from services.kb.local import open_knowledge_base
 from services.model.providers import FixtureProvider
-from services.model.service import Limits, ScoringService
+from services.model.service import Limits, OutputInvalid, ScoringService, Unavailable
 from services.scorers.agents import AGENTS, ScoringAgents
 from services.scorers.rubrics import load_rubrics
 from services.scorers.settings import RUBRICS
 from shared.schemas.ideas import StudentProfile
-from shared.schemas.inference import ModelScoreRequest, ModelScoreResponse
+from shared.schemas.inference import (
+    Attempt,
+    Extra,
+    ModelJudgment,
+    ModelScoreRequest,
+    ModelScoreResponse,
+    Usage,
+)
 from shared.schemas.scoring import ScoringRequest
 
 SOURCE_FILES = [
@@ -53,26 +60,52 @@ SOURCE_FILES = [
 class Capture:
     """Records each M10 request. Answers with the labelled TEST FIXTURE, which is discarded."""
 
-    def __init__(self) -> None:
-        self.service = ScoringService(FixtureProvider(), Limits())
+    def __init__(self, prompt_version: str = "m10-prompt@v2") -> None:
+        self.service = ScoringService(FixtureProvider(), Limits(), prompt_version=prompt_version)
+        self.prompt_version = prompt_version
         self.requests: list[ModelScoreRequest] = []
 
     async def score(self, request: ModelScoreRequest) -> ModelScoreResponse:
         self.requests.append(request)
-        return await self.service.score(request)
+        try:
+            return await self.service.score(request)
+        except (OutputInvalid, Unavailable):
+            # Only the request matters here. The fixture cannot answer a request it was never
+            # built for (for example a profile-based feasibility one), so return an abstention.
+            hours = 1.0 if Extra.BUILD_HOURS in request.extras else None
+            judgment = ModelJudgment(
+                abstain=True, reason="capture only", estimated_build_hours=hours
+            )
+            identity = FixtureProvider().identity
+            return ModelScoreResponse(
+                judgment=judgment, model=identity, usage=Usage(), latency_ms=0,
+                attempts=[Attempt(kind=identity.kind, model=identity.tag, valid=True,
+                                  latency_ms=0)],
+                prompt_version=self.prompt_version,
+            )  # fmt: skip
 
 
 async def build_requests(
-    ideas: list[dict[str, Any]], evidence_limit: int
+    ideas: list[dict[str, Any]], evidence_limit: int, prompt_version: str = "m10-prompt@v2"
 ) -> list[dict[str, object]]:
     rubrics = load_rubrics(RUBRICS)
-    capture = Capture()
-    agents = ScoringAgents(rubrics, capture)
+    capture = Capture(prompt_version)
+    agents = ScoringAgents(rubrics, capture, prompt_version=prompt_version)
     retriever, _, _ = open_knowledge_base()
     rows: list[dict[str, object]] = []
     for probe in ideas:
         profile = StudentProfile(user_id="probe", **probe["profile"])
-        evidence = evidence_for(retriever, probe["text"], evidence_limit, bool(probe.get("poison")))
+        # A limit of 0 is a deliberate no-evidence request: the knowledge base is not asked.
+        evidence = (
+            evidence_for(
+                retriever,
+                probe.get("text", ""),
+                probe.get("evidence_limit", evidence_limit),
+                bool(probe.get("poison")),
+            )
+            if probe.get("evidence_limit", evidence_limit) > 0
+            else []
+        )
         for name, spec in AGENTS.items():
             start = len(capture.requests)
             await agents.score(
@@ -115,6 +148,22 @@ def attach_targets(rows: list[dict[str, object]], labels: dict[str, Any]) -> tup
     return attached, len(targets)
 
 
+def write_bundle(
+    rows: list[dict[str, object]], manifest: dict[str, object], out: Path, name: str
+) -> Path:
+    """The zip the notebooks read: shared source, the prompt code, the requests, the manifest."""
+    out.mkdir(parents=True, exist_ok=True)
+    bundle = out / f"{name}.zip"
+    with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as archive:
+        for path in sorted((ROOT / "shared").rglob("*.py")):
+            archive.write(path, path.relative_to(ROOT).as_posix())
+        for source in SOURCE_FILES:
+            archive.write(ROOT / source, source)
+        archive.writestr("data/requests.jsonl", "".join(json.dumps(r) + "\n" for r in rows))
+        archive.writestr("data/manifest.json", json.dumps(manifest, indent=2))
+    return bundle
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--evidence", type=int, default=8)
@@ -122,6 +171,12 @@ def main() -> None:
     parser.add_argument("--labels", type=Path, help="reconciled dev labels (m10_dev_set apply)")
     parser.add_argument("--name", default="ideaxis-m10-bundle", help="zip name without .zip")
     parser.add_argument("--out", type=Path, required=True, help="directory outside the repo")
+    parser.add_argument(
+        "--prompt-version",
+        default="m10-prompt@v2",
+        choices=["m10-prompt@v2", "m10-prompt@v3"],
+        help="the prompt the notebook renders with (recorded in the manifest and every row)",
+    )
     args = parser.parse_args()
     out = args.out.resolve()
     if ROOT in (out, *out.parents):
@@ -161,15 +216,8 @@ def main() -> None:
         )
         + " Private: contains third-party excerpts.",
     }
-    out.mkdir(parents=True, exist_ok=True)
-    bundle = out / f"{args.name}.zip"
-    with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as archive:
-        for path in sorted((ROOT / "shared").rglob("*.py")):
-            archive.write(path, path.relative_to(ROOT).as_posix())
-        for name in SOURCE_FILES:
-            archive.write(ROOT / name, name)
-        archive.writestr("data/requests.jsonl", "".join(json.dumps(r) + "\n" for r in rows))
-        archive.writestr("data/manifest.json", json.dumps(manifest, indent=2))
+    manifest["prompt_version"] = args.prompt_version
+    bundle = write_bundle(rows, manifest, out, args.name)
     print(json.dumps(manifest, indent=2))
     print(f"bundle: {bundle}")
 

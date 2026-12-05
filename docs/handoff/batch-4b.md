@@ -2,7 +2,7 @@
 
 The local branch `feat/platform-real-services` starts from Batch 4A PR #10 at
 `64d528ed5a78bd5538c7216bc6b83f7b5eb236a6`. GitHub confirmed PR #10 was open at that SHA.
-Keep Batch 4B dependent on its peer review and merge. Review this branch against that base.
+PR #10 later merged as `36392f1`. The publication branch includes that merge; the PR diff contains the Batch 4B.1 changes.
 Batch 5B data generation and training can proceed separately.
 
 ## Delivery profiles
@@ -172,3 +172,13 @@ publish to GHCR, restore private data, deploy, test live Calico enforcement, cal
 provider or run a private/final evaluation. Earlier Batch 3A and 4A verification remains
 in their handoffs. First run the authorized images rehearsal after peer review, then
 rehearse bootstrap and rollback on the adequately sized target.
+
+## AgenticOps deployment dependency
+
+The Batch 6A AgenticOps overlay adds NetworkPolicies, report mounts, configuration, and
+evaluation and retention workloads outside the 4B.1 inventory. The current preflight
+requires the policies for the selected delivery profile, and rollout replaces complete
+pod templates. Deliver the 4B.1 profiles independently of the AgenticOps overlay until
+a follow-up extends the inventory, policy verification and rollout validation to cover
+the combined target. The Jenkins nightly path also needs the reviewed M13 artifact
+producer and compatible evaluation evidence before final release.

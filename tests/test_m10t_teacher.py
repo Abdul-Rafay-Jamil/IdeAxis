@@ -549,7 +549,9 @@ def test_teacher_only_hint_is_sent_but_validation_and_the_stored_prompt_are_unch
     assert summary.rejected == 1 and "mention a cited" in str(store2.results)  # still rejected
 
 
-def _through_m5(status: int, body: dict[str, Any], headers: dict[str, str] | None = None) -> str:
+def _error_through_m5(
+    status: int, body: dict[str, Any], headers: dict[str, str] | None = None
+) -> TeacherError:
     def upstream(req: httpx2.Request) -> httpx2.Response:
         return httpx2.Response(status, json=body, headers=headers or {})
 
@@ -566,7 +568,11 @@ def _through_m5(status: int, body: dict[str, Any], headers: dict[str, str] | Non
         asyncio.run(
             M5Client(http, INTERNAL_TOKEN).complete([{"role": "user", "content": "x"}], {}, 100)
         )
-    return excinfo.value.code
+    return excinfo.value
+
+
+def _through_m5(status: int, body: dict[str, Any], headers: dict[str, str] | None = None) -> str:
+    return _error_through_m5(status, body, headers).code
 
 
 def test_a_429_reports_the_limit_kind_and_numbers_but_not_the_organisation() -> None:
@@ -593,3 +599,37 @@ def test_a_rejected_generation_reports_its_shape_but_never_its_content() -> None
     code = _through_m5(400, {"error": {"code": "json_validate_failed", "failed_generation": valid}})
     assert "gen_json=valid" in code and "gen_keys=abstain|reason|score" in code
     assert "gen_other_keys=1" in code and "surprise" not in code and "SECRET" not in code
+
+
+def test_a_daily_limit_stops_the_run_but_a_per_minute_limit_only_waits() -> None:
+    daily = "Rate limit reached on tokens per day (TPD): Limit 200000, Used 199900, Requested 600."
+    minute = "Rate limit reached on tokens per minute (TPM): Limit 8000, Used 7000, Requested 2000."
+    assert _error_through_m5(429, {"error": {"message": daily}}).fatal is True
+    assert _error_through_m5(429, {"error": {"message": minute}}).fatal is False
+
+
+def test_json_object_mode_sends_no_schema_for_models_without_json_schema_support() -> None:
+    sent: list[dict[str, Any]] = []
+
+    def upstream(req: httpx2.Request) -> httpx2.Response:
+        sent.append(json.loads(req.content)["response_format"])
+        return httpx2.Response(200, json={"choices": [{"message": {"content": "{}"}}], "usage": {}})
+
+    async def public(_: str) -> list[str]:
+        return ["93.184.215.14"]
+
+    from shared.schemas.inference import HostedInferenceRequest
+
+    config = HostedConfig(
+        base_url="https://inference.example.com/v1", model="m", api_key="k",
+        response_format="json_object",
+    )  # fmt: skip
+    hosted = HostedInference(
+        httpx2.AsyncClient(transport=httpx2.MockTransport(upstream)), config, public
+    )
+    body = HostedInferenceRequest.model_validate(
+        {"messages": [{"role": "user", "content": "x"}], "max_tokens": 100,
+         "json_schema": {"type": "object"}}
+    )  # fmt: skip
+    asyncio.run(hosted.complete(body))
+    assert sent == [{"type": "json_object"}]

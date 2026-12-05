@@ -55,6 +55,9 @@ THIN_CONFIDENCE_CAP = 0.6
 POISON_MARK = "poison"
 
 
+_DAILY_LIMITS = ("rate_limited:TPD", "rate_limited:RPD", "quota_exhausted")
+
+
 class TeacherError(Exception):
     """A call failed. ``fatal`` stops the run; otherwise it is retried within the budget."""
 
@@ -114,7 +117,9 @@ class M5Client:
             raise TeacherError("unavailable") from exc
         if response.status_code == 429:
             wait = float(response.headers.get("Retry-After", "60") or 60)
-            raise TeacherError(_envelope_code(response), retry_after=wait)
+            code = _envelope_code(response)
+            # A daily limit (tokens or requests) will not clear within a retry: stop cleanly.
+            raise TeacherError(code, retry_after=wait, fatal=code.startswith(_DAILY_LIMITS))
         if response.status_code in (401, 403, 503):  # no key, disabled or blocked: do not loop
             code = f"refused_{response.status_code}:{_envelope_code(response)}"
             raise TeacherError(code, fatal=True)

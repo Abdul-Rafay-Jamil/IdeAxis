@@ -46,6 +46,8 @@ class HostedConfig:
     reasoning_effort: str | None = None  # low/medium/high, none/default (Qwen); None: nothing
     token_param: str = "max_tokens"  # some providers want "max_completion_tokens"
     strict_schema: bool = True
+    # "json_object" for models without json_schema support (Allam): valid JSON, no schema guarantee.
+    response_format: str = "json_schema"
 
     @property
     def host(self) -> str:
@@ -214,7 +216,9 @@ class HostedInference:
         }
         if config.reasoning_effort:
             body["reasoning_effort"] = config.reasoning_effort
-        if request.json_schema is not None:
+        if request.json_schema is not None and config.response_format == "json_object":
+            body["response_format"] = {"type": "json_object"}
+        elif request.json_schema is not None:
             body["response_format"] = {
                 "type": "json_schema",
                 "json_schema": {

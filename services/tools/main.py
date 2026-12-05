@@ -44,6 +44,7 @@ class ToolSettings(ServiceSettings):
     inference_reasoning_effort: Literal["none", "default", "low", "medium", "high"] | None = None
     inference_token_param: Literal["max_tokens", "max_completion_tokens"] = "max_tokens"
     inference_strict_schema: bool = True
+    inference_response_format: Literal["json_schema", "json_object"] = "json_schema"
     inference_timeout_seconds: float = Field(default=60.0, gt=0, le=300)
 
     @field_validator("internal_token")
@@ -74,6 +75,7 @@ class ToolSettings(ServiceSettings):
             reasoning_effort=self.inference_reasoning_effort,
             token_param=self.inference_token_param,
             strict_schema=self.inference_strict_schema,
+            response_format=self.inference_response_format,
         )
 
 

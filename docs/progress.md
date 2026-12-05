@@ -226,3 +226,9 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 - **New:** `scripts/m10t_merge.py` merges several teachers' stores into one example file with one draft per request (tested). Not yet used with a second teacher.
 - **Course check:** Project_Guide §6.1 requires the 300 examples to come from the knowledge base. The 96 cover two dimensions and carry no evidence. Reaching the requirement needs real excerpts (Q1 open) or a decision with Rafay. Invented evidence would be a labelled supplement at most; it has not been built.
 
+### 2026-12-05 - Allam 2 7B prepared as a fourth teacher (no provider call made)
+
+- **Completed:** M5 setting `IDEAXIS_TOOLS_INFERENCE_RESPONSE_FORMAT=json_object` for models without json_schema support (Groq documents only JSON Object Mode for `allam-2-7b`; not a reasoning model, 4,096-token context and output). The teacher client now stops a run cleanly on a daily (TPD/RPD) 429 instead of retrying; per-minute limits still wait. Tests added; full suite 636 passed, 2 skipped.
+- **Unverified:** whether Allam follows the output fields from the prompt alone (the application still validates every reply); its acceptance rate; quality of English judgments from a 7B Arabic-focused model.
+- **Gap:** tier-1 knowledge-base requests cannot reach 300 (117 accepted + 177 remaining = 294 at most). Reaching 300 needs the tier-2 (DEV) decision or more requests built from the knowledge base.
+

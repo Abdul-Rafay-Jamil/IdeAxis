@@ -186,13 +186,30 @@ def load_items(path: Path) -> list[Item]:
 # Teacher-only guidance, added to the call but never to the stored or trained prompt (training
 # re-renders the request). It states the existing "reason names a cited id" rule explicitly.
 TEACHER_HINT = (
-    "\n\nTwo rules for your reply. (1) When you cite evidence, write each cited evidence id in "
-    "the reason exactly as it is written in the evidence list (for example card_ab12#c0), so "
-    f"the reason can be checked. (2) When the evidence list has {THIN_EVIDENCE} items or fewer, "
-    f"set confidence to {THIN_CONFIDENCE_CAP} or lower, and say the evidence is thin. "
-    'Invented example of the style only: {"evidence_ids": ["card_x#c0"], "reason": "card_x#c0 '
-    'shows one user complaint; the evidence is thin, so confidence is low.", "confidence": 0.4}'
+    "\n\nRules for your reply. (0) Reply with one JSON object that has EVERY field listed under "
+    "Output JSON fields, always including abstain; never omit a field, and use null when a value "
+    "is unknown. (1) When you cite evidence, write each cited evidence id in the reason exactly "
+    "as it is written in the evidence list (for example card_ab12#c0), so the reason can be "
+    f"checked. (2) When the evidence list has {THIN_EVIDENCE} items or fewer, set confidence to "
+    f"{THIN_CONFIDENCE_CAP} or lower, and say the evidence is thin."
 )
+_EXAMPLE_VALUES: dict[str, Any] = {
+    "evidence_ids": ["card_x#c0"],
+    "reason": "card_x#c0 shows one user complaint; the evidence is thin, so confidence is low.",
+    "abstain": False, "score": 3.0, "confidence": 0.4, "estimated_build_hours": 120,
+}  # fmt: skip
+
+
+def _example(schema: dict[str, Any]) -> str:
+    """An invented, complete reply with exactly this request's fields and plain types."""
+    return json.dumps(
+        {
+            name: _EXAMPLE_VALUES.get(name, spec["enum"][0] if "enum" in spec else None)
+            for name, spec in schema.get("properties", {}).items()
+        }
+    )
+
+
 CITE_FIX = " Put every cited evidence id, character for character, inside the reason text."
 THIN_FIX = f" Set confidence to {THIN_CONFIDENCE_CAP} or lower because the evidence is thin."
 
@@ -219,8 +236,9 @@ def teacher_problems(
     return problems
 
 
-def _with_hint(messages: list[dict[str, str]]) -> list[dict[str, str]]:
-    last = {**messages[-1], "content": messages[-1]["content"] + TEACHER_HINT}
+def _with_hint(messages: list[dict[str, str]], schema: dict[str, Any]) -> list[dict[str, str]]:
+    hint = f"{TEACHER_HINT} Invented example, complete and valid in shape: {_example(schema)}"
+    last = {**messages[-1], "content": messages[-1]["content"] + hint}
     return [*messages[:-1], last]
 
 
@@ -366,8 +384,8 @@ class Runner:
 
     async def _one(self, item: Item, summary: Summary) -> None:
         version = self._s.prompt_version
-        messages = _with_hint(render(item.request, version))
         schema = json_schema(item.request, version)
+        messages = _with_hint(render(item.request, version), schema)
         problems: list[str] = []
         reply: Reply | None = None
         for round_ in (1, 2):  # the first try and exactly one corrective retry
@@ -390,7 +408,7 @@ class Runner:
             fix = CITE_FIX if any("mention a cited" in p for p in problems) else ""
             fix += THIN_FIX if any("evidence is thin" in p for p in problems) else ""
             messages = [
-                *_with_hint(render(item.request, version)),
+                *_with_hint(render(item.request, version), schema),
                 {
                     "role": "user",
                     "content": "That reply was rejected: "
@@ -556,9 +574,10 @@ def synthetic_request() -> ModelScoreRequest:
 async def compat_check(client: TeacherClient, settings: Settings) -> dict[str, Any]:
     """One call on the synthetic request: does the provider return a draft that passes?"""
     request = synthetic_request()
+    schema = json_schema(request, settings.prompt_version)
     reply = await client.complete(
-        _with_hint(render(request, settings.prompt_version)),
-        json_schema(request, settings.prompt_version),
+        _with_hint(render(request, settings.prompt_version), schema),
+        schema,
         settings.max_output_tokens,
     )
     parsed = parse_output(reply.text)

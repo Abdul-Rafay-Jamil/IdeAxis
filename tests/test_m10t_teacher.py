@@ -413,7 +413,7 @@ def test_the_compatibility_check_uses_an_invented_request_and_reports_without_te
     ok = asyncio.run(compat_check(client, Settings()))
     from scripts.m10t_teacher import TEACHER_HINT
 
-    assert client.calls[0][-1]["content"].endswith(TEACHER_HINT)  # the check sends the hint too
+    assert TEACHER_HINT in client.calls[0][-1]["content"]  # the check sends the hint too
     assert ok["passes_all_checks"] and ok["valid_json"] and not ok["empty_reply"]
     empty = asyncio.run(compat_check(Scripted(reply("")), Settings()))
     assert (
@@ -543,7 +543,7 @@ def test_teacher_only_hint_is_sent_but_validation_and_the_stored_prompt_are_unch
     client = Scripted(reply(no_id), reply(OK))
     r, store, _ = runner(tmp_path, client)
     assert run(r, [item()]).accepted == 1
-    assert client.calls[0][-1]["content"].endswith(TEACHER_HINT)
+    assert TEACHER_HINT in client.calls[0][-1]["content"]
     assert CITE_FIX in client.calls[1][-1]["content"]  # the retry says exactly what to fix
     assert "mention a cited" in client.calls[1][-1]["content"]
     plain = render(item().request, PROMPT_VERSION_V3)
@@ -637,3 +637,13 @@ def test_json_object_mode_sends_no_schema_for_models_without_json_schema_support
     )  # fmt: skip
     asyncio.run(hosted.complete(body))
     assert sent == [{"type": "json_object"}]
+
+
+def test_the_teacher_example_lists_every_schema_field_and_parses_as_a_judgment() -> None:
+    from scripts.m10t_teacher import _example, synthetic_request
+    from services.model.prompt import json_schema as build_schema
+
+    schema = build_schema(synthetic_request(), PROMPT_VERSION_V3)
+    example = json.loads(_example(schema))
+    assert list(example) == list(schema["properties"]) and "abstain" in example
+    ModelJudgment.model_validate(example)  # the invented example is itself a well-formed reply

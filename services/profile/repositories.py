@@ -6,10 +6,10 @@ Methods without a user argument are internal (orchestrator) operations.
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
-from sqlalchemy import select, update
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -17,17 +17,39 @@ from services.profile.models import (
     IdeaRow,
     IdeaVersionRow,
     ProfileRow,
+    ReplayRow,
+    RunControlRow,
     RunEventRow,
     RunRow,
     TraceRow,
     UserRow,
     VerdictRow,
 )
+from services.profile.replays import record_replay
+from shared.errors import ApprovalConflict, NotFound
 from shared.run_states import sources_for
 from shared.schemas.api import ProfileInput
+from shared.schemas.approvals import (
+    ApprovalDecision,
+    ApprovalView,
+    PauseApproval,
+    RunClaim,
+    StartRun,
+    UnitsBudget,
+)
 from shared.schemas.ideas import Compute, Goal, Idea, IdeaOrigin, IdeaVersion, StudentProfile
 from shared.schemas.internal import RunRecord
-from shared.schemas.runs import ProgressEvent, ProgressKind, RunState, TraceRecord, Workflow
+from shared.schemas.replay import ReplayInputs
+from shared.schemas.runs import (
+    ProgressEvent,
+    ProgressKind,
+    RunState,
+    TraceKind,
+    TraceModule,
+    TraceOutcome,
+    TraceRecord,
+    Workflow,
+)
 from shared.schemas.verdict import Decision, Verdict
 
 Clock = Callable[[], datetime]
@@ -35,6 +57,10 @@ Clock = Callable[[], datetime]
 
 def utc_now() -> datetime:
     return datetime.now(UTC)
+
+
+class InvalidTraceParent(ValueError):
+    """A structured trace referenced a step outside its trace."""
 
 
 @dataclass(frozen=True)
@@ -102,7 +128,13 @@ class RunRepository(Protocol):
     def find_by_key(self, user_id: str, key: str) -> RunRecord | None: ...
     def stale(self, states: list[RunState], older_than: datetime) -> list[RunRecord]: ...
     def transition(self, run_id: str, target: RunState, message: str) -> bool: ...
-    def finish_succeeded(self, run_id: str, verdict: Verdict, message: str) -> bool: ...
+    def finish_succeeded(
+        self,
+        run_id: str,
+        verdict: Verdict,
+        message: str,
+        replay: ReplayInputs | None = None,
+    ) -> bool: ...
     def finish_failed(self, run_id: str, error: str, message: str) -> bool: ...
     def add_cost(self, run_id: str, cost_usd: float) -> None: ...
     def append_event(
@@ -117,7 +149,11 @@ class RunRepository(Protocol):
     ) -> ProgressEvent | None: ...
     def events_after(self, run_id: str, after: int, limit: int = 200) -> list[ProgressEvent]: ...
     def append_trace(self, record: TraceRecord) -> TraceRecord | None: ...
-    def traces(self, run_id: str) -> list[TraceRecord]: ...
+    def list_for_user(self, user_id: str, limit: int, offset: int) -> list[RunRecord]: ...
+    def traces(
+        self, run_id: str, *, after: int = 0, limit: int | None = None
+    ) -> list[TraceRecord]: ...
+    def traces_for_runs(self, run_ids: list[str]) -> list[TraceRecord]: ...
     def verdict(self, run_id: str) -> Verdict | None: ...
 
 
@@ -380,12 +416,287 @@ class SqlRunRepository:
 
     def transition(self, run_id: str, target: RunState, message: str) -> bool:
         with self._sessions.begin() as session:
+            row = self._lock_run(session, run_id)
+            if row is None or row.status == RunState.WAITING_FOR_APPROVAL:
+                return False
             if not self._cas(session, run_id, target):
                 return False
             self._event(session, run_id, ProgressKind.STATUS, message)
             return True
 
-    def finish_succeeded(self, run_id: str, verdict: Verdict, message: str) -> bool:
+    def _lock_run(
+        self,
+        session: Session,
+        run_id: str,
+        user_id: str | None = None,
+    ) -> RunRow | None:
+        lock = update(RunRow).where(RunRow.id == run_id)
+        if user_id is not None:
+            lock = lock.where(RunRow.user_id == user_id)
+        # Serialize state and ledger updates in the same order on SQLite and PostgreSQL.
+        return session.scalar(lock.values(status=RunRow.status).returning(RunRow))
+
+    def claim_run(self, run_id: str, body: StartRun) -> RunClaim:
+        with self._sessions.begin() as session:
+            row = self._lock_run(session, run_id)
+            if row is None:
+                return RunClaim(started=False)
+            control = session.get(RunControlRow, run_id)
+            if row.status == RunState.QUEUED and control is None:
+                if not self._cas(session, run_id, RunState.RUNNING):
+                    return RunClaim(started=False)
+                session.add(
+                    RunControlRow(
+                        run_id=run_id,
+                        limits=body.limits.model_dump(),
+                        reserved=UnitsBudget().model_dump(),
+                    )
+                )
+                self._event(session, run_id, ProgressKind.STATUS, "Validation started.")
+                return RunClaim(started=True)
+            if (
+                row.status != RunState.WAITING_FOR_APPROVAL
+                or control is None
+                or not control.approval
+            ):
+                return RunClaim(started=False)
+            approval = ApprovalView.model_validate(control.approval)
+            if self._expire_approval(session, control, approval):
+                return RunClaim(started=False)
+            if approval.status != "approved":
+                return RunClaim(started=False)
+            if (
+                approval.plan.config_version != body.config_version
+                or approval.plan.current != body.limits
+            ):
+                self._cas(session, run_id, RunState.FAILED, error="approval_configuration_changed")
+                invalidated = approval.model_copy(update={"status": "invalidated"})
+                self._save_approval(control, invalidated)
+                self._approval_event(
+                    session, control, invalidated, "approval_configuration_changed"
+                )
+                return RunClaim(started=False)
+            if (
+                control.root_step is None
+                or UnitsBudget.model_validate(control.reserved) != UnitsBudget()
+            ):
+                return RunClaim(started=False)
+            if not self._cas(session, run_id, RunState.RUNNING):
+                return RunClaim(started=False)
+            control.limits = body.limits.plus(approval.plan.increase).model_dump()
+            consumed = approval.model_copy(
+                update={"status": "consumed", "consumed_at": self._clock()}
+            )
+            self._save_approval(control, consumed)
+            self._approval_event(session, control, consumed, "approval_consumed")
+            return RunClaim(started=True, root_step=control.root_step, approval=consumed)
+
+    def reserve_budget(self, run_id: str, units: UnitsBudget) -> bool:
+        with self._sessions.begin() as session:
+            row = self._lock_run(session, run_id)
+            if row is None or row.status != RunState.RUNNING:
+                return False
+            control = session.get(RunControlRow, run_id)
+            if control is None:
+                return False
+            try:
+                proposed = UnitsBudget.model_validate(control.reserved).plus(units)
+            except ValueError:
+                return False
+            if not proposed.fits(UnitsBudget.model_validate(control.limits)):
+                return False
+            control.reserved = proposed.model_dump()
+            return True
+
+    def request_approval(self, run_id: str, body: PauseApproval) -> bool:
+        with self._sessions.begin() as session:
+            row = self._lock_run(session, run_id)
+            control = session.get(RunControlRow, run_id) if row is not None else None
+            if (
+                row is None
+                or row.status != RunState.RUNNING
+                or control is None
+                or control.approval is not None
+                or UnitsBudget.model_validate(control.reserved) != UnitsBudget()
+                or UnitsBudget.model_validate(control.limits) != body.plan.current
+            ):
+                return False
+            root = session.get(TraceRow, (run_id, body.root_step))
+            if root is None or root.payload.get("operation") != "validate_started":
+                return False
+            now = self._clock()
+            approval = ApprovalView(
+                id=f"approval_{run_id}",
+                run_id=run_id,
+                status="pending",
+                plan=body.plan,
+                created_at=now,
+                expires_at=now + timedelta(seconds=body.ttl_seconds),
+            )
+            if not self._cas(session, run_id, RunState.WAITING_FOR_APPROVAL):
+                return False
+            control.root_step = body.root_step
+            self._save_approval(control, approval)
+            self._approval_event(session, control, approval, "approval_required")
+            return True
+
+    def approval_for(self, run_id: str, user_id: str) -> ApprovalView | None:
+        with self._sessions.begin() as session:
+            if self._lock_run(session, run_id, user_id) is None:
+                raise NotFound
+            control = session.get(RunControlRow, run_id)
+            if control is None or control.approval is None:
+                return None
+            approval = ApprovalView.model_validate(control.approval)
+            return self._expire_approval(session, control, approval) or approval
+
+    def decide_approval(
+        self,
+        run_id: str,
+        user_id: str,
+        approval_id: str,
+        body: ApprovalDecision,
+    ) -> ApprovalView:
+        with self._sessions.begin() as session:
+            row = self._lock_run(session, run_id, user_id)
+            control = session.get(RunControlRow, run_id) if row is not None else None
+            if row is None or control is None or control.approval is None:
+                raise NotFound
+            approval = ApprovalView.model_validate(control.approval)
+            if approval.id != approval_id:
+                raise NotFound
+            expired = self._expire_approval(session, control, approval)
+            if expired:
+                return expired
+            if approval.status == "expired":
+                return approval
+            wanted = "approved" if body.decision == "approve" else "declined"
+            if approval.status == wanted or (
+                wanted == "approved" and approval.status == "consumed"
+            ):
+                return approval
+            if approval.status != "pending" or row.status != RunState.WAITING_FOR_APPROVAL:
+                raise ApprovalConflict
+            decided = approval.model_copy(update={"status": wanted, "decided_at": self._clock()})
+            self._save_approval(control, decided)
+            if wanted == "declined":
+                self._cas(session, run_id, RunState.FAILED, error="approval_declined")
+            self._approval_event(session, control, decided, f"approval_{wanted}")
+            return decided
+
+    def recover_approvals(self) -> list[str]:
+        now = self._clock()
+        with self._sessions() as session:
+            candidates = session.scalars(
+                select(RunControlRow.run_id)
+                .join(RunRow, RunRow.id == RunControlRow.run_id)
+                .where(
+                    RunRow.status == RunState.WAITING_FOR_APPROVAL,
+                    or_(
+                        RunControlRow.approval_status == "approved",
+                        and_(
+                            RunControlRow.approval_status == "pending",
+                            RunControlRow.approval_expiry <= now,
+                        ),
+                    ),
+                )
+                .order_by(RunControlRow.approval_expiry)
+                .limit(100)
+            ).all()
+        ready = []
+        for run_id in candidates:
+            with self._sessions.begin() as session:
+                row = self._lock_run(session, run_id)
+                control = session.get(RunControlRow, run_id) if row is not None else None
+                if (
+                    row is None
+                    or row.status != RunState.WAITING_FOR_APPROVAL
+                    or control is None
+                    or not control.approval
+                ):
+                    continue
+                approval = ApprovalView.model_validate(control.approval)
+                if (
+                    not self._expire_approval(session, control, approval)
+                    and approval.status == "approved"
+                ):
+                    ready.append(run_id)
+        return ready
+
+    @staticmethod
+    def _save_approval(control: RunControlRow, approval: ApprovalView) -> None:
+        control.approval = approval.model_dump(mode="json")
+        control.approval_status = approval.status
+        control.approval_expiry = approval.expires_at
+
+    def _expire_approval(
+        self,
+        session: Session,
+        control: RunControlRow,
+        approval: ApprovalView,
+    ) -> ApprovalView | None:
+        now = self._clock()
+        if approval.status not in ("pending", "approved") or approval.expires_at > now:
+            return None
+        if not self._cas(
+            session,
+            approval.run_id,
+            RunState.FAILED,
+            error="approval_expired",
+            source=RunState.WAITING_FOR_APPROVAL,
+        ):
+            return None
+        expired = approval.model_copy(
+            update={"status": "expired", "decided_at": approval.decided_at or now}
+        )
+        self._save_approval(control, expired)
+        self._approval_event(session, control, expired, "approval_expired")
+        return expired
+
+    def _approval_event(
+        self,
+        session: Session,
+        control: RunControlRow,
+        approval: ApprovalView,
+        operation: str,
+    ) -> None:
+        self._event(
+            session, approval.run_id, ProgressKind.APPROVAL, operation, action_id=approval.id
+        )
+        now = self._clock()
+        failed = operation in {
+            "approval_declined",
+            "approval_expired",
+            "approval_configuration_changed",
+        }
+        self._append_trace(
+            session,
+            TraceRecord(
+                run_id=approval.run_id,
+                trace_id=approval.run_id,
+                step_id=1,
+                parent_step=control.root_step,
+                agent="orchestrator",
+                kind=TraceKind.DECISION,
+                module=TraceModule.ORCHESTRATOR,
+                operation=operation,
+                outcome=TraceOutcome.FAILED if failed else TraceOutcome.SUCCEEDED,
+                error=operation if failed else None,
+                error_category=operation if failed else None,
+                started_at=now,
+                finished_at=now,
+                ts=now,
+                latency_ms=0,
+            ),
+        )
+
+    def finish_succeeded(
+        self,
+        run_id: str,
+        verdict: Verdict,
+        message: str,
+        replay: ReplayInputs | None = None,
+    ) -> bool:
         """Persist the verdict and the terminal state atomically; a second call is a no-op."""
         with self._sessions.begin() as session:
             if not self._cas(session, run_id, RunState.SUCCEEDED):
@@ -400,12 +711,17 @@ class SqlRunRepository:
                     created_at=self._clock(),
                 )
             )
+            if replay is not None:
+                record_replay(session, verdict, replay, self._clock())
             self._event(session, run_id, ProgressKind.RESULT, message)
             return True
 
     def finish_failed(self, run_id: str, error: str, message: str) -> bool:
         with self._sessions.begin() as session:
-            if not self._cas(session, run_id, RunState.FAILED, error=error):
+            # Active-worker failure and stale recovery cannot terminate a paused approval.
+            if not self._cas(
+                session, run_id, RunState.FAILED, error=error, source=RunState.RUNNING
+            ):
                 return False
             self._event(session, run_id, ProgressKind.STATUS, message)
             return True
@@ -445,27 +761,73 @@ class SqlRunRepository:
 
     def append_trace(self, record: TraceRecord) -> TraceRecord | None:
         with self._sessions.begin() as session:
-            step = session.scalar(
-                update(RunRow)
-                .where(RunRow.id == record.run_id)
-                # A trace's cost (for example hosted inference) is added to the run's total.
-                .values(trace_seq=RunRow.trace_seq + 1, cost_usd=RunRow.cost_usd + record.cost_usd)
-                .returning(RunRow.trace_seq)
-            )
-            if step is None:
-                return None
-            stored = record.model_copy(update={"step_id": step})
-            session.add(
-                TraceRow(run_id=record.run_id, step_id=step, payload=stored.model_dump(mode="json"))
-            )
-            return stored
+            return self._append_trace(session, record)
 
-    def traces(self, run_id: str) -> list[TraceRecord]:
+    def _append_trace(self, session: Session, record: TraceRecord) -> TraceRecord | None:
+        step = session.scalar(
+            update(RunRow)
+            .where(RunRow.id == record.run_id)
+            # A trace's cost (for example hosted inference) is added to the run's total.
+            .values(trace_seq=RunRow.trace_seq + 1, cost_usd=RunRow.cost_usd + record.cost_usd)
+            .returning(RunRow.trace_seq)
+        )
+        if step is None:
+            return None
+        if record.trace_id is not None and record.parent_step is not None:
+            parent = session.get(TraceRow, (record.run_id, record.parent_step))
+            if parent is None or parent.payload.get("trace_id") != record.trace_id:
+                raise InvalidTraceParent
+        stored = record.model_copy(update={"step_id": step})
+        session.add(
+            TraceRow(run_id=record.run_id, step_id=step, payload=stored.model_dump(mode="json"))
+        )
+        return stored
+
+    def list_for_user(self, user_id: str, limit: int, offset: int) -> list[RunRecord]:
         with self._sessions() as session:
             rows = session.scalars(
-                select(TraceRow).where(TraceRow.run_id == run_id).order_by(TraceRow.step_id)
-            ).all()
-            return [TraceRecord.model_validate(row.payload) for row in rows]
+                select(RunRow)
+                .where(RunRow.user_id == user_id)
+                .order_by(RunRow.created_at.desc(), RunRow.id.desc())
+                .offset(offset)
+                .limit(limit)
+            )
+            return [_run(row) for row in rows]
+
+    def traces(self, run_id: str, *, after: int = 0, limit: int | None = None) -> list[TraceRecord]:
+        query = (
+            select(TraceRow)
+            .where(TraceRow.run_id == run_id, TraceRow.step_id > after)
+            .order_by(TraceRow.step_id)
+            .limit(limit)
+        )
+        with self._sessions() as session:
+            return [TraceRecord.model_validate(row.payload) for row in session.scalars(query)]
+
+    def traces_for_runs(self, run_ids: list[str]) -> list[TraceRecord]:
+        with self._sessions() as session:
+            query = select(TraceRow).where(TraceRow.run_id.in_(run_ids))
+            return [TraceRecord.model_validate(row.payload) for row in session.scalars(query)]
+
+    def replay_expiry(self, user_id: str, run_id: str) -> datetime | None:
+        with self._sessions() as session:
+            return session.scalar(
+                select(ReplayRow.expires_at)
+                .join(RunRow, RunRow.id == ReplayRow.run_id)
+                .where(RunRow.user_id == user_id, ReplayRow.run_id == run_id)
+            )
+
+    def export_replay(self, user_id: str, run_id: str) -> str | None:
+        with self._sessions() as session:
+            return session.scalar(
+                select(ReplayRow.payload)
+                .join(RunRow, RunRow.id == ReplayRow.run_id)
+                .where(
+                    RunRow.user_id == user_id,
+                    ReplayRow.run_id == run_id,
+                    ReplayRow.expires_at > self._clock(),
+                )
+            )
 
     def verdict(self, run_id: str) -> Verdict | None:
         with self._sessions() as session:
@@ -473,7 +835,13 @@ class SqlRunRepository:
             return Verdict.model_validate(row.payload) if row else None
 
     def _cas(
-        self, session: Session, run_id: str, target: RunState, *, error: str | None = None
+        self,
+        session: Session,
+        run_id: str,
+        target: RunState,
+        *,
+        error: str | None = None,
+        source: RunState | None = None,
     ) -> bool:
         """Move a run only along a legal edge; stale or contradictory requests change nothing."""
         values: dict[str, object] = {"status": target.value, "updated_at": self._clock()}
@@ -483,7 +851,13 @@ class SqlRunRepository:
             update(RunRow)
             .where(
                 RunRow.id == run_id,
-                RunRow.status.in_([state.value for state in sources_for(target)]),
+                RunRow.status.in_(
+                    [
+                        state.value
+                        for state in sources_for(target)
+                        if source is None or state == source
+                    ]
+                ),
             )
             .values(**values)
         )
@@ -499,6 +873,7 @@ class SqlRunRepository:
         agent: str | None = None,
         tool: str | None = None,
         cost_usd: float | None = None,
+        action_id: str | None = None,
     ) -> ProgressEvent | None:
         counter = session.execute(
             update(RunRow)
@@ -516,6 +891,7 @@ class SqlRunRepository:
             status=RunState(status),
             ts=self._clock(),
             agent=agent,
+            action_id=action_id,
             tool=tool,
             cost_usd=cost_usd,
             message=message[:500],

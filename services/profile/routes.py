@@ -5,12 +5,15 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
+from services.profile.agenticops import AgenticOpsReads
 from services.profile.container import ProfileContainer
-from services.profile.repositories import utc_now
+from services.profile.evaluation import read_reports
+from services.profile.repositories import InvalidTraceParent, utc_now
 from shared.errors import NotFound
 from shared.http import ApiError, ErrorEnvelope
 from shared.internal import require_internal_token
 from shared.run_states import TERMINAL_STATES
+from shared.schemas.agenticops import OperationalMetrics, RunMetrics, RunPage, TracePage
 from shared.schemas.api import (
     Credentials,
     IdeaList,
@@ -21,7 +24,18 @@ from shared.schemas.api import (
     RunView,
     TokenResponse,
 )
+from shared.schemas.approvals import (
+    ApprovalDecision,
+    ApprovalRead,
+    ApprovalRecovery,
+    ApprovalView,
+    PauseApproval,
+    RunClaim,
+    StartRun,
+    UnitsBudget,
+)
 from shared.schemas.common import Identifier
+from shared.schemas.drift import OperatorReports
 from shared.schemas.ideas import StudentProfile
 from shared.schemas.internal import (
     Ack,
@@ -40,18 +54,28 @@ from shared.schemas.internal import (
     SubmissionView,
     SubmitRequest,
     TokenCheck,
+    TraceAppend,
     Transition,
     UserRef,
 )
+from shared.schemas.replay import ReplayAvailability, ReplayState
 from shared.schemas.runs import RunState, TraceRecord
 
-_ERRORS = {code: {"model": ErrorEnvelope} for code in (401, 404, 409, 422)}
+_ERRORS = {code: {"model": ErrorEnvelope} for code in (401, 403, 404, 409, 422)}
 
 
 def build_router(container: ProfileContainer) -> APIRouter:
     guard = require_internal_token(container.settings.internal_token.get_secret_value())
     router = APIRouter(prefix="/internal", dependencies=[Depends(guard)], responses=_ERRORS)  # type: ignore[arg-type]
     runs = container.runs
+    ops = AgenticOpsReads(runs)
+
+    @router.get("/users/{user_id}/agenticops/reports", response_model=OperatorReports)
+    def evaluation_reports(user_id: Identifier) -> OperatorReports:
+        if user_id not in container.settings.evaluation_operator_ids:
+            raise ApiError(403, "forbidden")
+        directory = container.settings.evaluation_reports_dir
+        return read_reports(directory) if directory else OperatorReports()
 
     # --- accounts ---
     @router.post("/auth/register", status_code=201, response_model=RegisterResponse)
@@ -90,9 +114,47 @@ def build_router(container: ProfileContainer) -> APIRouter:
             created=result.created,
         )
 
+    @router.get("/users/{user_id}/runs", response_model=RunPage)
+    def user_runs(
+        user_id: Identifier,
+        limit: Annotated[int, Query(ge=1, le=50)] = 20,
+        offset: Annotated[int, Query(ge=0, le=10000)] = 0,
+    ) -> RunPage:
+        return ops.list_runs(user_id, limit, offset)
+
+    @router.get("/users/{user_id}/runs/{run_id}/trace", response_model=TracePage)
+    def user_trace(
+        user_id: Identifier,
+        run_id: Identifier,
+        after: Annotated[int, Query(ge=0)] = 0,
+        limit: Annotated[int, Query(ge=1, le=200)] = 100,
+    ) -> TracePage:
+        return ops.trace(user_id, run_id, after, limit)
+
+    @router.get("/users/{user_id}/runs/{run_id}/metrics", response_model=RunMetrics)
+    def user_run_metrics(user_id: Identifier, run_id: Identifier) -> RunMetrics:
+        return ops.metrics(user_id, run_id)
+
+    @router.get("/users/{user_id}/metrics", response_model=OperationalMetrics)
+    def user_metrics(
+        user_id: Identifier, limit: Annotated[int, Query(ge=1, le=50)] = 20
+    ) -> OperationalMetrics:
+        return ops.recent_metrics(user_id, limit)
+
     @router.get("/users/{user_id}/runs/{run_id}", response_model=RunView)
     def run_view(user_id: Identifier, run_id: Identifier) -> RunView:
         return container.reads.run_view(user_id, run_id)
+
+    @router.get("/users/{user_id}/runs/{run_id}/replay", response_model=ReplayAvailability)
+    def replay_availability(user_id: Identifier, run_id: Identifier) -> ReplayAvailability:
+        run = container.reads.authorize_run(user_id, run_id)
+        expires = runs.replay_expiry(user_id, run_id)
+        state: ReplayState
+        if expires is not None:
+            state = "ready" if expires > utc_now() else "expired"
+        else:
+            state = "unsupported" if run.status in TERMINAL_STATES else "incomplete"
+        return ReplayAvailability(run_id=run_id, state=state, expires_at=expires)
 
     @router.get("/users/{user_id}/runs/{run_id}/events", response_model=EventList)
     def user_events(
@@ -113,6 +175,37 @@ def build_router(container: ProfileContainer) -> APIRouter:
     @router.get("/users/{user_id}/ideas/{idea_id}/versions", response_model=IdeaVersionList)
     def versions(user_id: Identifier, idea_id: Identifier) -> IdeaVersionList:
         return container.reads.versions(user_id, idea_id)
+
+    @router.get("/users/{user_id}/runs/{run_id}/approval", response_model=ApprovalRead)
+    def run_approval(user_id: Identifier, run_id: Identifier) -> ApprovalRead:
+        return ApprovalRead(approval=runs.approval_for(run_id, user_id))
+
+    @router.post(
+        "/users/{user_id}/runs/{run_id}/approval/{approval_id}", response_model=ApprovalView
+    )
+    def decide_approval(
+        user_id: Identifier,
+        run_id: Identifier,
+        approval_id: Identifier,
+        body: ApprovalDecision,
+    ) -> ApprovalView:
+        return runs.decide_approval(run_id, user_id, approval_id, body)
+
+    @router.post("/runs/{run_id}/claim", response_model=RunClaim)
+    def claim_run(run_id: Identifier, body: StartRun) -> RunClaim:
+        return runs.claim_run(run_id, body)
+
+    @router.post("/runs/{run_id}/reserve", response_model=Ack)
+    def reserve_budget(run_id: Identifier, body: UnitsBudget) -> Ack:
+        return Ack(ok=runs.reserve_budget(run_id, body))
+
+    @router.post("/runs/{run_id}/approval", response_model=Ack)
+    def request_approval(run_id: Identifier, body: PauseApproval) -> Ack:
+        return Ack(ok=runs.request_approval(run_id, body))
+
+    @router.post("/approvals/recover", response_model=ApprovalRecovery)
+    def recover_approvals() -> ApprovalRecovery:
+        return ApprovalRecovery(run_ids=runs.recover_approvals())
 
     # --- run store used by M3 ---
     @router.get("/runs/stale", response_model=StaleRuns)
@@ -145,7 +238,6 @@ def build_router(container: ProfileContainer) -> APIRouter:
         if body.target not in {
             RunState.RUNNING,
             RunState.WAITING_FOR_ANSWER,
-            RunState.WAITING_FOR_APPROVAL,
         }:
             raise ApiError(422, "invalid_request")
         return Ack(ok=runs.transition(run_id, body.target, body.message))
@@ -162,7 +254,7 @@ def build_router(container: ProfileContainer) -> APIRouter:
             record.idea_version,
         ):
             raise ApiError(422, "invalid_request")
-        return Ack(ok=runs.finish_succeeded(run_id, body.verdict, body.message))
+        return Ack(ok=runs.finish_succeeded(run_id, body.verdict, body.message, body.replay))
 
     @router.post("/runs/{run_id}/fail", response_model=Ack)
     def fail(run_id: Identifier, body: FinishFailed) -> Ack:
@@ -173,11 +265,22 @@ def build_router(container: ProfileContainer) -> APIRouter:
         event = runs.append_event(run_id, body.kind, body.message, agent=body.agent, tool=body.tool)
         return Ack(ok=event is not None)
 
-    @router.post("/runs/{run_id}/traces", response_model=Ack)
-    def append_trace(run_id: Identifier, body: TraceRecord) -> Ack:
+    @router.post(
+        "/runs/{run_id}/traces", response_model=TraceAppend, response_model_exclude_none=True
+    )
+    def append_trace(
+        run_id: Identifier, body: TraceRecord, return_step: bool = False
+    ) -> TraceAppend:
         if body.run_id != run_id:
             raise NotFound
-        return Ack(ok=runs.append_trace(body) is not None)
+        try:
+            stored = runs.append_trace(body)
+        except InvalidTraceParent:
+            raise ApiError(422, "invalid_request") from None
+        return TraceAppend(
+            ok=stored is not None,
+            step_id=stored.step_id if return_step and stored is not None else None,
+        )
 
     # --- cache and rate limiting (Redis is owned by M2) ---
     @router.get("/cache/{key}", response_model=CacheHit)

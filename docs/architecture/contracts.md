@@ -45,7 +45,7 @@ All errors use `{"error":{"code":"..."}}`. Codes: `invalid_request` (422), `unau
 
 ### Persistence, cache and versions
 
-PostgreSQL tables are defined in `services/profile/models.py` and created by Alembic revisions `0001` and `0002` (`python -m alembic upgrade head`, URL from `IDEAXIS_PROFILE_DATABASE_URL`). M2 owns the schema. Each run stores the profile snapshot and versions it used. Cached evidence and scores are keyed by a hash of user, idea, idea version, profile version, rubrics version and evidence provider version, so a change to any of them misses, and users never share entries. Cache hits are recorded in run events and trace records (`cache_hit`) and counted by the gateway. Redis failures degrade to misses.
+PostgreSQL tables are defined in `services/profile/models.py` and created by Alembic revisions through `0004` (`python -m alembic upgrade head`, URL from `IDEAXIS_PROFILE_DATABASE_URL`). M2 owns the schema. Each run stores the profile snapshot and versions it used. Cached evidence and scores are keyed by a hash of user, idea, idea version, profile version, rubrics version and evidence provider version, so a change to any of them misses, and users never share entries. Cache hits are recorded in run events and trace records (`cache_hit`) and counted by the gateway. Redis failures degrade to misses.
 
 ### Verdict semantics
 
@@ -90,6 +90,6 @@ Application settings. Empty values count as unset. Secrets belong in the environ
 | M10 | Internal `POST /internal/score` takes a `ModelScoreRequest` (rubric, idea, profile, features, evidence, requested gate fields) and returns a validated `ModelScoreResponse` (judgment or abstention, model identity, usage, attempts, fallback label); `shared/schemas/inference.py`. M9 turns judgments into `DimensionScore`s and abstentions; `ScoringResponse.usage` is an optional additive field (schema version 1). |
 | M3 and M11 | When a user applies a what-if proposal, M3 will create a version, rerun affected scorers and call M11 with the fresh inputs. |
 | M12 | Internal `POST /check` takes claims with citations and returns supported/unsupported plus reasons per claim. |
-| M13 | Internal `POST /trace`, `GET /runs/{id}/trace`; writes and reads trace records with authorization through M1 for display. |
+| M13 | Structured v1 writes use authenticated M2 `POST /internal/runs/{id}/traces`. M3 opts in to the stored step number using `return_step=true`. Existing acknowledgements and historical JSON payloads remain readable. M1 serves owner-authorized `GET /runs`, `GET /runs/{id}/trace`, `GET /runs/{id}/metrics` and `GET /metrics`. Owner-only `GET /runs/{id}/replay` returns availability metadata. `GET /agenticops/reports` exposes aggregate drift and evaluation status to explicitly allowlisted operators. M1 also provides owner-only approval reads and decisions. M2 persists the budget ledger and owns the single-use claim. [Trace contract and accounting](../handoff/batch-6a.md). |
 
 Every eventual service provides health and readiness routes. Readiness will check essential dependencies when added.

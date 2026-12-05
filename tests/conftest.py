@@ -37,7 +37,9 @@ from services.verdict.main import create_app as verdict_app
 from services.verdict.rules import VerdictSettings
 from shared.internal import HEADER
 from shared.internal_client import InternalClient
+from shared.schemas.approvals import PauseApproval, RunClaim, StartRun, UnitsBudget
 from shared.schemas.internal import RunRecord
+from shared.schemas.replay import ReplayInputs
 from shared.schemas.runs import ProgressKind, RunState, TraceRecord
 from shared.schemas.verdict import Verdict, VerdictRequest
 
@@ -86,6 +88,18 @@ class LocalRunStore:
         self._runs = runs
         self._ideas = ideas
 
+    def claim_run(self, run_id: str, body: StartRun) -> RunClaim:
+        return self._runs.claim_run(run_id, body)
+
+    def reserve_budget(self, run_id: str, units: UnitsBudget) -> bool:
+        return self._runs.reserve_budget(run_id, units)
+
+    def request_approval(self, run_id: str, body: PauseApproval) -> bool:
+        return self._runs.request_approval(run_id, body)
+
+    def recover_approvals(self) -> list[str]:
+        return self._runs.recover_approvals()
+
     def get(self, run_id: str) -> RunRecord | None:
         return self._runs.get(run_id)
 
@@ -96,8 +110,14 @@ class LocalRunStore:
     def transition(self, run_id: str, target: RunState, message: str) -> bool:
         return self._runs.transition(run_id, target, message)
 
-    def finish_succeeded(self, run_id: str, verdict: Verdict, message: str) -> bool:
-        return self._runs.finish_succeeded(run_id, verdict, message)
+    def finish_succeeded(
+        self,
+        run_id: str,
+        verdict: Verdict,
+        message: str,
+        replay: ReplayInputs | None = None,
+    ) -> bool:
+        return self._runs.finish_succeeded(run_id, verdict, message, replay)
 
     def finish_failed(self, run_id: str, error: str, message: str) -> bool:
         return self._runs.finish_failed(run_id, error, message)
@@ -113,8 +133,9 @@ class LocalRunStore:
     ) -> object:
         return self._runs.append_event(run_id, kind, message, agent=agent, tool=tool)
 
-    def append_trace(self, record: TraceRecord) -> object:
-        return self._runs.append_trace(record)
+    def append_trace(self, record: TraceRecord) -> int | None:
+        stored = self._runs.append_trace(record)
+        return stored.step_id if stored else None
 
     def stale(self, states: list[RunState], older_than_seconds: int) -> list[RunRecord]:
         from datetime import UTC, datetime, timedelta

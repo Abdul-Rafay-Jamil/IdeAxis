@@ -11,6 +11,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from services.gateway.container import Container
 from shared.http import ApiError, ErrorEnvelope
 from shared.run_states import is_terminal
+from shared.schemas.agenticops import OperationalMetrics, RunMetrics, RunPage, TracePage
 from shared.schemas.api import (
     Credentials,
     IdeaList,
@@ -23,8 +24,11 @@ from shared.schemas.api import (
     ValidateAccepted,
     ValidateRequest,
 )
+from shared.schemas.approvals import ApprovalDecision, ApprovalRead, ApprovalView
 from shared.schemas.common import Identifier
+from shared.schemas.drift import OperatorReports
 from shared.schemas.ideas import StudentProfile
+from shared.schemas.replay import ReplayAvailability
 
 KEEPALIVE_SECONDS = 15.0
 IdempotencyKey = Annotated[
@@ -33,7 +37,7 @@ IdempotencyKey = Annotated[
 ]
 
 _ERRORS: dict[int | str, dict[str, Any]] = {
-    code: {"model": ErrorEnvelope} for code in (401, 404, 409, 422, 429, 503)
+    code: {"model": ErrorEnvelope} for code in (401, 403, 404, 409, 422, 429, 503)
 }
 
 
@@ -101,6 +105,68 @@ def build_router(container: Container) -> APIRouter:
             status=submission.status,
             evidence_mode=submission.evidence_mode,
         )
+
+    @router.get("/runs", response_model=RunPage)
+    def list_runs(
+        user_id: User,
+        limit_count: Annotated[int, Query(alias="limit", ge=1, le=50)] = 20,
+        offset: Annotated[int, Query(ge=0, le=10000)] = 0,
+    ) -> RunPage:
+        limit("agenticops", user_id, settings.events_rate_limit_per_minute)
+        return profile.list_runs(user_id, limit_count, offset)
+
+    @router.get("/runs/{run_id}/trace", response_model=TracePage)
+    def run_trace(
+        run_id: Identifier,
+        user_id: User,
+        after: Annotated[int, Query(ge=0)] = 0,
+        limit_count: Annotated[int, Query(alias="limit", ge=1, le=200)] = 100,
+    ) -> TracePage:
+        limit("agenticops", user_id, settings.events_rate_limit_per_minute)
+        return profile.run_trace(user_id, run_id, after, limit_count)
+
+    @router.get("/runs/{run_id}/replay", response_model=ReplayAvailability)
+    def replay_availability(run_id: Identifier, user_id: User) -> ReplayAvailability:
+        limit("agenticops", user_id, settings.events_rate_limit_per_minute)
+        return profile.replay_availability(user_id, run_id)
+
+    @router.get("/runs/{run_id}/metrics", response_model=RunMetrics)
+    def run_metrics(run_id: Identifier, user_id: User) -> RunMetrics:
+        limit("agenticops", user_id, settings.events_rate_limit_per_minute)
+        return profile.run_metrics(user_id, run_id)
+
+    @router.get("/runs/{run_id}/approval", response_model=ApprovalRead)
+    def run_approval(run_id: Identifier, user_id: User) -> ApprovalRead:
+        limit("agenticops", user_id, settings.events_rate_limit_per_minute)
+        return profile.approval(user_id, run_id)
+
+    @router.post("/runs/{run_id}/approval/{approval_id}", response_model=ApprovalView)
+    def decide_approval(
+        run_id: Identifier,
+        approval_id: Identifier,
+        body: ApprovalDecision,
+        user_id: User,
+    ) -> ApprovalView:
+        limit("agenticops", user_id, settings.events_rate_limit_per_minute)
+        result = profile.decide_approval(user_id, run_id, approval_id, body)
+        if result.status == "expired":
+            raise ApiError(409, "approval_conflict")
+        if result.status == "approved":
+            container.orchestrator.submit(run_id)
+        return result
+
+    @router.get("/agenticops/reports", response_model=OperatorReports)
+    def evaluation_reports(user_id: User) -> OperatorReports:
+        limit("agenticops", user_id, settings.events_rate_limit_per_minute)
+        return profile.evaluation_reports(user_id)
+
+    @router.get("/metrics", response_model=OperationalMetrics)
+    def recent_metrics(
+        user_id: User,
+        limit_count: Annotated[int, Query(alias="limit", ge=1, le=50)] = 20,
+    ) -> OperationalMetrics:
+        limit("agenticops", user_id, settings.events_rate_limit_per_minute)
+        return profile.recent_metrics(user_id, limit_count)
 
     @router.get("/runs/{run_id}", response_model=RunView)
     def get_run(run_id: Identifier, user_id: User) -> RunView:

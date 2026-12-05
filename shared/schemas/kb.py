@@ -15,6 +15,7 @@ from shared.schemas.common import (
     V1Contract,
     VersionTag,
 )
+from shared.schemas.runs import DownstreamAttempt
 
 Source = Literal["hackernews", "github", "devto"]
 SOURCES: tuple[Source, ...] = ("hackernews", "github", "devto")
@@ -35,6 +36,7 @@ class FetchRequest(V1Contract):
     source: Source
     endpoint: Identifier
     params: dict[Identifier, ParamValue] = {}
+    max_attempts: Annotated[int, Field(strict=True, ge=1, le=5)] | None = None
 
 
 class FetchResponse(V1Contract):
@@ -45,6 +47,7 @@ class FetchResponse(V1Contract):
     cached: bool
     sanitized_fields: Count  # string fields where instruction-like text was neutralised
     data: object
+    attempts: list[DownstreamAttempt] = []
 
 
 # ---------------------------------------------------------------- M4 scouts
@@ -71,6 +74,7 @@ class ScoutRunRequest(V1Contract):
     max_records: Annotated[int, Field(strict=True, gt=0, le=2000)] = 100
     query: Annotated[str, StringConstraints(max_length=200)] | None = None  # on-demand search
     incremental: bool = True
+    page_limit: Count | None = None
 
 
 class ScoutRunReport(V1Contract):
@@ -84,6 +88,7 @@ class ScoutRunReport(V1Contract):
     rejected: Count
     errors: list[ShortText]
     ingestion: "IngestionReport | None" = None
+    page_attempts: list[DownstreamAttempt] = []
 
 
 # ---------------------------------------------------------------- M6i ingestion
@@ -95,6 +100,7 @@ class IngestRequest(V1Contract):
 
 
 class IngestionReport(V1Contract):
+    evaluation: Literal["queued", "coalesced", "disabled", "unavailable"] | None = None
     run_id: Identifier
     received: Count
     rejected: Count
@@ -152,6 +158,7 @@ class SearchHit(Contract):
 
 
 class Coverage(Contract):
+    niches: Count | None = None
     cards: Count
     chunks: Count
     cards_by_source: dict[str, int]

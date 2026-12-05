@@ -52,3 +52,5 @@ build/
 /.jenkins-home/
 *.sqlite
 *.sqlite-journal
+
+*.replay.json

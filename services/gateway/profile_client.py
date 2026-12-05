@@ -4,6 +4,7 @@ import logging
 
 from shared.errors import DomainError
 from shared.internal_client import InternalClient
+from shared.schemas.agenticops import OperationalMetrics, RunMetrics, RunPage, TracePage
 from shared.schemas.api import (
     Credentials,
     IdeaList,
@@ -15,6 +16,8 @@ from shared.schemas.api import (
     TokenResponse,
     ValidateRequest,
 )
+from shared.schemas.approvals import ApprovalDecision, ApprovalRead, ApprovalView
+from shared.schemas.drift import OperatorReports
 from shared.schemas.ideas import StudentProfile
 from shared.schemas.internal import (
     Ack,
@@ -26,6 +29,7 @@ from shared.schemas.internal import (
     TokenCheck,
     UserRef,
 )
+from shared.schemas.replay import ReplayAvailability
 from shared.schemas.runs import ProgressEvent, RunState
 
 logger = logging.getLogger("ideaxis.gateway")
@@ -69,6 +73,73 @@ class ProfileClient:
         body = SubmitRequest(request=request, idempotency_key=idempotency_key)
         return SubmissionView.model_validate(
             self._client.call("POST", f"/internal/users/{user_id}/submissions", body=body)
+        )
+
+    def list_runs(self, user_id: str, limit: int, offset: int) -> RunPage:
+        return RunPage.model_validate(
+            self._client.call(
+                "GET",
+                f"/internal/users/{user_id}/runs",
+                params={"limit": limit, "offset": offset},
+            )
+        )
+
+    def run_trace(self, user_id: str, run_id: str, after: int, limit: int) -> TracePage:
+        return TracePage.model_validate(
+            self._client.call(
+                "GET",
+                f"/internal/users/{user_id}/runs/{run_id}/trace",
+                params={"after": after, "limit": limit},
+            )
+        )
+
+    def approval(self, user_id: str, run_id: str) -> ApprovalRead:
+        return ApprovalRead.model_validate(
+            self._client.call(
+                "GET",
+                f"/internal/users/{user_id}/runs/{run_id}/approval",
+            )
+        )
+
+    def decide_approval(
+        self, user_id: str, run_id: str, approval_id: str, body: ApprovalDecision
+    ) -> ApprovalView:
+        return ApprovalView.model_validate(
+            self._client.call(
+                "POST",
+                f"/internal/users/{user_id}/runs/{run_id}/approval/{approval_id}",
+                body=body,
+            )
+        )
+
+    def evaluation_reports(self, user_id: str) -> OperatorReports:
+        return OperatorReports.model_validate(
+            self._client.call("GET", f"/internal/users/{user_id}/agenticops/reports")
+        )
+
+    def replay_availability(self, user_id: str, run_id: str) -> ReplayAvailability:
+        return ReplayAvailability.model_validate(
+            self._client.call(
+                "GET",
+                f"/internal/users/{user_id}/runs/{run_id}/replay",
+            )
+        )
+
+    def run_metrics(self, user_id: str, run_id: str) -> RunMetrics:
+        return RunMetrics.model_validate(
+            self._client.call(
+                "GET",
+                f"/internal/users/{user_id}/runs/{run_id}/metrics",
+            )
+        )
+
+    def recent_metrics(self, user_id: str, limit: int) -> OperationalMetrics:
+        return OperationalMetrics.model_validate(
+            self._client.call(
+                "GET",
+                f"/internal/users/{user_id}/metrics",
+                params={"limit": limit},
+            )
         )
 
     def run_view(self, user_id: str, run_id: str) -> RunView:

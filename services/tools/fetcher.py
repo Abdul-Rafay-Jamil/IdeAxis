@@ -25,6 +25,7 @@ import httpx2
 from services.tools.connectors import ALLOWED_HOSTS, CONNECTORS, Connector, InvalidParams
 from services.tools.sanitize import sanitize
 from shared.schemas.kb import FetchRequest, FetchResponse, Source
+from shared.schemas.runs import DownstreamAttempt, TraceModule, TraceOutcome
 
 logger = logging.getLogger("ideaxis.tools")
 
@@ -40,6 +41,7 @@ class FetchError(Exception):
         super().__init__(code)
         self.code = code
         self.status = status
+        self.attempts: list[DownstreamAttempt] = []
         self.retry_after = retry_after
 
 
@@ -137,18 +139,28 @@ class Fetcher:
             flagged: int = cached[1]
             self._trace(request, 200, 0.0, cached=True)
             return self._response(request, 200, data, flagged, cached=True)
+        attempts: list[DownstreamAttempt] = []
+        limit = min(request.max_attempts or self._limits.attempts, self._limits.attempts)
         self._charge_quota(connector)
-        await self._check_robots(connector, urlsplit(url).path)
         started = time.perf_counter()
-        status, body = await self._get(connector, url)
+        try:
+            await self._check_robots(connector, urlsplit(url).path, attempts, limit)
+            status, body = await self._get(connector, url, attempts, limit, "fetch_page")
+        except FetchError as exc:
+            exc.attempts = attempts
+            raise
         try:
             decoded = json.loads(body)
         except ValueError as exc:
-            raise FetchError("malformed_response", 502) from exc
+            failure = FetchError("malformed_response", 502)
+            failure.attempts = attempts
+            raise failure from exc
         data, flagged = sanitize(decoded)
         self._cache.set(url, (data, flagged), connector.cache_ttl_seconds)
         self._trace(request, status, time.perf_counter() - started, cached=False)
-        return self._response(request, status, data, flagged, cached=False)
+        return self._response(request, status, data, flagged, cached=False).model_copy(
+            update={"attempts": attempts}
+        )
 
     def usage(self) -> dict[str, dict[str, int]]:
         return {
@@ -180,12 +192,24 @@ class Fetcher:
             raise FetchError("quota_exhausted", 429, retry_after=3600)
         self._used[connector.source] = used + 1
 
-    async def _check_robots(self, connector: Connector, path: str) -> None:
+    async def _check_robots(
+        self,
+        connector: Connector,
+        path: str,
+        attempts: list[DownstreamAttempt],
+        limit: int,
+    ) -> None:
         entry = self._robots.get(connector.host)
         if entry is None or entry[0] < self._clock():
             parser = RobotFileParser()
             try:
-                status, body = await self._get(connector, f"https://{connector.host}/robots.txt")
+                status, body = await self._get(
+                    connector,
+                    f"https://{connector.host}/robots.txt",
+                    attempts,
+                    limit,
+                    "fetch_robots",
+                )
             except FetchError as exc:
                 if exc.code in {"destination_blocked", "dns_failure", "rate_limited"}:
                     raise
@@ -219,7 +243,14 @@ class Fetcher:
             await self._sleep(wait)
         self._last_call[connector.host] = self._clock()
 
-    async def _get(self, connector: Connector, url: str) -> tuple[int, bytes]:
+    async def _get(
+        self,
+        connector: Connector,
+        url: str,
+        attempts: list[DownstreamAttempt],
+        limit: int,
+        operation: str,
+    ) -> tuple[int, bytes]:
         host = urlsplit(url).hostname or ""
         lock = self._locks.setdefault(connector.host, asyncio.Lock())
         headers = {"User-Agent": self._ua, **connector.headers}
@@ -227,19 +258,40 @@ class Fetcher:
         if token:
             headers["Authorization"] = f"Bearer {token}"
         last: FetchError | None = None
-        for attempt in range(1, self._limits.attempts + 1):
+        for attempt in range(1, limit + 1):
             async with lock:
                 await self._check_destination(host)
                 await self._space(connector)
+                start, clock = datetime.now(UTC), time.perf_counter()
+                outcome = TraceOutcome.SUCCEEDED
                 try:
                     return await self._once(connector, url, headers)
                 except FetchError as exc:
+                    outcome = (
+                        TraceOutcome.TIMED_OUT
+                        if exc.code == "upstream_timeout"
+                        else TraceOutcome.FAILED
+                    )
                     last = exc
                     if exc.code not in {"upstream_timeout", "upstream_unavailable"} and not (
                         exc.code.startswith("upstream_status_5")
                     ):
                         raise
-            if attempt < self._limits.attempts:
+                except asyncio.CancelledError:
+                    outcome = TraceOutcome.CANCELLED
+                    raise
+                finally:
+                    attempts.append(
+                        DownstreamAttempt(
+                            module=TraceModule.TOOLS,
+                            operation=operation,
+                            started_at=start,
+                            finished_at=max(start, datetime.now(UTC)),
+                            latency_ms=round((time.perf_counter() - clock) * 1000),
+                            outcome=outcome,
+                        )
+                    )
+            if attempt < limit:
                 await self._sleep(self._limits.backoff_seconds * 2 ** (attempt - 1))
         assert last is not None
         raise last

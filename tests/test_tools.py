@@ -194,6 +194,11 @@ def test_transient_errors_are_retried_with_bounded_backoff() -> None:
     result = run(fetcher.fetch(hn_request()))
     assert result.status == 200
     assert sleeps == [0.01, 0.02]
+    assert [a.outcome for a in result.attempts if a.operation == "fetch_page"] == [
+        "failed",
+        "failed",
+        "succeeded",
+    ]
 
 
 def test_retries_stop_after_the_configured_attempts() -> None:
@@ -205,6 +210,14 @@ def test_retries_stop_after_the_configured_attempts() -> None:
         run(fetcher.fetch(hn_request()))
     assert error.value.code == "upstream_timeout"
     assert len([c for c in calls if c.url.path != "/robots.txt"]) == 2
+    assert [a.outcome for a in error.value.attempts if a.operation == "fetch_page"] == [
+        "timed_out",
+        "timed_out",
+    ]
+    constrained = hn_request().model_copy(update={"max_attempts": 1})
+    with pytest.raises(FetchError) as capped:
+        run(fetcher.fetch(constrained))
+    assert len(capped.value.attempts) == 1
 
 
 def test_client_errors_are_not_retried() -> None:

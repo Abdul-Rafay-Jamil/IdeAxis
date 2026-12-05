@@ -41,6 +41,8 @@ class InternalClient:
         error = ERRORS_BY_CODE.get(code or "")
         if error is not None and response.status_code < 500:
             raise error
+        if response.status_code == 403 and code == "forbidden":
+            raise ApiError(403, "forbidden")
         if response.status_code == 429:
             raise ApiError(429, "rate_limited", {"Retry-After": "60"})
         raise UpstreamUnavailable

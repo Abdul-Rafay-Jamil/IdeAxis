@@ -12,6 +12,7 @@ import httpx2
 
 from services.orchestrator.ports import TransientError
 from services.orchestrator.workflow import InvalidScorerOutput
+from shared.attempt_headers import reported_attempts
 from shared.internal import HEADER
 from shared.schemas.scoring import ScoringRequest
 from shared.schemas.verdict import Dimension
@@ -25,6 +26,8 @@ AGENT_DIMENSIONS: dict[str, tuple[Dimension, ...]] = {
 
 
 class M9ValidationAgent:
+    budgeted_generation = True
+
     def __init__(self, name: str, client: httpx2.AsyncClient, token: str) -> None:
         self.name = name
         self.dimensions = AGENT_DIMENSIONS[name]
@@ -42,9 +45,13 @@ class M9ValidationAgent:
         # 502 means the model output failed validation (not transient); other 5xx and 429 are.
         transient = status == 429 or (status >= 500 and status != 502)
         if transient:
-            raise TransientError(f"scoring agents status {status}")
+            raise TransientError(
+                f"scoring agents status {status}", reported_attempts(response.headers)
+            )
         if response.status_code != 200:
-            raise InvalidScorerOutput(f"scoring agents status {response.status_code}")
+            raise InvalidScorerOutput(
+                f"scoring agents status {response.status_code}", reported_attempts(response.headers)
+            )
         try:
             data = response.json()
         except ValueError as exc:

@@ -1,0 +1,76 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: agenticops-retrieval-evaluation
+  namespace: ideaxis
+spec:
+  activeDeadlineSeconds: 180
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app: agenticops-job
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: evaluation
+          image: ideaxis/kb:foundation
+          command:
+            - python
+            - -m
+            - services.kb.drift_eval
+            - --reports
+            - /evaluation/reports
+            - --baselines
+            - /evaluation/baselines
+            - --queries
+            - /app/eval/retrieval/queries.human.yaml
+            - --trigger
+            - scheduled
+            - --measure-only
+          env:
+            - name: IDEAXIS_KB_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: agenticops-evaluation-db
+                  key: database-url
+          volumeMounts:
+            - name: reports
+              mountPath: /evaluation/reports
+            - name: baselines
+              mountPath: /evaluation/baselines
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 250m
+              memory: 768Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+      volumes:
+        - name: reports
+          persistentVolumeClaim:
+            claimName: agenticops-reports
+        - name: baselines
+          configMap:
+            name: agenticops-baselines
+            optional: true
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

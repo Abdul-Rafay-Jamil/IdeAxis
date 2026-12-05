@@ -6,7 +6,8 @@ from typing import Any
 
 import pytest
 
-from tests.conftest import Harness
+from shared.internal import HEADER
+from tests.conftest import INTERNAL_TOKEN, Harness
 
 Make = Callable[..., Harness]
 
@@ -135,6 +136,22 @@ def test_traces_use_one_run_id_and_exclude_idea_text_and_secrets(harness: Harnes
     traces = runs.traces(accepted["run_id"])
     assert traces and {t.run_id for t in traces} == {accepted["run_id"]}
     assert [t.step_id for t in traces] == list(range(1, len(traces) + 1))
+    root, *children = traces
+    assert root.operation == "validate_started" and root.parent_step is None
+    assert root.config_version and root.config_version.startswith("validate@v1-")
+    assert {t.trace_id for t in traces} == {accepted["run_id"]}
+    by_id = {t.step_id: t for t in traces}
+    assert all(t.parent_step and t.parent_step in by_id for t in children)
+    assert all(t.parent_step == root.step_id for t in children if t.attempt is None)
+    assert all(t.parent_step < t.step_id for t in children if t.parent_step is not None)
+    for trace in traces:
+        assert trace.started_at is not None and trace.finished_at is not None
+        assert trace.started_at <= trace.finished_at == trace.ts
+        assert trace.outcome == "succeeded"
+        assert trace.input is None
+    verdict_step = next(t for t in traces if t.module == "m11")
+    assert verdict_step.evidence_ids and verdict_step.engine_version and verdict_step.config_version
+    assert verdict_step.calls == 1 and verdict_step.steps == 1
     dumped = json.dumps([t.model_dump(mode="json") for t in traces])
     events = json.dumps(
         [e.model_dump(mode="json") for e in runs.events_after(accepted["run_id"], 0)]
@@ -154,8 +171,11 @@ def test_second_run_for_unchanged_inputs_hits_the_cache(harness: Harness) -> Non
     assert harness.cache.stats.hits == 1
     assert run["verdict"]["verdict"] == "GO"
     runs = harness.runs
-    assert any(t.cache_hit for t in runs.traces(second["run_id"]))
-    assert not any(t.cache_hit for t in runs.traces(first["run_id"]))
+    hit = next(t for t in runs.traces(second["run_id"]) if t.operation == "scoring_cache_lookup")
+    assert hit.cache_hit and hit.cache_status == "hit" and hit.evidence_ids
+    miss = next(t for t in runs.traces(first["run_id"]) if t.operation == "scoring_cache_lookup")
+    assert not miss.cache_hit and miss.cache_status == "miss"
+    assert not any(t.operation == "score_dimensions" for t in runs.traces(second["run_id"]))
     messages = [e.message for e in runs.events_after(second["run_id"], 0)]
     assert any("Cache hit" in (m or "") for m in messages)
 
@@ -203,3 +223,42 @@ def test_runs_with_the_real_m11_use_the_profile_snapshot(harness: Harness) -> No
     run = harness.wait(headers, accepted["run_id"])
     assert run["verdict"]["gates"]["feasibility"] == "fail"
     assert "Hours gap" in run["verdict"]["reason"]
+
+
+def test_trace_endpoint_preserves_legacy_ack_and_rejects_unrelated_parents(
+    harness: Harness,
+) -> None:
+    headers = harness.with_profile()
+    first = harness.validate(headers, "First trace boundary")
+    second = harness.validate(headers, "Second trace boundary")
+    first_steps = harness.runs.traces(first["run_id"])
+    root = first_steps[0]
+    path = f"/internal/runs/{first['run_id']}/traces"
+    internal = {HEADER: INTERNAL_TOKEN}
+
+    child = root.model_dump(mode="json") | {
+        "parent_step": root.step_id,
+        "operation": "test_step",
+    }
+    assert harness.profile_client.post(path, json=child).status_code == 401
+    old_response = harness.profile_client.post(path, json=child, headers=internal)
+    assert old_response.json() == {"schema_version": 1, "ok": True}
+    invalid = [
+        child | {"input": "private input"},
+        child | {"error": "provider leaked a secret"},
+        child | {"parent_step": 9999, "cost_usd": 20},
+        child | {"trace_id": second["run_id"], "cost_usd": 20},
+    ]
+    for body in invalid:
+        assert harness.profile_client.post(path, json=body, headers=internal).status_code == 422
+    stored = harness.runs.get(first["run_id"])
+    assert stored is not None and stored.cost_usd == 0
+
+    opted_in = harness.profile_client.post(
+        path, json=child, headers=internal, params={"return_step": True}
+    )
+    assert opted_in.json() == {
+        "schema_version": 1,
+        "ok": True,
+        "step_id": len(first_steps) + 2,
+    }

@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml  # type: ignore[import-untyped]
+import yaml
 
 from scripts import delivery, delivery_evaluation, deploy_release
 from scripts.delivery import DeliveryError

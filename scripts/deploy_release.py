@@ -15,7 +15,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import UUID, uuid4
 
-import yaml  # type: ignore[import-untyped]
+import yaml
 
 from scripts.delivery import (
     ARTIFACTS,

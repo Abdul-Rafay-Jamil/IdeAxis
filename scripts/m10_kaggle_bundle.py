@@ -129,9 +129,11 @@ def main() -> None:
     ideas = json.loads(args.ideas.read_text(encoding="utf-8"))["ideas"]
     rows = asyncio.run(build_requests(ideas, args.evidence))
     attached = stale = 0
+    grade = "none"
     if args.labels:
         labels = json.loads(args.labels.read_text(encoding="utf-8"))
         attached, stale = attach_targets(rows, labels)
+        grade = str(labels.get("grade", "unspecified"))
     commit = subprocess.run(
         ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True
     ).stdout.strip()
@@ -151,8 +153,9 @@ def main() -> None:
         else args.ideas.name,
         "labelled_requests": attached,
         "labels_not_matching_a_request": stale,
+        "reference_grade": grade,
         "note": (
-            f"{attached} request(s) carry a reconciled human target."
+            f"{attached} request(s) carry a human reference target ({grade})."
             if attached
             else "Requests carry no labels."
         )

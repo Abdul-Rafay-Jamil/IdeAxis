@@ -88,7 +88,7 @@ def _envelope_code(response: httpx2.Response) -> str:
         code = response.json()["error"]["code"]
     except (ValueError, KeyError, TypeError):
         return "unreadable"
-    return str(code)[:200] if isinstance(code, str) else "unreadable"
+    return str(code)[:320] if isinstance(code, str) else "unreadable"
 
 
 class M5Client:
@@ -114,7 +114,7 @@ class M5Client:
             raise TeacherError("unavailable") from exc
         if response.status_code == 429:
             wait = float(response.headers.get("Retry-After", "60") or 60)
-            raise TeacherError("rate_limited", retry_after=wait)
+            raise TeacherError(_envelope_code(response), retry_after=wait)
         if response.status_code in (401, 403, 503):  # no key, disabled or blocked: do not loop
             code = f"refused_{response.status_code}:{_envelope_code(response)}"
             raise TeacherError(code, fatal=True)

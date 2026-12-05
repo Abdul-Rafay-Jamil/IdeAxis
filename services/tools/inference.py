@@ -10,6 +10,7 @@ to use is a project decision recorded in ADR 007; none is configured in the repo
 """
 
 import json
+import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -103,6 +104,52 @@ def strict_provider_schema(schema: object) -> Any:
     return node
 
 
+_JUDGMENT_FIELDS = frozenset(
+    {
+        "evidence_ids", "reason", "basis", "abstain", "score", "confidence",
+        "estimated_build_hours", "legal_or_safety_blocker", "duplicate_product",
+        "duplicate_evidence_id",
+    }
+)  # fmt: skip
+_LIMIT_KIND = re.compile(r"\((TPM|TPD|RPM|RPD)\)")
+_LIMIT_NUMBERS = {k: re.compile(rf"\b{k}\s+(\d{{1,9}})\b") for k in ("Limit", "Used", "Requested")}
+
+
+def _rate_limit_detail(response: httpx2.Response) -> str:
+    """Which limit a 429 hit and its three numbers, never the organisation or the message.
+
+    Providers word these as "... (TPM): Limit 8000, Used 7312, Requested 1700"; only the kind and
+    three integers are kept. They show whether the requested size includes the output cap.
+    """
+    try:
+        message = response.json()["error"]["message"]
+    except (ValueError, KeyError, TypeError):
+        return ""
+    kind = _LIMIT_KIND.search(message) if isinstance(message, str) else None
+    if kind is None:
+        return ""
+    numbers = [f"{k.lower()}={m.group(1)}" for k, r in _LIMIT_NUMBERS.items()
+               if (m := r.search(message))]  # fmt: skip
+    return ":" + ":".join([kind.group(1), ",".join(numbers)] if numbers else [kind.group(1)])
+
+
+def _generation_shape(text: str) -> list[str]:
+    """Shape of a rejected generation: size, JSON validity, which schema fields it named."""
+    parts = [f"gen_chars={len(text)}", f"gen_think={'yes' if '<think>' in text else 'no'}"]
+    try:
+        data = json.loads(text)
+    except ValueError:
+        parts.append("gen_json=invalid")
+        return parts
+    if isinstance(data, dict):
+        known = sorted(k for k in data if k in _JUDGMENT_FIELDS)
+        parts += ["gen_json=valid", "gen_keys=" + "|".join(known)]
+        parts.append(f"gen_other_keys={len(data) - len(known)}")
+    else:
+        parts.append("gen_json=not_object")
+    return parts
+
+
 _SAFE_ERROR_FIELDS = ("type", "param", "code")  # never "message": it can echo schema or content
 
 
@@ -125,6 +172,9 @@ def _safe_upstream_detail(response: httpx2.Response) -> str:
         for field in _SAFE_ERROR_FIELDS
         if isinstance(error.get(field), str) and error[field]
     ]
+    generation = error.get("failed_generation")
+    if isinstance(generation, str):  # shape only: size and field names, never its content
+        parts += _generation_shape(generation)
     return (":" + ",".join(parts)) if parts else ""
 
 
@@ -193,7 +243,9 @@ class HostedInference:
         if 300 <= response.status_code < 400:
             raise FetchError("redirect_refused", 502)
         if response.status_code == 429:
-            raise FetchError("rate_limited", 429, 60)
+            wait = response.headers.get("retry-after", "")
+            seconds = min(max(int(wait), 1), 120) if wait.isdigit() else 60
+            raise FetchError(f"rate_limited{_rate_limit_detail(response)}", 429, seconds)
         if len(response.content) > MAX_RESPONSE_BYTES:
             raise FetchError("upstream_response_too_large", 502)
         if response.status_code != 200:

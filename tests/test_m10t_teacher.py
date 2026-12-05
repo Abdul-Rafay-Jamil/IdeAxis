@@ -547,3 +547,49 @@ def test_teacher_only_hint_is_sent_but_validation_and_the_stored_prompt_are_unch
     r2, store2, _ = runner(tmp_path / "again", Scripted(reply(no_id), reply(no_id)))
     summary = run(r2, [item()])
     assert summary.rejected == 1 and "mention a cited" in str(store2.results)  # still rejected
+
+
+def _through_m5(status: int, body: dict[str, Any], headers: dict[str, str] | None = None) -> str:
+    def upstream(req: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(status, json=body, headers=headers or {})
+
+    async def public(_: str) -> list[str]:
+        return ["93.184.215.14"]
+
+    config = HostedConfig(base_url="https://inference.example.com/v1", model="m", api_key="k")
+    hosted = HostedInference(
+        httpx2.AsyncClient(transport=httpx2.MockTransport(upstream)), config, public
+    )
+    app = tools_app(ToolSettings(internal_token=INTERNAL_TOKEN), hosted=hosted)  # type: ignore[arg-type]
+    http = httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="http://tools")
+    with pytest.raises(TeacherError) as excinfo:
+        asyncio.run(
+            M5Client(http, INTERNAL_TOKEN).complete([{"role": "user", "content": "x"}], {}, 100)
+        )
+    return excinfo.value.code
+
+
+def test_a_429_reports_the_limit_kind_and_numbers_but_not_the_organisation() -> None:
+    message = (
+        "Rate limit reached for model `m` in organization `org_SECRET123` service tier "
+        "`on_demand` on tokens per minute (TPM): Limit 8000, Used 7312, Requested 2700. Retry."
+    )
+    code = _through_m5(429, {"error": {"message": message}}, {"retry-after": "17"})
+    assert code == "rate_limited:TPM:limit=8000,used=7312,requested=2700"
+    assert "org_SECRET123" not in code
+    assert _through_m5(429, {"error": {"message": "slow down"}}) == "rate_limited"
+
+
+def test_a_rejected_generation_reports_its_shape_but_never_its_content() -> None:
+    generation = '{"reason": "SECRET EVIDENCE WORDS", "score": 3.5, "surprise": 1, "abstain": false'
+    code = _through_m5(
+        400,
+        {"error": {"type": "invalid_request_error", "code": "json_validate_failed",
+                   "failed_generation": generation}},
+    )  # fmt: skip
+    assert "gen_json=invalid" in code and "gen_chars=" in code and "gen_think=no" in code
+    assert "SECRET" not in code
+    valid = '{"reason": "SECRET", "score": 3.5, "surprise": 1, "abstain": false}'
+    code = _through_m5(400, {"error": {"code": "json_validate_failed", "failed_generation": valid}})
+    assert "gen_json=valid" in code and "gen_keys=abstain|reason|score" in code
+    assert "gen_other_keys=1" in code and "surprise" not in code and "SECRET" not in code

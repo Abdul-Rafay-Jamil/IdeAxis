@@ -6,8 +6,22 @@ from typing import Any
 import pytest
 import yaml
 
-from scripts import delivery, delivery_evaluation, deploy_release
+from scripts import (
+    delivery,
+    delivery_artifacts,
+    delivery_evaluation,
+    delivery_preflight,
+    deploy_release,
+)
 from scripts.delivery import DeliveryError
+from scripts.delivery_inventory import (
+    BASE,
+    KNOWLEDGE,
+    LLAMA_INDEX,
+    LLAMA_REPOSITORY,
+    SCORING,
+    Profile,
+)
 
 SOURCE = "a" * 40
 DIGEST = "sha256:" + "b" * 64
@@ -183,7 +197,8 @@ def test_failed_migration_never_mutates_deployments(
 
 def workloads() -> dict[str, dict[str, Any]]:
     entries: dict[str, dict[str, Any]] = {
-        name: {"spec": {"template": template(name, "new")}} for name in delivery.SERVICES
+        name: {"kind": "Deployment", "spec": {"template": template(name, "new")}}
+        for name in delivery.SERVICES
     }
     entries["migrate"] = {"metadata": {"name": "migrate-test"}}
     return entries
@@ -196,7 +211,7 @@ def fake_rollout(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[tuple[
     monkeypatch.setattr(deploy_release, "wait_ready", lambda name, image, scanned_id=None: [image])
     monkeypatch.setattr(deploy_release, "manifest_command", lambda *a: None)
     monkeypatch.setattr(deploy_release, "wait_migration", lambda *a: None)
-    monkeypatch.setattr(deploy_release, "smoke", lambda: None)
+    monkeypatch.setattr(deploy_release, "smoke", lambda *a: None)
 
     def patch(name: str, value: dict[str, Any], *flags: str) -> None:
         if not flags:
@@ -212,7 +227,7 @@ def test_failed_candidate_smoke_restores_and_verifies_originals(
     writes = fake_rollout(monkeypatch, tmp_path)
     sequence = iter([False, True, False])
 
-    def smoke() -> None:
+    def smoke(*args: object) -> None:
         if next(sequence):
             raise DeliveryError("controlled smoke failure")
 
@@ -269,3 +284,243 @@ def test_evaluation_rejects_regressions_and_wrong_identity() -> None:
     actual["suites"]["agenticops"]["metrics"]["accuracy"] = float("nan")
     with pytest.raises(DeliveryError, match="Invalid evaluation"):
         delivery_evaluation.compare(baseline, actual, SOURCE)
+
+
+@pytest.mark.parametrize(
+    ("name", "services"),
+    [
+        ("base", "profile verdict orchestrator gateway"),
+        ("knowledge", "profile verdict tools kb scouts orchestrator gateway"),
+        ("scoring", "profile verdict tools kb scouts model scorers orchestrator gateway"),
+    ],
+)
+def test_delivery_profile_inventory(
+    monkeypatch: pytest.MonkeyPatch, name: str, services: str
+) -> None:
+    monkeypatch.setenv("IDEAXIS_DELIVERY_PROFILE", name)
+    assert delivery.selected_profile().services == tuple(services.split())
+    monkeypatch.setenv("IDEAXIS_DELIVERY_PROFILE", "score")
+    with pytest.raises(DeliveryError, match="profile"):
+        delivery.selected_profile()
+
+
+def overlay_documents(profile: Profile) -> list[dict[str, Any]]:
+    folders = ["k8s"]
+    if profile.knowledge:
+        folders.append("k8s-knowledge")
+    if profile.scoring:
+        folders.append("k8s-scoring")
+    docs = [
+        doc
+        for folder in folders
+        for path in Path(folder).glob("*.yaml")
+        if path.name != "kustomization.yaml"
+        for doc in yaml.safe_load_all(path.read_text(encoding="utf-8"))
+        if doc
+    ]
+    for doc in docs:
+        doc["metadata"].setdefault("namespace", "ideaxis")
+    return docs
+
+
+def test_scoring_render_pins_init_sidecar_and_scheduled_images() -> None:
+    refs = {name: f"{delivery.PREFIX}{name}@{DIGEST}" for name in SCORING.services}
+    llama = f"{LLAMA_REPOSITORY}@sha256:" + "d" * 64
+    docs = overlay_documents(SCORING)
+    candidate = deploy_release.render(
+        SOURCE, refs, "migrate-test", profile=SCORING, llama=llama, documents=docs
+    )
+    assert set(candidate) == set(SCORING.services + SCORING.migrations + SCORING.crons)
+    model = deploy_release.pod_template(candidate["model"])["spec"]
+    assert model["initContainers"][0]["image"] == refs["model"]
+    assert {item["name"]: item["image"] for item in model["containers"]} == {
+        "model": refs["model"],
+        "llama": llama,
+    }
+    for name in SCORING.crons:
+        cron = candidate[name]
+        assert cron["spec"]["suspend"]
+        assert deploy_release.pod_template(cron)["spec"]["containers"][0]["image"] == refs["scouts"]
+    missing = dict(refs)
+    del missing["scorers"]
+    with pytest.raises(DeliveryError, match="selected profile"):
+        deploy_release.render(
+            SOURCE, missing, "migrate-test", profile=SCORING, llama=llama, documents=docs
+        )
+    with pytest.raises(DeliveryError, match="llama"):
+        deploy_release.render(SOURCE, refs, "migrate-test", profile=SCORING, documents=docs)
+
+
+def test_snapshot_artifacts_fail_closed_and_mount_read_only(tmp_path: Path) -> None:
+    migration = next(
+        doc
+        for doc in overlay_documents(KNOWLEDGE)
+        if doc["kind"] == "Job" and doc["metadata"]["name"] == "kb-migrate"
+    )
+    with pytest.raises(DeliveryError, match="IDEAXIS_SNAPSHOT_DIGEST"):
+        delivery_artifacts.snapshot_job(migration, "check", "")
+    job = delivery_artifacts.snapshot_job(migration, "check", DIGEST)
+    pod = deploy_release.pod_template(job)["spec"]
+    container = pod["containers"][0]
+    assert "env" not in container
+    assert container["volumeMounts"][0]["readOnly"]
+    assert pod["volumes"][0]["persistentVolumeClaim"]["readOnly"]
+    assert pod["securityContext"]["runAsNonRoot"]
+    script = container["command"][2].replace("Path('/snapshot')", f"Path({str(tmp_path)!r})")
+    with pytest.raises(DeliveryError, match="exit 1"):
+        delivery.command(sys.executable, "-c", script, DIGEST.removeprefix("sha256:"))
+    restore = delivery_artifacts.snapshot_job(migration, "restore", DIGEST, restore=True)
+    assert deploy_release.pod_template(restore)["metadata"]["labels"] == {"app": "kb-migrate"}
+    assert deploy_release.pod_template(restore)["spec"]["containers"][0]["env"]
+
+
+@pytest.mark.parametrize(
+    "failure", ["snapshot", "migrate-test", "kb-migrate-test", "candidate-smoke", None]
+)
+def test_knowledge_rollout_orders_artifacts_and_migrations_before_app_changes(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, failure: str | None
+) -> None:
+    writes = fake_rollout(monkeypatch, tmp_path)
+    candidate = {
+        name: {"kind": "Deployment", "spec": {"template": template(name, "new")}}
+        for name in KNOWLEDGE.services
+    }
+    for name in KNOWLEDGE.migrations:
+        candidate[name] = {"metadata": {"name": f"{name}-test"}}
+    job_template = {"spec": {"template": template("scouts", "new")}}
+    for name in KNOWLEDGE.crons:
+        candidate[name] = {"spec": {"jobTemplate": job_template}}
+    monkeypatch.setattr(deploy_release, "patch_cron", lambda *a: None)
+    monkeypatch.setattr(
+        deploy_release, "read", lambda *a: {"spec": {"suspend": True, "jobTemplate": job_template}}
+    )
+    order: list[str] = []
+
+    def run_job(job: dict[str, Any]) -> None:
+        assert not writes
+        name = job["metadata"]["name"]
+        order.append(name)
+        if name == failure:
+            raise DeliveryError("controlled prerequisite failure")
+
+    monkeypatch.setattr(deploy_release, "run_job", run_job)
+    if failure == "candidate-smoke":
+        phases = iter([False, True, False])
+
+        def smoke(_profile: Profile) -> None:
+            if next(phases):
+                raise DeliveryError("candidate smoke failed")
+
+        monkeypatch.setattr(deploy_release, "smoke", smoke)
+    report: dict[str, Any] = {}
+    args = (candidate, report, {name: DIGEST for name in KNOWLEDGE.services})
+    artifacts = ({"metadata": {"name": "snapshot"}},)
+    expected = ["snapshot", "migrate-test", "kb-migrate-test"]
+    if failure is None:
+        deploy_release.rollout(*args, profile=KNOWLEDGE, artifact_jobs=artifacts)
+        assert writes == [(name, "new") for name in KNOWLEDGE.services]
+        assert order == expected
+    elif failure == "candidate-smoke":
+        with pytest.raises(DeliveryError, match="candidate smoke failed"):
+            deploy_release.rollout(*args, profile=KNOWLEDGE, artifact_jobs=artifacts)
+        assert order == expected
+        assert writes == [(name, "new") for name in KNOWLEDGE.services] + [
+            (name, "old") for name in reversed(KNOWLEDGE.services)
+        ]
+        assert report["rollback"]["status"] == "verified"
+    else:
+        with pytest.raises(DeliveryError, match="prerequisite failure"):
+            deploy_release.rollout(*args, profile=KNOWLEDGE, artifact_jobs=artifacts)
+        assert not writes
+        assert order == expected[: expected.index(failure) + 1]
+
+
+def test_scoring_preflight_budget_and_least_privilege() -> None:
+    node: dict[str, Any] = {
+        "spec": {},
+        "status": {
+            "nodeInfo": {"architecture": "amd64", "operatingSystem": "linux"},
+            "conditions": [{"type": "Ready", "status": "True"}],
+            "allocatable": {"memory": "3840Mi", "cpu": "4"},
+        },
+    }
+    docs = overlay_documents(SCORING)
+    with pytest.raises(DeliveryError, match="Insufficient allocatable resources"):
+        delivery_preflight.resource_budget(docs, SCORING, node)
+    node["status"]["allocatable"]["memory"] = "16Gi"
+    assert delivery_preflight.resource_budget(docs, SCORING, node)["required_memory_mib"] >= 6144
+    rbac = list(yaml.safe_load_all(Path("k8s/delivery/rbac.yaml").read_text(encoding="utf-8")))
+    role = next(doc for doc in rbac if doc["kind"] == "Role")
+    deploy = next(
+        rule
+        for rule in role["rules"]
+        if "patch" in rule["verbs"] and "deployments" in rule["resources"]
+    )
+    assert set(deploy["resourceNames"]) == set(SCORING.services)
+    cluster_role = next(doc for doc in rbac if doc["kind"] == "ClusterRole")
+    assert cluster_role["rules"] == [
+        {
+            "apiGroups": [""],
+            "resources": ["namespaces", "nodes"],
+            "resourceNames": ["ideaxis"],
+            "verbs": ["get"],
+        }
+    ]
+    for rule in role["rules"]:
+        assert not {"*", "delete", "deletecollection"} & set(rule["verbs"])
+        assert not {"*", "pods/exec"} & set(rule["resources"])
+        if {"secrets", "persistentvolumeclaims", "networkpolicies"} & set(rule["resources"]):
+            assert set(rule["verbs"]) <= {"get", "list"}
+
+
+@pytest.mark.parametrize("profile", [BASE, KNOWLEDGE, SCORING])
+def test_network_policy_rejects_missing_route_and_extra_egress(profile: Profile) -> None:
+    policies = [doc for doc in overlay_documents(profile) if doc["kind"] == "NetworkPolicy"]
+    delivery_preflight.check_egress(policies, profile)
+    gateway = next(doc for doc in policies if doc["metadata"]["name"] == "gateway-egress")
+    gateway["spec"]["egress"][0]["ports"] = []
+    with pytest.raises(DeliveryError, match="explicit TCP ports"):
+        delivery_preflight.check_egress(policies, profile)
+    with pytest.raises(DeliveryError, match="Missing"):
+        delivery_preflight.check_egress([doc for doc in policies if doc is not gateway], profile)
+
+
+def test_release_rejects_an_active_provisional_baseline(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.delenv("IDEAXIS_SNAPSHOT_DIR", raising=False)
+    monkeypatch.setattr(delivery_evaluation, "command", lambda *a: "")
+    monkeypatch.setattr(delivery_evaluation, "revision", lambda: SOURCE)
+    monkeypatch.setattr(delivery_evaluation, "REPORT", tmp_path / "report.json")
+    policy = tmp_path / "baseline.json"
+    candidate = tmp_path / "candidate.json"
+    policy.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "state": "active",
+                "required_suites": list(delivery_evaluation.REQUIRED),
+                "suites": {name: {"kind": "development"} for name in delivery_evaluation.REQUIRED},
+            }
+        )
+    )
+    candidate.write_text("{}")
+    monkeypatch.setattr(delivery_evaluation, "POLICY", policy)
+    with pytest.raises(DeliveryError, match="Provisional baselines"):
+        delivery_evaluation.evaluate("release", candidate)
+
+
+@pytest.mark.parametrize("scan", ["not_passed", "passed"])
+def test_scoring_evidence_requires_passing_sidecar_scan(scan: str) -> None:
+    llama = {
+        "index": LLAMA_INDEX,
+        "platform": "linux/amd64",
+        "reference": f"{LLAMA_REPOSITORY}@{DIGEST}",
+        "scan": scan,
+        "local_image_id": DIGEST,
+    }
+    if scan == "passed":
+        assert delivery.sidecar_report(llama) == llama["reference"]
+    else:
+        with pytest.raises(DeliveryError, match="no passing scan evidence"):
+            delivery.sidecar_report(llama)

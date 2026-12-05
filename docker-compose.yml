@@ -93,7 +93,7 @@ services:
       verdict:
         condition: service_healthy
   postgres:
-    image: postgres:17-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+    image: ${IDEAXIS_POSTGRES_IMAGE:-postgres:17-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7}
     profiles: [app]
     read_only: true
     cap_drop: [ALL]

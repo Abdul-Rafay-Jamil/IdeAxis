@@ -26,6 +26,8 @@ spec:
       labels:
         app: model
     spec:
+      nodeSelector:
+        kubernetes.io/arch: amd64
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true

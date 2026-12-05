@@ -5,7 +5,7 @@ pipeline {
         disableConcurrentBuilds()
         skipDefaultCheckout()
         buildDiscarder(logRotator(numToKeepStr: '15', artifactNumToKeepStr: '10'))
-        timeout(time: 75, unit: 'MINUTES')
+        timeout(time: 180, unit: 'MINUTES')
     }
 
     triggers {
@@ -16,6 +16,8 @@ pipeline {
     parameters {
         choice(name: 'MODE', choices: ['verify', 'images', 'nightly', 'development', 'release'],
             description: 'Verify code, scan locally, evaluate fixtures, or deliver current merged main.')
+        choice(name: 'DELIVERY_PROFILE', choices: ['base', 'knowledge', 'scoring'],
+            description: 'Choose the exact Kubernetes overlay and image inventory.')
         booleanParam(name: 'SCHEMA_COMPATIBLE', defaultValue: false,
             description: 'Confirm the reviewed migration permits app-only rollback.')
     }
@@ -32,7 +34,8 @@ pipeline {
                             env.IDEAXIS_AUTO_DEVELOPMENT == 'true') {
                         env.RUN_MODE = 'development'
                     }
-                    currentBuild.description = env.RUN_MODE
+                    env.IDEAXIS_DELIVERY_PROFILE = params.DELIVERY_PROFILE
+                    currentBuild.description = env.RUN_MODE + ' / ' + env.IDEAXIS_DELIVERY_PROFILE
                 }
                 bat '@py -3.12 -m scripts.delivery verify'
                 script {
@@ -76,6 +79,13 @@ pipeline {
                     .venv\\Scripts\\python -m pytest -q --junitxml delivery-results\\tests.xml
                     '''
                 }
+            }
+        }
+
+        stage('Validate delivery overlays') {
+            when { expression { env.RUN_MODE != 'nightly' } }
+            steps {
+                bat '@.venv\\Scripts\\python -m scripts.deploy_release --validate-overlays'
             }
         }
 

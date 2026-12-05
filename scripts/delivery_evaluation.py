@@ -3,6 +3,7 @@
 import argparse
 import json
 import math
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -56,6 +57,36 @@ def compare(policy: dict[str, Any], candidate: dict[str, Any], source: str) -> l
     return failures
 
 
+def private_retrieval(report: dict[str, Any]) -> None:
+    from scripts.delivery import DIGEST
+
+    report["private_retrieval"] = "unavailable"
+    if not os.environ.get("IDEAXIS_SNAPSHOT_DIR"):
+        return
+    root = Path(os.environ["IDEAXIS_SNAPSHOT_DIR"]).resolve()
+    models = Path(os.environ.get("IDEAXIS_KB_MODELS_DIR", "")).resolve()
+    if root.is_relative_to(Path.cwd()) or models.is_relative_to(Path.cwd()):
+        raise DeliveryError(
+            "Use operator-managed private directories outside the Jenkins workspace."
+        )
+    expected = os.environ.get("IDEAXIS_SNAPSHOT_DIGEST", "")
+    if not DIGEST.fullmatch(expected):
+        raise DeliveryError("Set the independently approved private snapshot digest.")
+    from hashlib import file_digest
+
+    with (root / "cards.jsonl.gz").open("rb") as stream:
+        if f"sha256:{file_digest(stream, 'sha256').hexdigest()}" != expected:
+            raise DeliveryError(
+                "The private retrieval snapshot does not match the approved digest."
+            )
+    env = os.environ.copy()
+    env.pop("IDEAXIS_KB_DATABASE_URL", None)
+    env["HF_HUB_OFFLINE"] = "1"
+    report["private_retrieval"] = "development_not_passed"
+    command(sys.executable, "-m", "scripts.eval_retrieval", "--gate", env=env)
+    report["private_retrieval"] = "development_passed"
+
+
 def evaluate(mode: str, candidate_path: Path | None) -> None:
     report: dict[str, Any] = {"mode": mode, "fixtures": "not_passed", "mandatory": "unavailable"}
     try:
@@ -73,6 +104,7 @@ def evaluate(mode: str, candidate_path: Path | None) -> None:
             "tests/test_verdict_calibration.py",
         )
         report["fixtures"] = "passed"
+        private_retrieval(report)
         policy = load(POLICY)
         if policy["schema_version"] != 1 or set(policy["required_suites"]) != REQUIRED:
             raise DeliveryError("Invalid evaluation policy.")
@@ -81,6 +113,10 @@ def evaluate(mode: str, candidate_path: Path | None) -> None:
                 raise DeliveryError("Mandatory evaluations are unavailable. Release is blocked.")
             print("Development fixtures passed. Mandatory evaluation remains unavailable.")
             return
+        if mode == "release" and any(
+            suite.get("kind") != "final" for suite in policy["suites"].values()
+        ):
+            raise DeliveryError("Provisional baselines cannot promote a final release.")
         if policy["state"] != "active":
             raise DeliveryError("Unknown baseline state.")
         failures = compare(policy, load(candidate_path), source)

@@ -140,3 +140,11 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 
 - Human: decisions (provider, teacher, data location); dev labels; golden cases and labels; later 60 checked examples.
 - M5 change for a reasoning model, then one live compatibility call (needs approval); teacher pilot and generation (need approval).
+
+## Batch 4B.1 · Real-service delivery · 2026-12-05
+
+- Implemented three explicit profiles from PR #10: fixture base, real knowledge with labelled mock scoring, and local scoring. Added scanned image identities for all nine apps, the llama.cpp sidecar, migration and artifact jobs, and suspended scout schedules.
+- Added the pgvector overlay and private snapshot and weight gates, static network checks, resource preflight and scoped rollback verification. The operator stages first activation and database recovery separately. See the [handoff](handoff/batch-4b.md).
+- Offline verification passed with Python 3.12.10: Ruff lint and formatting, strict mypy (157 source files), and pytest (539 passed, 2 skipped because PostgreSQL, Redis and pgvector URLs were unset; 3 Pydantic schema warnings). The focused delivery suite passed all 39 cases, including 17 added for this batch.
+- Local static Kubernetes verification passed (39 base, 70 knowledge, 86 scoring resources including generated candidates and RBAC). GitHub Actions syntax passed locally. No Jenkins execution, Docker build, scan, registry write, private data restore, real evaluation, Kubernetes deployment or live Calico check ran.
+- Pending peer review and merge of PR #10, authorized higher-memory execution and provisioning of the approved artifacts. The published main and other developer branches were preserved.

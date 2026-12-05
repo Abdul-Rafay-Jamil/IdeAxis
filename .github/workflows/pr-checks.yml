@@ -122,6 +122,37 @@ jobs:
           timeout: 10m
           exit-code: "1"
 
+  sidecar:
+    name: Image scan (llama.cpp amd64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Resolve the pinned linux/amd64 manifest
+        id: llama
+        run: |
+          set -euo pipefail
+          index=$(python -c 'from scripts.delivery_inventory import LLAMA_INDEX; print(LLAMA_INDEX)')
+          digest=$(docker buildx imagetools inspect --raw "$index" |
+            jq -er '[.manifests[] | select(.platform.os == "linux" and
+              .platform.architecture == "amd64") | .digest] |
+              if length == 1 then .[0] else error("expected one amd64 manifest") end')
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          echo "ref=${index%@*}@$digest" >> "$GITHUB_OUTPUT"
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.75.0
+          scan-type: image
+          image-ref: ${{ steps.llama.outputs.ref }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          hide-progress: true
+          timeout: 10m
+          exit-code: "1"
+
   manifests:
     name: Kubernetes manifests
     runs-on: ubuntu-24.04

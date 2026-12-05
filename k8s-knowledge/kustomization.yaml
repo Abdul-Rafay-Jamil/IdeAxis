@@ -1,6 +1,5 @@
 # Batch 3C overlay: the base stack plus M5 (tools), M4 (scouts) and M6 (kb), with M3 switched
-# to real retrieval. Apply with `kubectl apply -k k8s-knowledge` once Postgres runs an image
-# with pgvector (see docs/architecture/platform.md, "Knowledge base"). `-k k8s` is unchanged.
+# to real retrieval. Use the staged delivery runbook for first activation and pgvector conversion.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: ideaxis
@@ -12,7 +11,15 @@ resources:
   - kb.yaml
   - kb-migrate-job.yaml
   - network-policy.yaml
+  - snapshot-pvc.yaml
 patches:
+  - target:
+      kind: StatefulSet
+      name: postgres
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/image
+        value: pgvector/pgvector:0.8.7-pg17-bookworm@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
   # Real evidence with mock scorers. M2 must label such runs "live" to match M3.
   - target:
       kind: ConfigMap

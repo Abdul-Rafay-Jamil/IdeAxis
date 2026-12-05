@@ -174,3 +174,28 @@ Rejected rows are dropped, corrected rows replace the draft, and only the `train
 Stop and ask if: the terms do not allow the use in step 1.3; ZDR is unavailable and Rafay and you disagree on continuing; the
 compatibility call is empty or schema-rejected twice; the pilot teacher is no better than always guessing 3; spend or token caps
 trip earlier than the plan said; a leakage report is not empty; or any notebook assertion fails.
+
+## 7. Several teachers, one dataset
+
+Each teacher model gets its own store and its own M5 start (`IDEAXIS_TOOLS_INFERENCE_MODEL` names the model; verify that it
+supports strict structured output and read its own quota on the Limits page). Run `m10t_teacher run` with a different
+`--store` per model, then merge in priority order:
+
+```powershell
+.venv\Scripts\python.exe -m scripts.m10t_merge --requests E:\ideaxis-artifacts\m10t\permitted-requests.jsonl `
+    --store groq-gpt-oss-20b=E:\ideaxis-artifacts\m10t\teacher `
+    --store groq-<other>=E:\ideaxis-artifacts\m10t\teacher-<other> `
+    --out E:\ideaxis-artifacts\m10t\examples-merged.jsonl
+```
+
+One accepted draft per `request_key` is kept (the first store listed that has one); later duplicates are counted and dropped,
+and every row keeps its teacher model and time. Then run `m10t_dataset split` and `verify-clean` on the merged file.
+
+## 8. Course requirement on the data source (checked 2026-12-05 against the local PDFs)
+
+Project_Guide §6.1 asks for "at least 300 (idea, evidence, dimension) examples **from your knowledge base**, covering all six
+dimensions and all score levels", and Project.pdf asks for at least 300 training examples with at least 60 checked by hand.
+Examples built on invented evidence are not knowledge-base examples, so they cannot stand in for the 300. They could only
+supplement them, labelled synthetic. The 96 accepted no-evidence drafts cover two dimensions only. The knowledge-base
+examples need real excerpts to leave the machine, which is the open Q1 decision.
+

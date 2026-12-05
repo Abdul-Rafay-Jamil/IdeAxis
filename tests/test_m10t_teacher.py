@@ -497,3 +497,33 @@ def test_m5_sends_the_strict_schema_only_in_strict_mode() -> None:
         "anyOf": [{"type": "number"}, {"type": "null"}]
     }
     assert sent[1]["strict"] is False and sent[1]["schema"] == raw
+
+
+# --- merging several teachers' stores ---
+
+
+def test_merge_keeps_one_draft_per_request_in_priority_order_with_provenance(
+    tmp_path: Path,
+) -> None:
+    from scripts.m10t_merge import merge_stores
+
+    items = [item("k1", "idea_1"), item("k2", "idea_2"), item("k3", "idea_3")]
+    first = Store(tmp_path / "first")
+    second = Store(tmp_path / "second")
+    r1 = Runner(Scripted(reply(OK), reply(OK)), first, Settings(requests_per_minute=6000.0))
+    asyncio.run(r1.run(items[:2]))  # first teacher drafts k1 and k2
+    r2 = Runner(Scripted(reply(OK), reply(OK)), second, Settings(requests_per_minute=6000.0))
+    asyncio.run(r2.run([items[1], items[2]]))  # second drafts k2 again and k3
+    examples, summary = merge_stores(
+        items + [items[0]], [("teacher-a", first), ("teacher-b", second)]
+    )
+    assert [e.example_id for e in examples] == ["ex_k1", "ex_k2", "ex_k3"]  # no duplicate request
+    assert summary["by_store"] == {"teacher-a": 2, "teacher-b": 1}
+    assert summary["later_duplicates_dropped"] == {"teacher-b": 1}
+    assert summary["requests"] == 3 and summary["requests_without_a_draft"] == 0
+    assert all(e.origin == "teacher_draft" and e.teacher for e in examples)
+    assert len({e.idea_id for e in examples}) == 3  # ideas stay whole for the split
+    with pytest.raises(SystemExit, match="LABEL=DIR"):
+        from scripts.m10t_merge import main as merge_main
+
+        merge_main(["--requests", "x.jsonl", "--store", "nolabel", "--out", "o.jsonl"])

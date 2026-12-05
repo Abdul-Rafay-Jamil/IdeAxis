@@ -219,3 +219,10 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 - **Fixes it needed (3 commits):** M5 now reports the provider's HTTP status and its `type`/`param`/`code` labels (never the message text); and in strict mode M5 sends Groq a schema limited to documented constructs (typed enums, `anyOf` null unions, no value-range keywords). The application schema and every post-reply check are unchanged. A 400 on `response_format` was fixed by the second change; which single construct Groq rejected is **unverified**.
 - **Not done:** no real evidence has been sent. The third-party input-permission question (Q1) is **open**, so the 47-request pilot and the full run are blocked. Quotas on record: 30 requests/min, 1,000/day, 8,000 tokens/min, 200,000 tokens/day.
 
+## Batch 5B · First teacher run and multi-teacher merge · 2026-12-05 (local only, not pushed)
+
+- **Completed:** first live teacher run on the 100 requests that carry no third-party excerpt (50 feasibility, 50 risk): 96 accepted, 0 rejected (rule-based checks only; no human review yet), 119,865 tokens in and 9,994 out for 102 successful calls, no cost.
+- **Partial:** 4 risk requests failed every attempt with the provider's `json_validate_failed` and have no draft; the cause is unverified because failed output is not stored. 35 calls failed in total, so tokens used today are not exactly known and the Groq console is the authority.
+- **New:** `scripts/m10t_merge.py` merges several teachers' stores into one example file with one draft per request (tested). Not yet used with a second teacher.
+- **Course check:** Project_Guide §6.1 requires the 300 examples to come from the knowledge base. The 96 cover two dimensions and carry no evidence. Reaching the requirement needs real excerpts (Q1 open) or a decision with Rafay. Invented evidence would be a labelled supplement at most; it has not been built.
+

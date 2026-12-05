@@ -156,3 +156,9 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 
 - Added expiring protected Validate recordings, an owner-authorized status endpoint and a read-only offline M11 comparison command. Migration `0003` preserves the existing run and trace contracts.
 - Added a synthetic behavior runner for future nightly and Kubernetes jobs. It leaves human-labelled sets and development baselines separate. Ruff, formatting, strict mypy (164 files), offline pytest (527 passed, 2 datastore skips) and the standalone runner (9/9 passed, exit 0) passed. [Contracts and handoff](handoff/batch-6a.md#batch-6a3-protected-replay-and-synthetic-evaluation).
+
+## Batch 6A.4 - Drift and scheduled evaluation - 2026-12-05
+
+- Added cohort-specific drift reports, bounded post-ingestion evaluation and an operator-only report API. The unified command covers synthetic behavior, retrieval, protected replay, workflow observation and drift. Final evaluation remains gated.
+- Added optional Kubernetes retrieval measurement and daily replay cleanup manifests. Live PostgreSQL, Jenkins and cluster operation remain pending. [Operator and frontend handoff](handoff/batch-6a.md#batch-6a4-drift-scheduled-evaluation-and-replay-retention).
+- Offline verification: 538 tests passed, 2 datastore skips, one Pydantic warning, Ruff and strict mypy passed, 55 resources validated statically, and 9/9 synthetic behavior cases passed. Final mode rejected missing mandatory evidence (exit 1).

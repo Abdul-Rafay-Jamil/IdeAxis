@@ -1,0 +1,28 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kb
+spec:
+  template:
+    spec:
+      securityContext:
+        fsGroup: 10001
+      containers:
+        - name: kb
+          env:
+            - name: IDEAXIS_KB_EVALUATION_REPORTS_DIR
+              value: /evaluation/reports
+          volumeMounts:
+            - name: baselines
+              mountPath: /evaluation/baselines
+              readOnly: true
+            - name: reports
+              mountPath: /evaluation/reports
+      volumes:
+        - name: baselines
+          configMap:
+            name: agenticops-baselines
+            optional: true
+        - name: reports
+          persistentVolumeClaim:
+            claimName: agenticops-reports

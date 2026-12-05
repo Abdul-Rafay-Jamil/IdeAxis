@@ -304,3 +304,161 @@ datastore integration modules were skipped because their URLs were unset. The st
 behavior command exited 0 with nine passing cases. SQLite migration upgrade, downgrade,
 and readiness checks passed. Live PostgreSQL retention and the later Job integration
 remain unverified.
+
+## Batch 6A.4: drift, scheduled evaluation and replay retention
+
+### Operator API
+
+`GET /agenticops/reports` requires the normal M1 Bearer token. M2 explicitly allows
+only user IDs in `IDEAXIS_PROFILE_EVALUATION_OPERATOR_IDS` (a JSON array). The default
+allowlist is empty. M2's internal route additionally requires the existing internal token.
+Absent or invalid user credentials yield 401. Authenticated users outside the allowlist
+receive 403. Never base this role on request parameters or a browser-side restriction.
+`IDEAXIS_PROFILE_EVALUATION_REPORTS_DIR` points to approved aggregate artifacts. M2 only
+opens and validates known filenames. Configure a read-only report mount for M2. Missing
+or malformed reports return `null`. No run IDs, idea text, queries, evidence excerpts,
+model outputs, credentials or private replay bundles belong in this directory.
+
+Example response excerpt:
+
+```json
+{
+  "schema_version": 1,
+  "retrieval": {
+    "schema_version": 1,
+    "kind": "drift",
+    "state": "missing_baseline",
+    "baseline_kind": null,
+    "trigger": "ingestion",
+    "findings": {
+      "recall_at_5": {
+        "state": "missing_baseline",
+        "current": {"value": 0.49, "samples": 18},
+        "baseline": null,
+        "delta": null
+      }
+    }
+  },
+  "workflow": null,
+  "model": null
+}
+```
+
+Show the measurement time, cohort, sample counts, evidence class and individual
+finding states next to each value. Use an unavailable badge for nulls. Treat
+`shifted` as a distribution change and `degraded` as a threshold violation.
+`missing_baseline`, `incompatible`, `insufficient_samples`, `unmeasured` and
+`evaluation_failed` warrant distinct labels. Render the last ingestion error and
+its timestamp separately from earlier successful measurements.
+
+### Comparison policy and population
+
+- Retrieval v1 measures Recall@5, MRR and nDCG@5 over the judged benchmark, query
+  coverage (judged queries returning at least one hit), and distinct top-five
+  citation IDs resolvable in the KB. Citation resolution checks index consistency.
+  MRR uses the existing evaluator's retrieved list. This does not measure claim support.
+  Compare only identical backends, grading and query fingerprints, embedding
+  identity, and pinned snapshot bytes. A mutable live index has no snapshot
+  digest, so its ranking measurements cannot pass a snapshot regression gate.
+- Corpus observations report cards, chunks, distinct niche tags, freshness
+  (share of cards fetched within the configured day window), and the distribution
+  of card-to-source memberships. A syndicated card may occur in multiple bins.
+  Corpus comparison allows snapshot changes while requiring matching embedding
+  identity, backend, freshness window and evaluation version.
+- Workflow observations use terminal live-evidence Validate runs over an operator
+  selected 1 to 30 day window. The failure denominator is all supported terminal
+  runs. The timeout denominator is runs with structured completion traces and
+  the numerator is runs with at least one recorded timeout. The distribution
+  uses actual persisted decisions. The operator supplies the digest of the
+  reviewed workflow cohort/configuration and uses the same cohort and window for
+  baseline comparison. Results can include live retrieval with fixture scorers.
+- Citation and model-behavior findings can also use separately vetted model
+  observations with pinned identity and sample counts. No provider telemetry,
+  human accuracy scores or held-out model comparisons were generated here.
+- Defaults are in `shared/drift.py`. Ranking drops over 0.02, coverage drops over
+  0.05, freshness drops over 0.10, and failure or timeout rises over 0.05 are
+  flagged. Minimum samples are 18 for ranking/coverage and 20 for rates or
+  distributions unless configured otherwise. Distribution drift uses total
+  variation distance (half the sum of absolute bin proportion differences), with
+  default tolerance 0.15. Counts flag any decrease. Exact tolerance is allowed.
+  Development overrides use a JSON map of metric name to `direction`,
+  `tolerance` and `min_samples`. Direction is fixed per metric.
+
+### Run and schedule
+
+Use Python 3.12 and the locked requirements. Mount KB data and checksum-verified
+embedding files privately when measuring retrieval. The existing
+`scripts.eval_retrieval --gate` stays separate as the approved development gate,
+with snapshot/backend compatibility checks. The unified command supports:
+
+```powershell
+python -m scripts.evaluate_agenticops behavior --output eval/results/agenticops-behavior.json
+python -m scripts.evaluate_agenticops retrieval --queries eval/retrieval/queries.human.yaml --baselines C:/private/baselines --reports eval/results/kb
+python -m scripts.evaluate_agenticops replay --bundle C:/private/example.replay.json --output eval/results/replay-counts.json
+python -m scripts.evaluate_agenticops workflow --cohort-digest <reviewed-sha256> --days 7 --output eval/results/workflow.json
+python -m scripts.evaluate_agenticops drift --current C:/private/current.json --baseline C:/private/baseline.json --output eval/results/drift.json
+python -m scripts.evaluate_agenticops all --output eval/results/evaluation.json
+```
+
+The workflow command reads M2's database via `IDEAXIS_PROFILE_DATABASE_URL`.
+Pass `--baseline` on subsequent runs with a matching workflow baseline. The
+`drift` command takes versioned `Observations` and `Baseline` JSON. Per-cohort
+files in the baseline directory are named `retrieval.json` and `corpus.json`.
+An operator can construct a development baseline from reviewed current findings
+by preserving their measurements, cohort identity, timestamp and distributions
+inside `observations`. Final-labelled baselines require the digest of a separate
+reviewed approval artifact and must be provisioned through a trusted release
+process. The digest is a provenance field. The CLI does not grant that approval.
+
+Exit 0 indicates successful execution. A development summary can still explicitly
+say `unavailable` when optional inputs are missing. Exit 1 signals a regression,
+behavior/replay failure or an unmet final gate. Exit 2 signals execution or
+configuration failure. Standalone retrieval exits 3 when the shared evaluation
+lock is held and 4 when the baseline is unavailable or incomparable. The full
+`all --final` gate remains blocked until protected human evaluation and the
+reviewed release adapter are integrated. It cannot be satisfied with fixtures
+or by supplying a baseline labelled final. Batch 4A/4B release gates were left intact.
+
+KB can queue a bounded background evaluator after committed ingestion when
+`IDEAXIS_KB_EVALUATION_REPORTS_DIR` is set. Overlapping triggers are coalesced
+per process. PostgreSQL advisory locking prevents concurrent evaluators across
+KB replicas and the scheduled Job. The worker uses a subprocess deadline
+(default 120 seconds), a capped benchmark and one mode. Ingestion commits
+independently of evaluation. Failure status is written separately. Overlapping
+or interrupted ingestions may require remeasurement by the scheduled job.
+Live readings span an active index and are explicitly unsuitable for pinned
+snapshot comparisons. The optional worker starts another local embedder process
+and requires memory headroom.
+
+`k8s-agenticops` is an optional knowledge overlay for a single-node target with
+the shared report PVC. Apply the independent `evaluation-job.yaml` only under
+operator authorization, with a verified image from the chosen revision. It runs
+KB measurement with private DB credentials and no external provider. The Job is
+not included in the Kustomize apply. The replay cleanup CronJob runs at 02:15
+Asia/Karachi, forbids concurrency, uses a 120-second deadline and clears at
+most 1,000 payloads per run. Expiry timestamps and unrelated rows survive.
+Use dedicated, operator-provided PostgreSQL secrets. The cleanup role needs
+schema usage, SELECT on the replay identifiers, expiry and payload columns
+and UPDATE on payload. The evaluation role needs SELECT on KB relations.
+Neither Job mounts a Kubernetes API token. Only PostgreSQL egress and existing
+DNS rules apply. An optional `agenticops-baselines` ConfigMap may hold reviewed
+aggregate baselines without private inputs. Rendered images still need digest
+substitution and live policy, permissions and resource verification.
+
+For Batch 4B nightly integration, use the unified command from a reviewed
+checkout with verified local artifacts, archive only approved aggregate JSON
+with its source SHA and preserve failure exit codes. Sync aggregate reports
+into the approved read mount if operators need them in M1. Supply workflow
+observations separately through M2, and keep replay inputs outside the archive.
+A final human-labelled gate, dedicated workflow/report scheduling, dashboard
+and statistical validation of thresholds remain open.
+
+Offline verification passed with 538 pytest tests, two datastore integration
+skips for unset connection URLs and one Pydantic warning. Ruff lint/format and
+strict mypy (172 files) passed. Kustomize and strict kubeconform validated 55
+resources including the standalone Job. The unified behavior run reported 9/9
+synthetic passes. A fixture drift check returned 0 at the exact tolerance and
+1 immediately beyond it. The final command returned 1 with mandatory inputs
+unavailable. The historical retrieval baseline remains development evidence.
+The private snapshot, embedding files and live database were unavailable for a
+fresh retrieval measurement.

@@ -41,12 +41,23 @@ _OPERATIONS = {
 }
 
 
-def purge_replays(session: Session, now: datetime) -> None:
-    session.execute(
-        update(ReplayRow)
+def purge_replays(session: Session, now: datetime, limit: int = 200) -> int:
+    if not 1 <= limit <= 1000:
+        raise ValueError("replay cleanup batch must be between 1 and 1000")
+    expired = (
+        select(ReplayRow.run_id)
         .where(ReplayRow.expires_at <= now, ReplayRow.payload.is_not(None))
-        .values(payload=None)
+        .order_by(ReplayRow.expires_at, ReplayRow.run_id)
+        .limit(limit)
+        .with_for_update(skip_locked=True)
     )
+    rows = session.scalars(
+        update(ReplayRow)
+        .where(ReplayRow.run_id.in_(expired), ReplayRow.payload.is_not(None))
+        .values(payload=None)
+        .returning(ReplayRow.run_id)
+    ).all()
+    return len(rows)
 
 
 def _observation(trace: TraceRecord) -> ReplayObservation:

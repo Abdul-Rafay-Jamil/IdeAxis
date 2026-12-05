@@ -25,6 +25,7 @@ from shared.schemas.api import (
     ValidateRequest,
 )
 from shared.schemas.common import Identifier
+from shared.schemas.drift import OperatorReports
 from shared.schemas.ideas import StudentProfile
 from shared.schemas.replay import ReplayAvailability
 
@@ -35,7 +36,7 @@ IdempotencyKey = Annotated[
 ]
 
 _ERRORS: dict[int | str, dict[str, Any]] = {
-    code: {"model": ErrorEnvelope} for code in (401, 404, 409, 422, 429, 503)
+    code: {"model": ErrorEnvelope} for code in (401, 403, 404, 409, 422, 429, 503)
 }
 
 
@@ -132,6 +133,11 @@ def build_router(container: Container) -> APIRouter:
     def run_metrics(run_id: Identifier, user_id: User) -> RunMetrics:
         limit("agenticops", user_id, settings.events_rate_limit_per_minute)
         return profile.run_metrics(user_id, run_id)
+
+    @router.get("/agenticops/reports", response_model=OperatorReports)
+    def evaluation_reports(user_id: User) -> OperatorReports:
+        limit("agenticops", user_id, settings.events_rate_limit_per_minute)
+        return profile.evaluation_reports(user_id)
 
     @router.get("/metrics", response_model=OperationalMetrics)
     def recent_metrics(

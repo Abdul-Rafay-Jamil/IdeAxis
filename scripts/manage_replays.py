@@ -29,7 +29,8 @@ def export_file(destination: Path, payload: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="mode", required=True)
-    modes.add_parser("purge")
+    purge = modes.add_parser("purge")
+    purge.add_argument("--limit", type=int, default=200)
     export = modes.add_parser("export")
     export.add_argument("--owner", required=True)
     export.add_argument("--run", required=True)
@@ -41,7 +42,8 @@ def main() -> None:
             sessions = create_session_factory(engine)
             if args.mode == "purge":
                 with sessions.begin() as session:
-                    purge_replays(session, utc_now())
+                    cleared = purge_replays(session, utc_now(), args.limit)
+                print(f'{{"expired_payloads_cleared": {cleared}}}')
             else:
                 payload = SqlRunRepository(sessions).export_replay(args.owner, args.run)
                 if payload is None:

@@ -22,4 +22,6 @@
 
 | 2026-12-05 | Codex | Batch 6A.3 added protected replay storage, expiry, an owner-only status route, offline M11 comparisons, synthetic behavior evaluation and contract documentation. | Rafay specified data protection and batch constraints. Independent peer and live review pending. | Verify deterministic behavior without sharing private run artifacts or using held-out labels. |
 
+| 2026-12-05 | Codex | Batch 6A.4 added drift comparisons, bounded ingestion measurement, operator report reads, evaluation commands and Kubernetes cleanup and evaluation configuration. | Rafay set scope and runtime constraints. Human baseline approval, live runtime verification and peer review pending. | Distinguish measured behavior, incompatible or incomplete observations and final evidence. |
+
 For each subsequent change, record the issue or PR, what the tool generated, what the developer verified or changed, and why. Keep private prompts and secrets out of the log.

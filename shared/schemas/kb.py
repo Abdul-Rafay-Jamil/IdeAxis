@@ -100,6 +100,7 @@ class IngestRequest(V1Contract):
 
 
 class IngestionReport(V1Contract):
+    evaluation: Literal["queued", "coalesced", "disabled", "unavailable"] | None = None
     run_id: Identifier
     received: Count
     rejected: Count
@@ -157,6 +158,7 @@ class SearchHit(Contract):
 
 
 class Coverage(Contract):
+    niches: Count | None = None
     cards: Count
     chunks: Count
     cards_by_source: dict[str, int]

@@ -193,6 +193,8 @@ def evaluate(
                 "relevant_returned": relevant_returned,
             }
         results[mode] = {
+            "covered_queries": sum(bool(entry["returned"]) for entry in per_query.values()),
+            "ranking_samples": sum(bool(entry["relevant_cards"]) for entry in per_query.values()),
             f"recall@{k}": _mean(recalls),
             "mrr": _mean(rrs),
             f"ndcg@{k}": _mean(ndcgs),

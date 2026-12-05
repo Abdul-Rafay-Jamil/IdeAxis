@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Query
 
 from services.profile.agenticops import AgenticOpsReads
 from services.profile.container import ProfileContainer
+from services.profile.evaluation import read_reports
 from services.profile.repositories import InvalidTraceParent, utc_now
 from shared.errors import NotFound
 from shared.http import ApiError, ErrorEnvelope
@@ -24,6 +25,7 @@ from shared.schemas.api import (
     TokenResponse,
 )
 from shared.schemas.common import Identifier
+from shared.schemas.drift import OperatorReports
 from shared.schemas.ideas import StudentProfile
 from shared.schemas.internal import (
     Ack,
@@ -49,7 +51,7 @@ from shared.schemas.internal import (
 from shared.schemas.replay import ReplayAvailability, ReplayState
 from shared.schemas.runs import RunState, TraceRecord
 
-_ERRORS = {code: {"model": ErrorEnvelope} for code in (401, 404, 409, 422)}
+_ERRORS = {code: {"model": ErrorEnvelope} for code in (401, 403, 404, 409, 422)}
 
 
 def build_router(container: ProfileContainer) -> APIRouter:
@@ -57,6 +59,13 @@ def build_router(container: ProfileContainer) -> APIRouter:
     router = APIRouter(prefix="/internal", dependencies=[Depends(guard)], responses=_ERRORS)  # type: ignore[arg-type]
     runs = container.runs
     ops = AgenticOpsReads(runs)
+
+    @router.get("/users/{user_id}/agenticops/reports", response_model=OperatorReports)
+    def evaluation_reports(user_id: Identifier) -> OperatorReports:
+        if user_id not in container.settings.evaluation_operator_ids:
+            raise ApiError(403, "forbidden")
+        directory = container.settings.evaluation_reports_dir
+        return read_reports(directory) if directory else OperatorReports()
 
     # --- accounts ---
     @router.post("/auth/register", status_code=201, response_model=RegisterResponse)

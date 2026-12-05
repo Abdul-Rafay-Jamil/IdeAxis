@@ -15,6 +15,7 @@ from pydantic_settings import SettingsConfigDict
 
 from services.kb.embedding import Embedder, EmbeddingMismatch, FastEmbedEmbedder
 from services.kb.ingest import Ingestor
+from services.kb.post_eval import PostIngestionEvaluation
 from services.kb.retrieval import RetrievalConfig, Retriever, to_hit
 from services.kb.store import KnowledgeStore
 from shared.http import ApiError, ErrorEnvelope, ServiceSettings, create_service
@@ -41,6 +42,10 @@ class KbSettings(ServiceSettings):
     embed_threads: int = Field(default=2, ge=1, le=8)
     embed_batch: int = Field(default=16, ge=1, le=128)
     min_similarity: float = Field(default=0.55, ge=0, le=1)
+    evaluation_reports_dir: Path | None = None
+    evaluation_baselines_dir: Path = Path("/evaluation/baselines")
+    evaluation_queries: Path = Path("/app/eval/retrieval/queries.human.yaml")
+    evaluation_timeout_seconds: int = Field(default=120, ge=1, le=300)
     stale_after_days: int = Field(default=30, ge=1, le=3650)
 
     @field_validator("internal_token")
@@ -97,6 +102,19 @@ def create_app(
     runtime = KbRuntime(store, settings)
     if embedder is not None:
         runtime.embedder = embedder
+    post_eval = (
+        PostIngestionEvaluation(
+            settings.evaluation_reports_dir,
+            settings.evaluation_baselines_dir,
+            settings.evaluation_queries,
+            settings.evaluation_timeout_seconds,
+            settings.stale_after_days,
+            settings.database_url.get_secret_value(),
+            settings.min_similarity,
+        )
+        if settings.evaluation_reports_dir
+        else None
+    )
     config = RetrievalConfig(min_similarity=settings.min_similarity)
 
     async def start() -> None:
@@ -106,7 +124,11 @@ def create_app(
     async def ready() -> bool:
         return runtime.embedder is not None and await asyncio.to_thread(store.ready)
 
-    app = create_service("kb", settings, readiness=ready, on_startup=start)
+    async def close() -> None:
+        if post_eval:
+            post_eval.close()
+
+    app = create_service("kb", settings, readiness=ready, on_startup=start, on_shutdown=close)
     auth = [Depends(require_internal_token(settings.internal_token.get_secret_value()))]
     errors: dict[int | str, dict[str, Any]] = {
         code: {"model": ErrorEnvelope} for code in (401, 404, 409, 422, 503)
@@ -126,11 +148,14 @@ def create_app(
     )
     def ingest(request: IngestRequest) -> IngestionReport:
         try:
-            return Ingestor(store, runtime.require(), embed_batch=settings.embed_batch).ingest(
+            report = Ingestor(store, runtime.require(), embed_batch=settings.embed_batch).ingest(
                 request.records, request.trigger
             )
         except EmbeddingMismatch as exc:
             raise ApiError(409, "embedding_model_mismatch") from exc
+
+        state = post_eval.trigger() if post_eval else "disabled"
+        return report.model_copy(update={"evaluation": state})
 
     @app.get("/internal/coverage", response_model=Coverage, dependencies=auth)
     def coverage() -> Coverage:

@@ -16,6 +16,7 @@ from shared.schemas.api import (
     TokenResponse,
     ValidateRequest,
 )
+from shared.schemas.drift import OperatorReports
 from shared.schemas.ideas import StudentProfile
 from shared.schemas.internal import (
     Ack,
@@ -89,6 +90,11 @@ class ProfileClient:
                 f"/internal/users/{user_id}/runs/{run_id}/trace",
                 params={"after": after, "limit": limit},
             )
+        )
+
+    def evaluation_reports(self, user_id: str) -> OperatorReports:
+        return OperatorReports.model_validate(
+            self._client.call("GET", f"/internal/users/{user_id}/agenticops/reports")
         )
 
     def replay_availability(self, user_id: str, run_id: str) -> ReplayAvailability:

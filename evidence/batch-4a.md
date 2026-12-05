@@ -29,3 +29,33 @@ The clean local feature branch started at `905263dd8d4a7024c08c4d34b4de104b9be18
 ## Pending evidence
 
 GHCR writes require explicit destination and visibility approval plus the scoped Jenkins credential. Full delivery uses merged main and requires a scoped Kubernetes credential and private pull Secret. Cluster rollout, live rollback, new deployment resource peaks and final nightly quality gates need separate evidence. Batch 3A deployment, Calico and image-scan results remain historical. [Batch 3A](batch-3a.md) · [Delivery runbook](../docs/architecture/delivery.md)
+
+## Batch 4A.1 image rehearsal preflight · 2026-12-03
+
+The local validation mirror was fast-forwarded to published PR #10 head `462f4a2ada4a2129bbf5b14dc9d6a6b1cd08ac37`. Its Jenkins job tracks `feat/jenkins-delivery`. The Jenkinsfile's `images` mode allows this checkout and skips registry and deploy stages. The maintainer closed optional apps and Windows was sampled about every five seconds.
+
+| Phase | Available physical RAM | Peak commit | Peak page reads/s |
+| --- | ---: | ---: | ---: |
+| Settled, before Docker | 2,360–2,389 MiB | 9,956 of 17,284 MiB | 7 |
+| Docker startup, eight samples | 234–1,257 MiB | 13,205 of 17,284 MiB | 3,113 |
+
+Right before starting Docker, available RAM was 2,377 MiB. The Docker/WSL 2 engine reached 4,033,400,832 bytes of capacity and four logical CPUs with no running workloads. Sampled group working-set maxima were 2,014.7 MiB for `vmmem*` and 928.7 MiB for Docker-named processes. These are host process readings and may include shared pages. They are not measurements of image build consumption. Windows also reported a peak 232 page-write operations per second during startup. Physical RAM and paging pressure blocked further work even with commit headroom remaining.
+
+The rehearsal stopped at Docker preflight. Jenkins was never started, so there is no Batch 4A.1 build number, image ID, runtime, scan result or Jenkins memory sample. Trivy 0.75.0 was present. The controller's prior 557.7 MiB peak is Batch 4A history. The isolated profile's host, kubelet and API server remained stopped. Docker Desktop was stopped after checking there were no running workloads. A post-stop sample showed 3,012 MiB available, 9,869 MiB committed and zero page reads per second. No profile, registry, credential, or GitHub state changed.
+
+With Docker stopped, the focused native delivery suite passed **22 tests in 0.85 seconds**, including scan failure propagation. This verifies the mocked failure path. The real pipeline build and scan stages remain pending.
+
+On the requested retry, Windows had 2,826 MiB available immediately before Docker started. The engine became responsive with no running workloads, and the `ideaxis` host, kubelet and API server were still stopped. Host availability fell to 295 MiB and stayed below 400 MiB across six consecutive samples. The sample peak was 2,152 page reads per second and 2,084 MiB of WSL VM working set. Docker Desktop was stopped again before starting Jenkins. No images-mode build was queued.
+
+The raw measurements and operator helper files remain in protected local storage. [Operator checklist and restart guidance](../docs/handoff/batch-4a-publication.md#batch-4a1-operator-checklist)
+
+### Final controlled preflight · 2026-12-03
+
+Windows reported the same boot timestamp as the two prior attempts. The initial point reading was 2,494 MiB available, with 10,459 MiB committed against a 17,284 MiB limit. Chrome and VS Code were the largest application groups sampled, at approximately 1,207 and 1,164 MiB of working set respectively. Group totals can include shared pages.
+
+| Phase | Available physical RAM | Commit range | Peak page reads/s |
+| --- | ---: | ---: | ---: |
+| Initial preflight, three samples | 2,484–2,503 MiB | 10,408–10,460 MiB | 51 |
+| Recheck, two samples | 2,366–2,428 MiB | 10,410–10,453 MiB | 0 |
+
+The recheck confirmed that Docker's WSL 2 distribution was stopped. Available RAM remained below the approximately 3.5 GiB preflight target. Both previous Docker-only starts had already demonstrated sustained pressure with greater initial headroom than this recheck. Docker and Jenkins were left stopped, and build and scan verification remains pending. The historical rehearsal used `462f4a2ada4a2129bbf5b14dc9d6a6b1cd08ac37`. The earlier Jenkins, GitHub Actions and focused test results remain separate evidence. [Portable rehearsal runbook](../docs/handoff/batch-4a-images-portable.md)

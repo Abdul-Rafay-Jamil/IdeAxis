@@ -18,6 +18,7 @@ from typing import Final
 
 from pydantic import ValidationError
 
+from services.orchestrator.critique import CriticFlow
 from services.orchestrator.ports import (
     ApprovalGate,
     BudgetGuard,
@@ -36,12 +37,15 @@ from services.orchestrator.ports import (
     ValidationAgent,
     VerdictClient,
     VerdictRejected,
+    WorkflowFailure,
 )
 from services.orchestrator.recorder import RunRecorder, StepTiming
 from services.orchestrator.retry import RetryPolicy, call_bounded
 from shared.cache_keys import scoring_cache_key
-from shared.schemas.approvals import ApprovalPlan, PauseApproval, StartRun, UnitsBudget
+from shared.schemas.approvals import ApprovalPlan, PauseApproval, RunClaim, StartRun, UnitsBudget
+from shared.schemas.critic import EvaluationContext
 from shared.schemas.ideas import EvidenceItem
+from shared.schemas.ideation import Objection
 from shared.schemas.inference import ScoringUsage
 from shared.schemas.internal import RunRecord
 from shared.schemas.replay import ReplayInputs
@@ -52,6 +56,7 @@ from shared.schemas.runs import (
     TraceKind,
     TraceModule,
     TraceOutcome,
+    Workflow,
 )
 from shared.schemas.scoring import (
     EvidenceQuery,
@@ -60,7 +65,8 @@ from shared.schemas.scoring import (
     ScoringRequest,
     ScoringResponse,
 )
-from shared.schemas.verdict import DimensionScore, Verdict, VerdictRequest
+from shared.schemas.verdict import Dimension, DimensionScore, Verdict, VerdictRequest
+from shared.schemas.verdict_analysis import AppliedAdjustment
 
 logger = logging.getLogger("ideaxis.gateway")
 
@@ -71,15 +77,6 @@ EVIDENCE: Final = "evidence"
 
 class InvalidScorerOutput(DependencyFailure):
     pass
-
-
-class WorkflowFailure(Exception):
-    """A failure with a stable, non-sensitive code that is stored on the run."""
-
-    def __init__(self, code: str, message: str) -> None:
-        super().__init__(code)
-        self.code = code
-        self.message = message
 
 
 @dataclass(frozen=True)
@@ -115,7 +112,10 @@ def sanitize_evidence(items: Sequence[EvidenceItem]) -> tuple[list[EvidenceItem]
 
 
 def validate_agent_response(
-    agent: ValidationAgent, raw: object, evidence: Sequence[EvidenceItem]
+    agent: ValidationAgent,
+    raw: object,
+    evidence: Sequence[EvidenceItem],
+    dimensions: Sequence[Dimension] | None = None,
 ) -> ScoringResponse:
     try:
         response = ScoringResponse.model_validate(raw)
@@ -123,7 +123,7 @@ def validate_agent_response(
         raise InvalidScorerOutput("response does not match the scoring contract") from exc
     declared = {item.dimension for item in response.scores}
     declared |= {item.dimension for item in response.abstentions}
-    if response.agent != agent.name or declared != set(agent.dimensions):
+    if response.agent != agent.name or declared != set(dimensions or agent.dimensions):
         raise InvalidScorerOutput("response covers the wrong agent or dimensions")
     known = {item.evidence_id for item in evidence}
     if any(set(score.evidence_ids) - known for score in response.scores):
@@ -145,6 +145,7 @@ class ValidateWorkflow:
         approvals: ApprovalGate | None = None,
         budget: BudgetGuard | None = None,
         scorer_identity: ScorerIdentity | None = None,
+        critic: CriticFlow | None = None,
     ) -> None:
         self._runs = runs
         self._evidence = evidence
@@ -174,17 +175,21 @@ class ValidateWorkflow:
         self._approvals = approvals or NoApprovalRequired()
         self._budget = budget or StepBudget()
         self._scorer_identity = scorer_identity or FixtureScorerIdentity()
+        self._critic = critic
 
-    async def execute(self, run_id: str) -> None:
-        """Run a queued run to a terminal state. Repeated or concurrent calls are no-ops."""
-        run = await asyncio.to_thread(self._runs.get, run_id)
-        if run is None:
-            return
-        claim = await asyncio.to_thread(
+    async def claim(self, run_id: str) -> RunClaim:
+        return await asyncio.to_thread(
             self._runs.claim_run,
             run_id,
             StartRun(limits=self._budget.limits, config_version=self._config_version),
         )
+
+    async def execute(self, run_id: str) -> None:
+        """Run a queued run to a terminal state. Repeated or concurrent calls are no-ops."""
+        run = await asyncio.to_thread(self._runs.get, run_id)
+        if run is None or run.workflow != Workflow.VALIDATE:
+            return
+        claim = await self.claim(run_id)
         if not claim.started:
             return
         recorder = RunRecorder(self._runs, run_id)
@@ -296,6 +301,8 @@ class ValidateWorkflow:
             timing=timing,
             rubrics_version=self._config.rubrics_version,
         )
+
+        assert run.idea_id is not None and run.idea_version is not None
         key = scoring_cache_key(
             user_id=run.user_id,
             idea_id=run.idea_id,
@@ -312,15 +319,20 @@ class ValidateWorkflow:
                 self._cache.set, key, inputs.model_dump_json(), self._config.cache_ttl_seconds
             )
 
-        verdict, request = await self._decide(run, inputs, recorder)
+        verdict, context = await self._decide(run, inputs, recorder, text, [])
         try:
-            replay_inputs = ReplayInputs.from_request(request)
+            replay_inputs = ReplayInputs.from_request(context.baseline)
         except ValueError:
             replay_inputs = None
         await recorder.trace(ORCHESTRATOR, TraceKind.DECISION, "validate_finished")
         message = f"Verdict {verdict.verdict.value} computed by the deterministic engine."
         if not await asyncio.to_thread(
-            self._runs.finish_succeeded, run.id, verdict, message, replay_inputs
+            self._runs.finish_succeeded,
+            run.id,
+            verdict,
+            message,
+            replay_inputs,
+            evaluation=context,
         ):
             logger.info("run_already_final", extra={"fields": {"run_id": run.id}})
 
@@ -404,9 +416,54 @@ class ValidateWorkflow:
         )
         return inputs
 
-    async def _collect(self, run: RunRecord, text: str, recorder: RunRecorder) -> ScoredInputs:
+    async def score_candidate(
+        self,
+        run: RunRecord,
+        text: str,
+        seeded: list[EvidenceItem],
+        objections: list[Objection],
+    ) -> tuple[Verdict, EvaluationContext]:
+        recorder = RunRecorder(self._runs, run.id)
+        inputs = await self._collect(run, text, recorder, seeded)
+        return await self._decide(run, inputs, recorder, text, objections)
+
+    async def rerun_dimensions(
+        self,
+        run: RunRecord,
+        text: str,
+        evidence: list[EvidenceItem],
+        affected: set[Dimension],
+        rubrics_version: str,
+    ) -> list[DimensionScore]:
+        recorder = RunRecorder(self._runs, run.id)
+        scores: list[DimensionScore] = []
+        for agent in self._agents:
+            dimensions = [dimension for dimension in agent.dimensions if dimension in affected]
+            if dimensions:
+                response = await self._run_agent(
+                    run,
+                    text,
+                    evidence,
+                    agent,
+                    recorder,
+                    dimensions=dimensions,
+                    rubrics_version=rubrics_version,
+                )
+                scores.extend(response.scores)
+        return scores
+
+    def release_budget(self, run_id: str) -> None:
+        self._budget.release(run_id)
+
+    async def _collect(
+        self,
+        run: RunRecord,
+        text: str,
+        recorder: RunRecorder,
+        seeded: list[EvidenceItem] | None = None,
+    ) -> ScoredInputs:
         evidence_result = await self._retrieve(run, text, recorder)
-        evidence, dropped = sanitize_evidence(evidence_result.items)
+        evidence, dropped = sanitize_evidence([*(seeded or []), *evidence_result.items])
         evidence = evidence[: self._config.max_evidence_items]
         await recorder.event(
             ProgressKind.TOOL,
@@ -434,6 +491,7 @@ class ValidateWorkflow:
         )
 
     async def _retrieve(self, run: RunRecord, text: str, recorder: RunRecorder) -> EvidenceResult:
+        assert run.idea_id is not None and run.idea_version is not None
         await self._charge(run.id, "evidence")
         pages = getattr(self._evidence, "page_allowance", 0)
         query = EvidenceQuery(
@@ -528,14 +586,18 @@ class ValidateWorkflow:
         evidence: list[EvidenceItem],
         agent: ValidationAgent,
         recorder: RunRecorder,
+        *,
+        dimensions: list[Dimension] | None = None,
+        rubrics_version: str | None = None,
     ) -> ScoringResponse:
+        assert run.idea_id is not None and run.idea_version is not None
         await self._charge(run.id, agent.name)
         per_attempt = (
             self._config.completion_tokens_per_attempt
             if getattr(agent, "budgeted_generation", False)
             else None
         )
-        generations = 2 * len(agent.dimensions) if per_attempt is not None else 0
+        generations = 2 * len(dimensions or agent.dimensions) if per_attempt is not None else 0
         request = ScoringRequest(
             run_id=run.id,
             idea_id=run.idea_id,
@@ -544,12 +606,14 @@ class ValidateWorkflow:
             profile=run.profile,
             evidence=evidence,
             agent=agent.name,
-            dimensions=list(agent.dimensions),
+            dimensions=dimensions or list(agent.dimensions),
+            rubrics_version=rubrics_version or self._config.rubrics_version,
+            local_only=run.workflow in {Workflow.DISCOVER, Workflow.CHALLENGE},
+            selective=dimensions is not None,
             completion_tokens_per_attempt=per_attempt,
             input_tokens_per_attempt=self._config.input_tokens_per_attempt
             if per_attempt is not None
             else None,
-            rubrics_version=self._config.rubrics_version,
         )
         await recorder.event(ProgressKind.AGENT, "Scoring started.", agent=agent.name)
         timing = recorder.start()
@@ -561,7 +625,9 @@ class ValidateWorkflow:
 
         async def attempt() -> ScoringResponse:
             try:
-                return validate_agent_response(agent, await agent.score(request), evidence)
+                return validate_agent_response(
+                    agent, await agent.score(request), evidence, dimensions
+                )
             except DependencyFailure as exc:
                 timing.downstream.extend(exc.attempts)
                 raise
@@ -676,9 +742,14 @@ class ValidateWorkflow:
         return response
 
     async def _decide(
-        self, run: RunRecord, inputs: ScoredInputs, recorder: RunRecorder
-    ) -> tuple[Verdict, VerdictRequest]:
-        await self._charge(run.id, VERDICT_ENGINE)
+        self,
+        run: RunRecord,
+        inputs: ScoredInputs,
+        recorder: RunRecorder,
+        text: str,
+        objections: list[Objection],
+    ) -> tuple[Verdict, EvaluationContext]:
+        assert run.idea_id is not None and run.idea_version is not None
         timing = recorder.start()
         try:
             request = VerdictRequest(
@@ -706,8 +777,38 @@ class ValidateWorkflow:
             raise WorkflowFailure(
                 "invalid_verdict_request", "Scores failed M11 pre-checks."
             ) from exc
+        context = EvaluationContext(baseline=request)
+        if self._critic is not None and inputs.evidence_mode == "live":
+            context = await self._critic.audit(request, text, objections, recorder)
+            if context.accepted:
+                verdict, _ = await self.adjusted_request(context, recorder)
+                return verdict, context
+        return await self.evaluate_request(context.baseline, recorder), context
+
+    async def adjusted_request(
+        self,
+        context: EvaluationContext,
+        recorder: RunRecorder,
+    ) -> tuple[Verdict, list[AppliedAdjustment]]:
+        assert self._critic is not None
+        await self._charge(context.baseline.run_id, VERDICT_ENGINE)
+        return await self._critic.adjusted(
+            context,
+            recorder,
+            before_attempt=lambda: self._charge(
+                context.baseline.run_id,
+                "verdict_attempt",
+                steps=0,
+                calls=1,
+            ),
+        )
+
+    async def evaluate_request(self, request: VerdictRequest, recorder: RunRecorder) -> Verdict:
+        await self._charge(request.run_id, VERDICT_ENGINE)
         await recorder.event(
-            ProgressKind.TOOL, "Requesting the verdict from M11.", tool=VERDICT_ENGINE
+            ProgressKind.TOOL,
+            "Requesting the verdict from M11.",
+            tool=VERDICT_ENGINE,
         )
         timing = recorder.start()
         try:
@@ -716,7 +817,9 @@ class ValidateWorkflow:
                 self._config.retry,
                 retry_on=(TransientError,),
                 on_retry=self._retry_reporter(recorder, VERDICT_ENGINE),
-                before_attempt=lambda: self._charge(run.id, "verdict_attempt", steps=0, calls=1),
+                before_attempt=lambda: self._charge(
+                    request.run_id, "verdict_attempt", steps=0, calls=1
+                ),
                 on_attempt=timing.attempts.append,
             )
         except (TimeoutError, TransientError, WorkflowFailure) as exc:
@@ -752,9 +855,9 @@ class ValidateWorkflow:
                 "verdict_rejected", "The verdict engine rejected the request."
             ) from exc
         if (verdict.run_id, verdict.idea_id, verdict.version) != (
-            run.id,
-            run.idea_id,
-            run.idea_version,
+            request.run_id,
+            request.idea_id,
+            request.version,
         ):
             await recorder.trace(
                 VERDICT_ENGINE,
@@ -778,11 +881,11 @@ class ValidateWorkflow:
             config_version=verdict.versions.profile_weights,
             engine_version=verdict.versions.engine,
             rubrics_version=verdict.versions.rubrics,
-            evidence_ids=sorted({item.evidence_id for item in inputs.evidence}),
+            evidence_ids=sorted({item.evidence_id for item in request.evidence}),
             calls=len(timing.attempts),
             steps=1,
         )
-        return verdict, request
+        return verdict
 
     async def _charge(
         self,

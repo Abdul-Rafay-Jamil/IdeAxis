@@ -4,7 +4,7 @@
 configured) serves M10's hosted fallback. No other module reaches the internet.
 """
 
-from typing import Any
+from typing import Any, Literal
 
 import httpx2
 from fastapi import Depends, FastAPI
@@ -41,7 +41,11 @@ class ToolSettings(ServiceSettings):
     inference_price_in_per_mtok: float = Field(default=0.0, ge=0, le=1000)
     inference_price_out_per_mtok: float = Field(default=0.0, ge=0, le=1000)
     inference_daily_requests: int = Field(default=200, ge=1, le=100_000)
-    inference_max_tokens: int = Field(default=600, ge=16, le=2048)
+    inference_max_tokens: int = Field(default=600, ge=16, le=8192)
+    inference_reasoning_effort: Literal["none", "default", "low", "medium", "high"] | None = None
+    inference_token_param: Literal["max_tokens", "max_completion_tokens"] = "max_tokens"
+    inference_strict_schema: bool = True
+    inference_response_format: Literal["json_schema", "json_object"] = "json_schema"
     inference_timeout_seconds: float = Field(default=60.0, gt=0, le=300)
 
     @field_validator("internal_token")
@@ -69,6 +73,10 @@ class ToolSettings(ServiceSettings):
             daily_requests=self.inference_daily_requests,
             max_tokens=self.inference_max_tokens,
             timeout_seconds=self.inference_timeout_seconds,
+            reasoning_effort=self.inference_reasoning_effort,
+            token_param=self.inference_token_param,
+            strict_schema=self.inference_strict_schema,
+            response_format=self.inference_response_format,
         )
 
 

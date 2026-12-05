@@ -12,6 +12,32 @@ All modules exchange JSON. `shared/schemas/` is the canonical source. Top-level 
 | Verdict, Gates, Stability | Four decisions, six goal weights, thresholds, gate states, evidence-backed scores, reason, and versions. Later gates report `not_evaluated` after an earlier failure. Score and confidence are null until calculation is possible. The existing nullable fields report stability, a sensitivity summary and hypothetical GO suggestions when applicable. |
 | TraceRecord, RunStatus, ProgressEvent | Run-scoped IDs, trace parent/child linkage, model/tool/decision records, cache, spend, latency and retry counters. Successful Validate runs carry a verdict for the same run. Successful Discover runs carry a ranked list, which may be empty, with a matching verdict for each idea. Ranked entries may reference child runs. Other states have no result. Only failed runs carry an error, which is required. SSE event ordering uses the run's event sequence. Raw private material must be removed before tracing. |
 
+## Claim challenges (Batch 7)
+
+M12's authenticated `POST /check` maps bounded claims and objection citations to findings
+and the live M6 evidence used. M1 accepts a dimension challenge through
+`POST /ideas/{id}/challenge`. The response contains a run ID for status, SSE and trace reads.
+M2 retains the original verdict and publishes a new idea version on acceptance. The result
+in `GET /runs/{id}` carries dispositions and any M11 adjustment details.
+
+M3 passes pre-penalty inputs and deduplicated accepted objections to the existing M11
+`POST /challenge`. Selective M9 scoring adds an opt-in field to its internal request.
+The M10 JSON contract stays at v1. Migration 0004 adds nullable review context for M2
+with coordinated rollout of strict v1 consumers.
+
+## Discover (Batch 6B)
+
+`POST /discover` accepts `DiscoverRequest` and returns a run ID and state. The authenticated
+owner can approve or decline via `POST /runs/{id}/approve`, read the result alongside run status,
+follow SSE progress and fetch redacted traces from `GET /runs/{id}/traces`. The result maps
+ranked generated ideas to M8 debate IDs and M11 score citations to M6 evidence.
+
+M6 serves M7 through `GET /internal/analysis-cards` and M3 through
+`POST /internal/evidence-batch`. The first endpoint returns a bounded catalog and rejects
+overflow. The second takes up to 60 citation IDs and omits missing items. M3 requests
+deterministic M8 roles and local-only M9 inference. The M10 JSON contract stays at v1.
+M2 records the final result through `POST /internal/runs/{id}/discover-result`.
+
 ## Current HTTP interfaces
 
 | Service | Routes |
@@ -23,9 +49,11 @@ All modules exchange JSON. `shared/schemas/` is the canonical source. Top-level 
 | M5 tools (internal) | Probes plus `POST /internal/fetch` (`FetchRequest`: source, named endpoint, validated params; never a URL) returning sanitized `FetchResponse`; `GET /internal/sources` (connectors and quota use). Errors: `unknown_endpoint`, `invalid_params`, `robots_disallowed`, `destination_blocked`, `redirect_blocked`, `rate_limited` (with `Retry-After`), `quota_exhausted`, `response_too_large`, `malformed_response`, `upstream_*`. Contracts in `shared/schemas/kb.py`. |
 | M4 scouts (internal) | Probes plus `POST /internal/scout/run` (`ScoutRunRequest` → `ScoutRunReport`), on demand with a capped budget. Scheduled runs are CronJobs (`python -m services.scouts.collect`). |
 | M6 kb (internal) | Probes (readiness waits for the model and the `kb` schema) plus `POST /internal/search` (`SearchRequest`: query, `filters` {sources, published_after/before, niches}, `limit`, `mode` keyword/semantic/hybrid/hybrid_rerank → `SearchResponse` with `card#cN` evidence ids, URLs, freshness, per-stage `signals` and `empty_reason`), `POST /internal/ingest` (`IngestRequest` → `IngestionReport`), `GET /internal/coverage`, `GET /internal/sources/{source}/latest`, `GET /internal/evidence/{evidence_id}` (percent-encode `#`). Errors: `model_not_loaded` (503), `embedding_model_mismatch` (409). |
+| M7 analyst (internal) | Probes plus `POST /internal/analyze` (`AnalysisRequest`: optional `niche`, `max_niches`, `max_gaps_per_niche` → `AnalysisResponse`: niches with monthly series, trend, rank, and `Gap`s citing evidence ids; `notes` states data limits). Contracts in `shared/schemas/analysis.py`. |
+| M8 ideation (internal) | Probes plus `POST /internal/ideate` (`IdeationRequest`: profile, M7 gaps, M6 evidence items, trends, `max_rounds` ≤ 3 → `IdeationResponse`: survivors and dropped ideas with notes, objections, rebuttals, open objection ids, turns, `mode`). Contracts in `shared/schemas/ideation.py`. |
 | M11 verdict (internal) | Probes and OpenAPI. `POST /verdict` takes a `VerdictRequest` and returns the existing `Verdict` shape. The authenticated `?analysis=true` form adds scenario details. Token-protected `POST /whatif` accepts the same request and returns a score proposal or blocker. Token-protected `POST /challenge` accepts a baseline and critic-reviewed objections. [Examples and algorithms](verdict.md). |
 
-Not implemented yet: `/discover`, `/runs/{id}/answer`, `/runs/{id}/approve`, `/ideas/{id}/challenge`, `/ideas/{id}/whatif`, `/compare`, `/metrics`. The guide's endpoint names are used unchanged. The only mapping is that the guide's `GET /ideas/{id}/versions` also returns each version's latest verdict.
+Pending public endpoints include `/runs/{id}/answer`, `/ideas/{id}/whatif`, `/compare`, and `/metrics`. `GET /ideas/{id}/versions` returns each version's latest verdict and available review findings.
 
 ### Application API
 
@@ -45,7 +73,7 @@ All errors use `{"error":{"code":"..."}}`. Codes: `invalid_request` (422), `unau
 
 ### Persistence, cache and versions
 
-PostgreSQL tables are defined in `services/profile/models.py` and created by Alembic revisions through `0004` (`python -m alembic upgrade head`, URL from `IDEAXIS_PROFILE_DATABASE_URL`). M2 owns the schema. Each run stores the profile snapshot and versions it used. Cached evidence and scores are keyed by a hash of user, idea, idea version, profile version, rubrics version and evidence provider version, so a change to any of them misses, and users never share entries. Cache hits are recorded in run events and trace records (`cache_hit`) and counted by the gateway. Redis failures degrade to misses.
+PostgreSQL tables are defined in `services/profile/models.py` and created by Alembic revisions through `0006` (`python -m alembic upgrade head`, URL from `IDEAXIS_PROFILE_DATABASE_URL`). M2 owns the schema. Each run stores the profile snapshot and versions it used. Cached evidence and scores are keyed by a hash of user, idea, idea version, profile version, rubrics version and evidence provider version, so a change to any of them misses, and users never share entries. Cache hits are recorded in run events and trace records (`cache_hit`) and counted by the gateway. Redis failures degrade to misses.
 
 ### Verdict semantics
 
@@ -87,9 +115,9 @@ Application settings. Empty values count as unset. Secrets belong in the environ
 | M1 | `POST /auth/register`, `POST /auth/login`; `GET/PUT /profile`; `POST /discover`, `POST /validate` return run ID; `GET /runs/{id}` and `GET /runs/{id}/events` expose status and SSE; `POST /runs/{id}/answer` and `POST /runs/{id}/approve` resume through an authorized wait. |
 | M1 | `POST /ideas/{id}/challenge`, `POST /ideas/{id}/whatif`; `GET /ideas`, `GET /ideas/{id}/versions`, `GET /compare`, and `GET /metrics`. All user-specific operations enforce ownership. |
 | M5, M6 | Implemented in Batch 3C under `/internal/*` (see above). The guide's `POST /fetch` and `POST /search` are `POST /internal/fetch` and `POST /internal/search`, following the existing internal-route convention. |
-| M10 | Internal `POST /internal/score` takes a `ModelScoreRequest` (rubric, idea, profile, features, evidence, requested gate fields) and returns a validated `ModelScoreResponse` (judgment or abstention, model identity, usage, attempts, fallback label); `shared/schemas/inference.py`. M9 turns judgments into `DimensionScore`s and abstentions; `ScoringResponse.usage` is an optional additive field (schema version 1). |
+| M10 | **2026-12-05 additive changes (schema version 1):** `ModelJudgment.basis`, `DimensionScore.basis` (evidence-free only for a profile-based feasibility score), `ModelScoreResponse.prompt_version`, `HostedInferenceRequest.max_tokens` up to 8192, `TrainingExample.prompt_version` and split `test`; older payloads stay valid. Internal `POST /internal/score` takes a `ModelScoreRequest` (rubric, idea, profile, features, evidence, requested gate fields) and returns a validated `ModelScoreResponse` (judgment or abstention, model identity, usage, attempts, fallback label); `shared/schemas/inference.py`. M9 turns judgments into `DimensionScore`s and abstentions; `ScoringResponse.usage` is an optional additive field (schema version 1). |
 | M3 and M11 | When a user applies a what-if proposal, M3 will create a version, rerun affected scorers and call M11 with the fresh inputs. |
 | M12 | Internal `POST /check` takes claims with citations and returns supported/unsupported plus reasons per claim. |
-| M13 | Structured v1 writes use authenticated M2 `POST /internal/runs/{id}/traces`. M3 opts in to the stored step number using `return_step=true`. Existing acknowledgements and historical JSON payloads remain readable. M1 serves owner-authorized `GET /runs`, `GET /runs/{id}/trace`, `GET /runs/{id}/metrics` and `GET /metrics`. Owner-only `GET /runs/{id}/replay` returns availability metadata. `GET /agenticops/reports` exposes aggregate drift and evaluation status to explicitly allowlisted operators. M1 also provides owner-only approval reads and decisions. M2 persists the budget ledger and owns the single-use claim. [Trace contract and accounting](../handoff/batch-6a.md). |
+| M13 | Structured v1 writes use authenticated M2 `POST /internal/runs/{id}/traces`. M3 opts in to the stored step number using `return_step=true`. Existing acknowledgements and historical JSON payloads remain readable. M1 serves owner-authorized `GET /runs`, `GET /runs/{id}/trace`, `GET /runs/{id}/metrics` and `GET /metrics`. Owner-only `GET /runs/{id}/replay` returns availability metadata. `GET /agenticops/reports` exposes aggregate drift and evaluation status to explicitly allowlisted operators. M1 also provides owner-only approval reads and decisions. M2 persists the budget ledger and owns the single-use claim. [Trace contract and accounting](../handoff/agenticops-foundation.md). |
 
 Every eventual service provides health and readiness routes. Readiness will check essential dependencies when added.

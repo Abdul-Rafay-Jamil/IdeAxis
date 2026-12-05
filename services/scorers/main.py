@@ -29,9 +29,11 @@ from shared.schemas.scoring import ScoringRequest, ScoringResponse
 class HttpModelClient:
     """M10 over the authenticated internal API, with M10's error codes mapped to M9 errors."""
 
-    def __init__(self, client: httpx2.AsyncClient, token: str) -> None:
+    def __init__(self, client: httpx2.AsyncClient, token: str, *, local_only: bool = False) -> None:
         self._client = client
         self._headers = {HEADER: token, "Content-Type": "application/json"}
+        if local_only:
+            self._headers["X-IdeAxis-Local-Only"] = "1"
 
     async def score(self, request: ModelScoreRequest) -> ModelScoreResponse:
         try:
@@ -90,6 +92,10 @@ def create_app(
         max_evidence=settings.max_evidence,
         quote_chars=settings.quote_chars,
         allow_fallback=settings.allow_fallback,
+        local_model=HttpModelClient(client, token, local_only=True)
+        if client is not None
+        else model,
+        prompt_version=settings.prompt_version,
     )
 
     async def ready() -> bool:

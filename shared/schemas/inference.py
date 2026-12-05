@@ -39,6 +39,9 @@ MAX_QUOTE_CHARS = 700
 MAX_BUILD_HOURS = 20_000.0
 
 
+Basis = Literal["evidence", "profile"]
+
+
 class Extra(StrEnum):
     """Additional outputs a dimension call must return for M11's hard gates."""
 
@@ -89,6 +92,9 @@ class ModelJudgment(Contract):
     score: Annotated[float, Field(ge=0, le=5)] | None = None
     confidence: Annotated[float, Field(ge=0, le=1)] | None = None
     evidence_ids: Annotated[list[str], Field(max_length=MAX_CITATIONS)] = []
+    # "profile": a feasibility score taken from the student profile alone, with no external
+    # evidence id (prompt v3). Never counted as evidence by M11. Absent means "evidence".
+    basis: Basis = "evidence"
     reason: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_REASON_CHARS)
     ]
@@ -130,13 +136,13 @@ class Attempt(Contract):
 
 class ModelScoreResponse(V1Contract):
     judgment: ModelJudgment
+    prompt_version: VersionTag | None = None  # additive: absent on responses from before v3
     model: ModelIdentity
     usage: Usage
     latency_ms: Count
     attempts: Annotated[list[Attempt], Field(min_length=1, max_length=4)]
     fallback_used: bool = False
     fallback_reason: Text | None = None
-    prompt_version: VersionTag | None = None
 
 
 class ScoringUsage(Contract):
@@ -166,7 +172,7 @@ class HostedInferenceRequest(V1Contract):
     """M10 to M5: one chat completion on the configured hosted model. M5 holds the API key."""
 
     messages: Annotated[list[ChatMessage], Field(min_length=1, max_length=4)]
-    max_tokens: Annotated[int, Field(strict=True, ge=16, le=2048)]
+    max_tokens: Annotated[int, Field(strict=True, ge=16, le=8192)]  # was 2048; widened (D6)
     json_schema: dict[str, object] | None = None
 
 

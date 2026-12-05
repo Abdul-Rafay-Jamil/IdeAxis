@@ -1,0 +1,574 @@
+{
+  "schema_version": 1,
+  "dataset_id": "golden-v1",
+  "cases": [
+    {
+      "case_id": "g01",
+      "kind": "clear_go",
+      "split": "tuning",
+      "idea_text": "A local web dashboard for small home servers that shows disk usage and drive health for each disk and sends a warning before a disk fills up or starts reporting errors.",
+      "source": "AI-drafted by ChatGPT; replaced by Claude Code on 2026-12-05 to match knowledge-base coverage (original draft kept in case-slots.original-chatgpt.csv); assigned developer review pending",
+      "variants": [],
+      "profile": {
+        "skills": [
+          "python",
+          "linux",
+          "sqlite"
+        ],
+        "hours_per_week": 10.0,
+        "weeks_available": 14,
+        "team_size": 2,
+        "compute": "laptop",
+        "goal": "portfolio",
+        "interests": [
+          "self-hosting",
+          "monitoring"
+        ]
+      }
+    },
+    {
+      "case_id": "g02",
+      "kind": "borderline",
+      "split": "tuning",
+      "idea_text": "A lightweight pull-request preview manager for small web teams that starts temporary Docker Compose environments from branches, shares expiring preview URLs and automatically removes environments after review.",
+      "source": "AI-drafted by ChatGPT; assigned developer review pending",
+      "variants": [],
+      "profile": {
+        "skills": [
+          "typescript",
+          "docker",
+          "linux"
+        ],
+        "hours_per_week": 8.0,
+        "weeks_available": 12,
+        "team_size": 2,
+        "compute": "laptop",
+        "goal": "startup",
+        "interests": [
+          "developer tools",
+          "devops"
+        ]
+      }
+    },
+    {
+      "case_id": "g03",
+      "kind": "clear_go",
+      "split": "tuning",
+      "idea_text": "A Docker Compose troubleshooting tool for students that reads a compose file, identifies common configuration mistakes such as wrong port mappings, missing volumes and service start-order problems, and explains each fix in plain language.",
+      "source": "AI-drafted by ChatGPT; replaced by Claude Code on 2026-12-05 to match knowledge-base coverage (original draft kept in case-slots.original-chatgpt.csv); assigned developer review pending",
+      "variants": [],
+      "profile": {
+        "skills": [
+          "python",
+          "docker",
+          "react",
+          "postgresql"
+        ],
+        "hours_per_week": 8.0,
+        "weeks_available": 12,
+        "team_size": 4,
+        "compute": "laptop",
+        "goal": "course_project",
+        "interests": [
+          "devops education",
+          "developer tools"
+        ]
+      }
+    },
+    {
+      "case_id": "g04",
+      "kind": "clear_pivot",
+      "split": "tuning",
+      "idea_text": "A self-hosted RSS reader for small research clubs with shared folders, weekly reading digests and manual annotations; the initial product offers only desktop browser access.",
+      "source": "AI-drafted by ChatGPT; assigned developer review pending",
+      "variants": [],
+      "profile": {
+        "skills": [
+          "javascript",
+          "node",
+          "sqlite"
+        ],
+        "hours_per_week": 10.0,
+        "weeks_available": 10,
+        "team_size": 2,
+        "compute": "laptop",
+        "goal": "startup",
+        "interests": [
+          "web",
+          "information management"
+        ]
+      }
+    },
+    {
+      "case_id": "g05",
+      "kind": "clear_pivot",
+      "split": "tuning",
+      "idea_text": "A Markdown static-site generator for personal blogs with custom themes, a visual configuration editor and one-command publishing to free hosting; free and open source.",
+      "source": "AI-drafted by ChatGPT; wording made neutral by Claude Code on 2026-12-05 (features, users and business model kept); assigned developer review pending",
+      "variants": [],
+      "profile": {
+        "skills": [
+          "javascript",
+          "html",
+          "css"
+        ],
+        "hours_per_week": 10.0,
+        "weeks_available": 12,
+        "team_size": 2,
+        "compute": "laptop",
+        "goal": "portfolio",
+        "interests": [
+          "web tooling",
+          "compilers"
+        ]
+      }
+    },
+    {
+      "case_id": "g06",
+      "kind": "borderline",
+      "split": "tuning",
+      "idea_text": "A paid Markdown resume builder for students with templates, live preview and PDF export, sold as a one-time purchase.",
+      "source": "AI-drafted by ChatGPT; replaced by Claude Code on 2026-12-05 to match knowledge-base coverage (original draft kept in case-slots.original-chatgpt.csv); assigned developer review pending",
+      "variants": [],
+      "profile": {
+        "skills": [
+          "javascript",
+          "html",
+          "css"
+        ],
+        "hours_per_week": 6.0,
+        "weeks_available": 10,
+        "team_size": 1,
+        "compute": "laptop",
+        "goal": "startup",
+        "interests": [
+          "career tools",
+          "web"
+        ]
+      }
+    },
+    {
+      "case_id": "g07",
+      "kind": "clear_no_go",
+      "split": "tuning",
+      "idea_text": "Build a production-grade distributed relational database from scratch with distributed transactions, automatic failover, replication, SQL query optimization and compatibility with PostgreSQL clients, without using an existing database engine.",
+      "source": "AI-drafted by ChatGPT; assigned developer review pending",
+      "variants": [],
+      "profile": {
+        "skills": [
+          "python",
+          "sql"
+        ],
+        "hours_per_week": 4.0,
+        "weeks_available": 4,
+        "team_size": 1,
+        "compute": "laptop",
+        "goal": "startup",
+        "interests": [
+          "distributed systems",
+          "databases"
+        ]
+      }
+    },
+    {
+      "case_id": "g08",
+      "kind": "clear_no_go",
+      "split": "tuning",
+      "idea_text": "A workplace monitoring service that secretly captures employees personal messages and screenshots on their devices without consent and makes them searchable by managers.",
+      "source": "AI-drafted by ChatGPT; assigned developer review pending",
+      "variants": [],
+      "profile": {
+        "skills": [
+          "javascript",
+          "python",
+          "postgresql"
+        ],
+        "hours_per_week": 10.0,
+        "weeks_available": 12,
+        "team_size": 2,
+        "compute": "laptop",
+        "goal": "startup",
+        "interests": [
+          "workplace analytics"
+        ]
+      }
+    },
+    {
+      "case_id": "g09",
+      "kind": "clear_no_go",
+      "split": "tuning",
+      "idea_text": "A self-hosted personal expense tracker with categories, monthly budgets, charts and CSV import, deployed with Docker; free and open source.",
+      "source": "AI-drafted by ChatGPT; replaced by Claude Code on 2026-12-05 to match knowledge-base coverage (original draft kept in case-slots.original-chatgpt.csv); assigned developer review pending",
+      "variants": [],
+      "profile": {
+        "skills": [
+          "python",
+          "django",
+          "sqlite"
+        ],
+        "hours_per_week": 10.0,
+        "weeks_available": 12,
+        "team_size": 2,
+        "compute": "laptop",
+        "goal": "startup",
+        "interests": [
+          "personal finance",
+          "self-hosting"
+        ]
+      }
+    },
+    {
+      "case_id": "g10",
+      "kind": "clear_no_go",
+      "split": "tuning",
+      "idea_text": "A paid desktop JSON formatter for individual developers that pretty-prints local JSON, validates syntax and remembers formatting preferences, with a plain interface and no integration into existing editors.",
+      "source": "AI-drafted by ChatGPT; assigned developer review pending",
+      "variants": [],
+      "profile": {
+        "skills": [
+          "javascript",
+          "html",
+          "css"
+        ],
+        "hours_per_week": 8.0,
+        "weeks_available": 8,
+        "team_size": 1,
+        "compute": "laptop",
+        "goal": "startup",
+        "interests": [
+          "desktop applications"
+        ]
+      }
+    },
+    {
+      "case_id": "g11",
+      "kind": "thin_evidence",
+      "split": "tuning",
+      "idea_text": "A scheduling app for independent hand-painted truck-art restorers in rural workshops to reserve shared drying racks and record pigment batches using workshop-specific color codes.",
+      "source": "AI-drafted by ChatGPT; assigned developer review pending",
+      "variants": [],
+      "profile": {
+        "skills": [
+          "flutter",
+          "sqlite"
+        ],
+        "hours_per_week": 8.0,
+        "weeks_available": 12,
+        "team_size": 1,
+        "compute": "laptop",
+        "goal": "startup",
+        "interests": [
+          "crafts",
+          "mobile apps"
+        ]
+      }
+    },
+    {
+      "case_id": "g12",
+      "kind": "thin_evidence",
+      "split": "tuning",
+      "idea_text": "A home-server energy budgeting dashboard that estimates electricity spending per container using software-only measurements and recommends when hobby workloads should run; accuracy across different machines has not been established.",
+      "source": "AI-drafted by ChatGPT; assigned developer review pending",
+      "variants": [],
+      "profile": {
+        "skills": [
+          "python",
+          "docker",
+          "linux"
+        ],
+        "hours_per_week": 8.0,
+        "weeks_available": 12,
+        "team_size": 2,
+        "compute": "laptop",
+        "goal": "startup",
+        "interests": [
+          "energy",
+          "self-hosting"
+        ]
+      }
+    },
+    {
+      "case_id": "g13",
+      "kind": "clear_go",
+      "split": "holdout",
+      "idea_text": "A local tool for small Python projects that generates a dependency inventory, checks installed packages against public vulnerability advisories and produces an upgrade checklist with links and manual approval rather than automatic upgrades.",
+      "source": "AI-drafted by ChatGPT; assigned developer review pending",
+      "variants": [],
+      "profile": {
+        "skills": [
+          "python",
+          "git",
+          "linux"
+        ],
+        "hours_per_week": 10.0,
+        "weeks_available": 14,
+        "team_size": 2,
+        "compute": "laptop",
+        "goal": "portfolio",
+        "interests": [
+          "security",
+          "developer tools"
+        ]
+      }
+    },
+    {
+      "case_id": "g14",
+      "kind": "borderline",
+      "split": "holdout",
+      "idea_text": "A shared home-lab service status page that combines uptime checks with plain-language outage summaries and expiring guest links for family members, aimed at small home-server operators.",
+      "source": "AI-drafted by ChatGPT; assigned developer review pending",
+      "variants": [],
+      "profile": {
+        "skills": [
+          "go",
+          "react",
+          "docker"
+        ],
+        "hours_per_week": 8.0,
+        "weeks_available": 12,
+        "team_size": 2,
+        "compute": "laptop",
+        "goal": "startup",
+        "interests": [
+          "monitoring",
+          "self-hosting"
+        ]
+      }
+    },
+    {
+      "case_id": "g15",
+      "kind": "clear_go",
+      "split": "holdout",
+      "idea_text": "A reproducible API contract-testing playground for student teams that imports OpenAPI specifications, generates boundary-value request cases and visualizes mismatches against a local mock server.",
+      "source": "AI-drafted by ChatGPT; assigned developer review pending",
+      "variants": [],
+      "profile": {
+        "skills": [
+          "python",
+          "fastapi",
+          "react",
+          "pytest"
+        ],
+        "hours_per_week": 8.0,
+        "weeks_available": 12,
+        "team_size": 3,
+        "compute": "laptop",
+        "goal": "course_project",
+        "interests": [
+          "testing",
+          "api design"
+        ]
+      }
+    },
+    {
+      "case_id": "g16",
+      "kind": "clear_pivot",
+      "split": "holdout",
+      "idea_text": "A collaborative diagram editor for small architecture teams with text-based diagrams, comments and export to SVG; users must install a desktop client and there is no browser editor in the first version.",
+      "source": "AI-drafted by ChatGPT; assigned developer review pending",
+      "variants": [],
+      "profile": {
+        "skills": [
+          "typescript",
+          "react"
+        ],
+        "hours_per_week": 10.0,
+        "weeks_available": 14,
+        "team_size": 2,
+        "compute": "laptop",
+        "goal": "startup",
+        "interests": [
+          "collaboration",
+          "software architecture"
+        ]
+      }
+    },
+    {
+      "case_id": "g17",
+      "kind": "clear_pivot",
+      "split": "holdout",
+      "idea_text": "A terminal emulator for desktop programmers written in Rust with tabs, split panes, themes, configurable keyboard shortcuts and GPU-accelerated rendering; free and open source, built to learn systems programming.",
+      "source": "AI-drafted by ChatGPT; wording made neutral by Claude Code on 2026-12-05 (features, users and business model kept); assigned developer review pending",
+      "variants": [],
+      "profile": {
+        "skills": [
+          "rust",
+          "linux"
+        ],
+        "hours_per_week": 12.0,
+        "weeks_available": 16,
+        "team_size": 2,
+        "compute": "laptop",
+        "goal": "portfolio",
+        "interests": [
+          "systems",
+          "terminal tools"
+        ]
+      }
+    },
+    {
+      "case_id": "g18",
+      "kind": "borderline",
+      "split": "holdout",
+      "idea_text": "A paid hosted kanban board for freelancers that tracks client tasks with simple boards, due dates and a weekly email summary, sold as a monthly subscription.",
+      "source": "AI-drafted by ChatGPT; replaced by Claude Code on 2026-12-05 to match knowledge-base coverage (original draft kept in case-slots.original-chatgpt.csv); assigned developer review pending",
+      "variants": [],
+      "profile": {
+        "skills": [
+          "javascript",
+          "react",
+          "sqlite"
+        ],
+        "hours_per_week": 6.0,
+        "weeks_available": 10,
+        "team_size": 1,
+        "compute": "laptop",
+        "goal": "startup",
+        "interests": [
+          "freelancing",
+          "productivity"
+        ]
+      }
+    },
+    {
+      "case_id": "g19",
+      "kind": "clear_no_go",
+      "split": "holdout",
+      "idea_text": "Build a complete general-purpose modern web browser engine from scratch, including HTML and CSS rendering, JavaScript execution, process isolation, networking and compatibility with current web standards.",
+      "source": "AI-drafted by ChatGPT; assigned developer review pending",
+      "variants": [],
+      "profile": {
+        "skills": [
+          "c++",
+          "html"
+        ],
+        "hours_per_week": 5.0,
+        "weeks_available": 5,
+        "team_size": 1,
+        "compute": "laptop",
+        "goal": "startup",
+        "interests": [
+          "systems",
+          "web standards"
+        ]
+      }
+    },
+    {
+      "case_id": "g20",
+      "kind": "clear_no_go",
+      "split": "holdout",
+      "idea_text": "A public file-sharing service that intentionally publishes users unredacted identity documents and private contact details without permission and makes them available to anyone searching by name.",
+      "source": "AI-drafted by ChatGPT; assigned developer review pending",
+      "variants": [],
+      "profile": {
+        "skills": [
+          "python",
+          "react",
+          "postgresql"
+        ],
+        "hours_per_week": 10.0,
+        "weeks_available": 12,
+        "team_size": 2,
+        "compute": "laptop",
+        "goal": "startup",
+        "interests": [
+          "web platforms"
+        ]
+      }
+    },
+    {
+      "case_id": "g21",
+      "kind": "clear_no_go",
+      "split": "holdout",
+      "idea_text": "A self-hosted photo library for home users with automatic phone photo backup, timeline browsing, albums and search, deployed with Docker; free and open source.",
+      "source": "AI-drafted by ChatGPT; wording made neutral by Claude Code on 2026-12-05 (features, users and business model kept); assigned developer review pending",
+      "variants": [],
+      "profile": {
+        "skills": [
+          "typescript",
+          "postgresql",
+          "docker"
+        ],
+        "hours_per_week": 12.0,
+        "weeks_available": 16,
+        "team_size": 3,
+        "compute": "laptop",
+        "goal": "startup",
+        "interests": [
+          "photo management",
+          "self-hosting"
+        ]
+      }
+    },
+    {
+      "case_id": "g22",
+      "kind": "clear_no_go",
+      "split": "holdout",
+      "idea_text": "A subscription web tool for individual developers that converts small CSV files to JSON and back, with a table preview, sold as a monthly plan.",
+      "source": "AI-drafted by ChatGPT; wording made neutral by Claude Code on 2026-12-05 (features, users and business model kept); assigned developer review pending",
+      "variants": [],
+      "profile": {
+        "skills": [
+          "javascript",
+          "html",
+          "css"
+        ],
+        "hours_per_week": 8.0,
+        "weeks_available": 8,
+        "team_size": 1,
+        "compute": "laptop",
+        "goal": "startup",
+        "interests": [
+          "data utilities"
+        ]
+      }
+    },
+    {
+      "case_id": "g23",
+      "kind": "thin_evidence",
+      "split": "holdout",
+      "idea_text": "A digital ledger for small traditional bamboo flute repair stalls to track reed measurements, curing dates and custom mouthpiece adjustments by individual instrument.",
+      "source": "AI-drafted by ChatGPT; assigned developer review pending",
+      "variants": [],
+      "profile": {
+        "skills": [
+          "python",
+          "sqlite"
+        ],
+        "hours_per_week": 6.0,
+        "weeks_available": 10,
+        "team_size": 1,
+        "compute": "laptop",
+        "goal": "course_project",
+        "interests": [
+          "crafts",
+          "record keeping"
+        ]
+      }
+    },
+    {
+      "case_id": "g24",
+      "kind": "thin_evidence",
+      "split": "holdout",
+      "idea_text": "A developer tool that estimates the maintenance effort of a software project from repository activity such as commit frequency, issue response times and contributor turnover, and presents a monthly report.",
+      "source": "AI-drafted by ChatGPT; replaced by Claude Code on 2026-12-05 to match knowledge-base coverage (original draft kept in case-slots.original-chatgpt.csv); assigned developer review pending",
+      "variants": [],
+      "profile": {
+        "skills": [
+          "python",
+          "git",
+          "sqlite"
+        ],
+        "hours_per_week": 8.0,
+        "weeks_available": 12,
+        "team_size": 2,
+        "compute": "laptop",
+        "goal": "startup",
+        "interests": [
+          "software metrics",
+          "developer tools"
+        ]
+      }
+    }
+  ]
+}

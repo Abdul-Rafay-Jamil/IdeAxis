@@ -63,8 +63,32 @@ def _constant(rows: Sequence[Row], value: float) -> dict[str, Any] | None:
     return _stats([value - float(r["target"]["score"]) for r in rows])
 
 
-def compare(rows: Sequence[Row]) -> dict[str, Any]:
-    """``rows`` are reassessed rows of several candidates (with ``request_key`` and ``target``)."""
+UNRECORDED = "unrecorded"
+
+
+def prompt_versions(rows: Sequence[Row]) -> dict[str, list[str]]:
+    """Prompt versions seen per candidate. A row from before versions were recorded counts as
+    ``unrecorded``, which is never assumed equal to a named version."""
+    found: dict[str, set[str]] = {}
+    for r in rows:
+        found.setdefault(str(r["candidate"]), set()).add(str(r.get("prompt_version", UNRECORDED)))
+    return {n: sorted(v) for n, v in found.items()}
+
+
+def compare(rows: Sequence[Row], *, allow_mixed_prompts: bool = False) -> dict[str, Any]:
+    """``rows`` are reassessed rows of several candidates (with ``request_key`` and ``target``).
+
+    Results from different prompt versions are different experiments. By default they are
+    refused; with ``allow_mixed_prompts`` the output is marked ``prompt_versions_differ`` so a
+    cross-prompt table can never pass for a like-for-like one.
+    """
+    versions = prompt_versions(rows)
+    distinct = {v for vs in versions.values() for v in vs}
+    if len(distinct) > 1 and not allow_mixed_prompts:
+        raise ValueError(
+            f"candidates ran different prompt versions {versions}; compare like with like, "
+            "or pass --allow-mixed-prompts to label the comparison as cross-prompt"
+        )
     names = list(dict.fromkeys(str(r["candidate"]) for r in rows))
     table: dict[str, dict[str, Row]] = {n: {} for n in names}
     for row in rows:
@@ -98,6 +122,8 @@ def compare(rows: Sequence[Row]) -> dict[str, Any]:
     result: dict[str, Any] = {
         "schema": SCHEMA,
         "candidates": names,
+        "prompt_versions": versions,
+        "prompt_versions_differ": len(distinct) > 1,
         "requests": len(ordered),
         "human_score_rows": len(numeric),
         "human_abstain_rows": len(abstains),
@@ -179,6 +205,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--bundle", type=Path, required=True)
     parser.add_argument("--raw", type=Path, nargs="+", required=True)
     parser.add_argument("--max-new-tokens", type=int, default=400)
+    parser.add_argument("--allow-mixed-prompts", action="store_true")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args(argv)
     bundle = load_bundle_rows(args.bundle)
@@ -186,7 +213,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     for path in args.raw:
         raw = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
         rows += reassess(raw, bundle, args.max_new_tokens)
-    text = json.dumps(compare(rows), indent=2) + "\n"
+    text = json.dumps(compare(rows, allow_mixed_prompts=args.allow_mixed_prompts), indent=2) + "\n"
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(text, encoding="utf-8")

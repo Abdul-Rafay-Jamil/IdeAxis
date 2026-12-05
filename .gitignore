@@ -54,3 +54,15 @@ build/
 *.sqlite-journal
 
 *.replay.json
+
+# M10t private training artifacts (third-party excerpts, raw teacher output, weights)
+attempts.jsonl
+results.jsonl
+raw-*.jsonl
+*.chat.jsonl
+*.rehydrated.jsonl
+requests.jsonl
+evidence.json
+adapter_model*
+*.adapter.zip
+ideaxis-m10-*.zip

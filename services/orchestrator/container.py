@@ -7,6 +7,14 @@ from dataclasses import dataclass, field
 
 import httpx2
 
+from services.orchestrator.challenge import ChallengeWorkflow
+from services.orchestrator.critique import CriticFlow
+from services.orchestrator.discovery import (
+    DiscoverWorkflow,
+    DiscoveryServices,
+    DiscoveryStore,
+    WorkflowRouter,
+)
 from services.orchestrator.dispatch import AsyncioDispatcher
 from services.orchestrator.fixtures import FixtureEvidenceProvider, fixture_agents
 from services.orchestrator.http_store import HttpRunStore, HttpScoringCache
@@ -124,6 +132,9 @@ def build_orchestrator_container(
     evidence: EvidenceProvider | None = None,
     agents: list[ValidationAgent] | None = None,
     scorer_identity: ScorerIdentity | None = None,
+    discovery_store: DiscoveryStore | None = None,
+    discovery_http: httpx2.AsyncClient | None = None,
+    critic_http: httpx2.AsyncClient | None = None,
 ) -> OrchestratorContainer:
     closers: list[httpx2.Client | httpx2.AsyncClient] = []
     token = settings.internal_token.get_secret_value()
@@ -190,6 +201,26 @@ def build_orchestrator_container(
         scorers = list(
             fixture_agents(settings.mock_default_scenario, settings.mock_markers_enabled)
         )
+    critic = None
+    if verdicts is not None and (settings.critic_url or critic_http is not None):
+        if critic_http is None:
+            assert settings.critic_url is not None
+            critic_http = httpx2.AsyncClient(
+                base_url=settings.critic_url,
+                timeout=settings.critic_timeout_seconds,
+                trust_env=False,
+            )
+            closers.append(critic_http)
+        critic = CriticFlow(
+            critic_http,
+            token,
+            verdicts,
+            RetryPolicy(
+                settings.retry_attempts,
+                settings.critic_timeout_seconds,
+                settings.retry_backoff_seconds,
+            ),
+        )
     workflow = ValidateWorkflow(
         store,
         provider,
@@ -220,12 +251,75 @@ def build_orchestrator_container(
             max_cost_usd=settings.max_run_cost_usd,
         ),
         scorer_identity=scorer_identity,
+        critic=critic,
     )
+    discover = None
+    challenge = None
+    discovery_store = discovery_store or (store if isinstance(store, HttpRunStore) else None)
+    if settings.scorer_provider == "m9" and discovery_store is not None:
+        if discovery_http is None:
+            discovery_http = httpx2.AsyncClient(
+                timeout=settings.discover_stage_timeout_seconds,
+                trust_env=False,
+            )
+            closers.append(discovery_http)
+        candidate_validation = ValidateWorkflow(
+            store,
+            M6EvidenceProvider(discovery_http, token, base_url=settings.kb_url),
+            scorers,
+            verdict_client,
+            cache,
+            WorkflowConfig(
+                rubrics_version=settings.rubrics_version,
+                retry=RetryPolicy(
+                    settings.retry_attempts,
+                    settings.scorer_timeout_seconds,
+                    settings.retry_backoff_seconds,
+                ),
+            ),
+            budget=StepBudget(
+                max_steps=40,
+                max_calls=settings.max_run_calls * 4,
+                max_pages=0,
+                max_tokens=settings.max_run_completion_tokens * 4,
+                max_input_tokens=settings.max_run_input_tokens * 4,
+                max_model_calls=settings.max_run_model_calls * 4,
+                max_cost_usd=0,
+            ),
+            critic=critic,
+        )
+        discover = DiscoverWorkflow(
+            discovery_store,
+            DiscoveryServices(
+                discovery_http,
+                token,
+                settings.analyst_url,
+                settings.kb_url,
+                settings.ideation_url,
+            ),
+            candidate_validation,
+            RetryPolicy(
+                settings.retry_attempts,
+                settings.discover_stage_timeout_seconds,
+                settings.retry_backoff_seconds,
+            ),
+            min(settings.discover_timeout_seconds, settings.stale_running_seconds - 1),
+        )
+        if critic is not None and isinstance(store, HttpRunStore):
+            challenge = ChallengeWorkflow(
+                store,
+                critic,
+                candidate_validation,
+                min(settings.challenge_timeout_seconds, settings.stale_running_seconds - 1),
+            )
     return OrchestratorContainer(
         settings=settings,
         store=store,
         workflow=workflow,
-        dispatcher=AsyncioDispatcher(workflow, settings.max_concurrent_runs),
+        dispatcher=AsyncioDispatcher(
+            WorkflowRouter(store, workflow, discover, challenge),
+            settings.max_concurrent_runs,
+        ),
         verdicts=verdicts,
         knowledge_base=kb_ready,
         scorers=scorers_ready,

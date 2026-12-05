@@ -17,6 +17,13 @@ from shared.schemas.api import (
     ValidateRequest,
 )
 from shared.schemas.approvals import ApprovalDecision, ApprovalRead, ApprovalView
+from shared.schemas.challenge import ChallengeAccepted, ChallengeSubmission, ClaimChallenge
+from shared.schemas.discovery import (
+    DiscoverAccepted,
+    DiscoverRequest,
+    DiscoverSubmission,
+    DiscoveryApproval,
+)
 from shared.schemas.drift import OperatorReports
 from shared.schemas.ideas import StudentProfile
 from shared.schemas.internal import (
@@ -30,7 +37,7 @@ from shared.schemas.internal import (
     UserRef,
 )
 from shared.schemas.replay import ReplayAvailability
-from shared.schemas.runs import ProgressEvent, RunState
+from shared.schemas.runs import ProgressEvent, RunState, TraceList
 
 logger = logging.getLogger("ideaxis.gateway")
 
@@ -139,6 +146,57 @@ class ProfileClient:
                 "GET",
                 f"/internal/users/{user_id}/metrics",
                 params={"limit": limit},
+            )
+        )
+
+    def discover(
+        self,
+        user_id: str,
+        body: DiscoverRequest,
+        key: str | None,
+    ) -> DiscoverAccepted:
+        return DiscoverAccepted.model_validate(
+            self._client.call(
+                "POST",
+                f"/internal/users/{user_id}/discoveries",
+                body=DiscoverSubmission(request=body, idempotency_key=key),
+            )
+        )
+
+    def approve(
+        self,
+        user_id: str,
+        run_id: str,
+        body: DiscoveryApproval,
+    ) -> DiscoverAccepted:
+        return DiscoverAccepted.model_validate(
+            self._client.call(
+                "POST",
+                f"/internal/users/{user_id}/runs/{run_id}/approval",
+                body=body,
+            )
+        )
+
+    def challenge(
+        self,
+        user_id: str,
+        idea_id: str,
+        body: ClaimChallenge,
+        key: str | None,
+    ) -> ChallengeAccepted:
+        return ChallengeAccepted.model_validate(
+            self._client.call(
+                "POST",
+                f"/internal/users/{user_id}/ideas/{idea_id}/challenge",
+                body=ChallengeSubmission(request=body, idempotency_key=key),
+            )
+        )
+
+    def traces(self, user_id: str, run_id: str) -> TraceList:
+        return TraceList.model_validate(
+            self._client.call(
+                "GET",
+                f"/internal/users/{user_id}/runs/{run_id}/traces",
             )
         )
 

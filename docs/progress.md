@@ -181,27 +181,119 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 
 - Extended the existing trace records with parent linkage, timings, outcomes, accurate retry counts, configuration and scoring versions, citation IDs and observed usage. The existing internal write route retains its default acknowledgement. Historical v1 records remain readable.
 - Offline checks passed: Ruff lint and formatting, strict mypy (150 source files), and pytest (502 passed, two datastore integration modules skipped because their URLs were unset).
-- Replay, downstream attempt traces, comprehensive budgets, evaluation, drift and dashboards remain open. Batch 4A/4B deployment integration is separate. [Handoff and verification](handoff/batch-6a.md).
+- Replay, downstream attempt traces, comprehensive budgets, evaluation, drift and dashboards remain open. Batch 4A/4B deployment integration is separate. [Handoff and verification](handoff/agenticops-foundation.md).
 
 ## Batch 6A.2 - AgenticOps APIs, metrics and budgets - 2026-12-05
 
 - Added owner-scoped run listing, paged traces and measured-only metrics through M1 and M2. Persisted dependency, model and tool attempts with failed/retried/timed-out outcomes.
 - Added pre-dispatch reservations for supported calls, steps, scout pages and completion tokens. Managed paid inference stays blocked while its cost cannot be bounded before dispatch.
-- Ruff lint and format, strict mypy (154 files) and offline pytest passed (509 passed, 2 datastore integration skips). [API examples, verification and remaining work](handoff/batch-6a.md#batch-6a2-api-and-usage-handoff).
+- Ruff lint and format, strict mypy (154 files) and offline pytest passed (509 passed, 2 datastore integration skips). [API examples, verification and remaining work](handoff/agenticops-foundation.md#batch-6a2-api-and-usage-handoff).
 
 ## Batch 6A.3 - Protected replay and evaluation - 2026-12-05
 
-- Added expiring protected Validate recordings, an owner-authorized status endpoint and a read-only offline M11 comparison command. Migration `0003` preserves the existing run and trace contracts.
-- Added a synthetic behavior runner for future nightly and Kubernetes jobs. It leaves human-labelled sets and development baselines separate. Ruff, formatting, strict mypy (164 files), offline pytest (527 passed, 2 datastore skips) and the standalone runner (9/9 passed, exit 0) passed. [Contracts and handoff](handoff/batch-6a.md#batch-6a3-protected-replay-and-synthetic-evaluation).
+- Added expiring protected Validate recordings, an owner-authorized status endpoint and a read-only offline M11 comparison command. Migration `0005` preserves the existing run and trace contracts.
+- Added a synthetic behavior runner for future nightly and Kubernetes jobs. It leaves human-labelled sets and development baselines separate. Ruff, formatting, strict mypy (164 files), offline pytest (527 passed, 2 datastore skips) and the standalone runner (9/9 passed, exit 0) passed. [Contracts and handoff](handoff/agenticops-foundation.md#batch-6a3-protected-replay-and-synthetic-evaluation).
 
 ## Batch 6A.4 - Drift and scheduled evaluation - 2026-12-05
 
 - Added cohort-specific drift reports, bounded post-ingestion evaluation and an operator-only report API. The unified command covers synthetic behavior, retrieval, protected replay, workflow observation and drift. Final evaluation remains gated.
-- Added optional Kubernetes retrieval measurement and daily replay cleanup manifests. Live PostgreSQL, Jenkins and cluster operation remain pending. [Operator and frontend handoff](handoff/batch-6a.md#batch-6a4-drift-scheduled-evaluation-and-replay-retention).
+- Added optional Kubernetes retrieval measurement and daily replay cleanup manifests. Live PostgreSQL, Jenkins and cluster operation remain pending. [Operator and frontend handoff](handoff/agenticops-foundation.md#batch-6a4-drift-scheduled-evaluation-and-replay-retention).
 - Offline verification: 538 tests passed, 2 datastore skips, one Pydantic warning, Ruff and strict mypy passed, 55 resources validated statically, and 9/9 synthetic behavior cases passed. Final mode rejected missing mandatory evidence (exit 1).
+
+## PR #19 synchronization
+
+- Preserved the Discover and Critic migrations already on main. Replay and durable run controls
+  follow them as migrations `0005` and `0006`.
+- Validate stores its protected replay and Critic evaluation together. Discover and Challenge
+  use durable run admission and structured trace records. Discovery-count approval and
+  Validate budget approval keep their existing API routes.
 
 ## Batch 6A.5 - Durable budgets and approvals - 2026-12-05
 
 - Persisted budget limits and atomic reservations in M2. Added owner-only approval reads and decisions, bounded page extensions and single-use pre-dispatch resume. Managed local requests verify input tokens and cap completion; paid and unbounded managed inference remains blocked.
-- Added behavior coverage for approval and decline, including cross-owner rejection. Mid-flight resume and live platform verification remain pending. [API and deployment handoff](handoff/batch-6a.md#batch-6a5-durable-budgets-approval-and-resume).
+- Added behavior coverage for approval and decline, including cross-owner rejection. Mid-flight resume and live platform verification remain pending. [API and deployment handoff](handoff/agenticops-foundation.md#batch-6a5-durable-budgets-approval-and-resume).
 - Verified offline: 549 passed, 2 datastore integration skips, SQLite migration checks, Ruff lint/format, strict mypy (175 files), and 11/11 synthetic behavior scenarios. Final evaluation blocked missing mandatory evidence (exit 1).
+
+## Batch 5A · Golden dataset preparation · 2026-12-05 (local only, not pushed)
+
+- 24 ChatGPT-drafted cases supplied (`E:\ideaxis-artifacts\golden\case-slots.csv`, copied from `golder\`): slot ids, authors, kinds, intended verdicts and splits match the template exactly. They import cleanly, are distinct, and overlap nothing in the dev, probe or other golden ideas (highest similarity 0.24; threshold 0.5).
+- Real retrieval (limit 8) and M11's evidence gate (3 independent sources, 2 platforms): 18 cases pass, 6 fail. **g03, g09, g18 and g24 contradict their intended scenario** (they would end as INSUFFICIENT_EVIDENCE before any other gate), so they need revising before the set is frozen. g11 and g23 fail as intended.
+- Draft review sheets are blank and carry no kind, intended verdict, provenance or model output. **Not frozen:** regenerate after revisions. No human label exists.
+
+## Batch 5B · Golden reference verdicts imported · 2026-12-05 (local only, not pushed)
+
+- Both developers approved 24 final reference verdicts (`E:\ideaxis-artifacts\golden\golden-reconciliation-approved.csv`). Verified: 24 ids, the original verdicts equal both sheets, case text equal, freeze hashes unchanged. Imported with `scripts.golden_set` into `eval/golden/labels.json` (both original labels, the approved verdict and the notes are kept; split unchanged).
+- The tool now accepts `labelled_blind: no` and reports non-blind agreement as concordance (`reliability: null`). New: `reconcile-import` and `scores`. Agreement 16/24 = 0.667, kappa 0.534, **not reliability**. Reference: 6 GO, 4 PIVOT, 10 NO-GO, 4 INSUFFICIENT EVIDENCE.
+- Documented: reviews not independent or blind; reconciliation AI-assisted; Rafay's approval reported by Momin, not signed; g14 is a human judgment override (weighted 67.5 < 70). **Update:** g02 (GO at 69.0, also below 70) is retained and flagged as an override too (Momin, 2026-12-05).
+- Not done: M11 verdicts on the cases (needs the scoring stack), threshold tuning, any training or teacher call. Holdout cases must not be used for tuning.
+
+## Batch 5B · Implementation (prompt v3, teacher pipeline, fine-tuning notebook) · 2026-12-05 (local only, not pushed)
+
+- Rafay's approval of D1 to D11 and of the g02 and g14 overrides was reported by Momin (unsigned). Prompt v3 implemented with the profile-based feasibility representation; v2 remains the default and is hash-pinned; 13 scenarios tested; M5 reasoning-model settings (D6) added.
+- Teacher pipeline built and tested with a scripted client: resumable, rate, token and cost limited, validated, refuses live runs without confirmations; idea checks against golden, dev and probe ideas; idea-disjoint train, dev and test splits; independent leakage check; two disjoint review sheets.
+- 124 AI-drafted ideas pass the protected-idea check and give 544 real requests (about 460 usable at 15% rejection; plan estimate about USD 0.13, unverified prices). 50 ideas retrieve no evidence.
+- Fine-tuning notebook (FP16 LoRA, QLoRA fallback, Qwen3 template with thinking off, answer-only loss, checkpoints) and an evaluation path for base, fine-tuned and hosted candidates written. **No provider call, teacher draft, training run or v3 benchmark has happened.**
+- Open: account, terms and ZDR (a person), conflicting-evidence requests, D8, D11, Part D of the brief (the message was cut off).
+
+## Batch 5B · Part D: offline verification, coverage, D8 and the runbook · 2026-12-05 (local only, not pushed)
+
+- End-to-end offline tests on synthetic fixtures (resume, retries, quotas, rejection, pilot, review, splits, leakage, masking, dehydration). No claim of real GPU, model or provider behaviour.
+- 132 ideas, **592 requests** (no-evidence share 16.9%); all request-side targets met except **conflicting evidence, 6 of 15**: this knowledge base rarely holds contradictory evidence, and none was manufactured.
+- D8 implemented: dehydrated requests and ideas committed, exact rehydration verified on all 592, private artifacts gitignored and guarded by tests. Review corrections now keep `basis`; unknown review rows fail loudly.
+- `compat` command and the runbook for provider verification, the pilot, the full run, resuming and Kaggle. Frozen golden and v2 benchmark artifacts pinned by hash tests.
+- Not ready for live generation until a person completes the provider steps (terms, ZDR, key, quotas) and approves the compatibility call.
+- Decision (Momin, 2026-12-05): the 6 of 15 conflicting-evidence shortfall is an **accepted, documented limitation**. The target is from our own plan, not the requirement matrix. Those six requests are mixed market evidence (discontinued versus active products), not necessarily direct contradictions. Nothing fabricated; 592 requests unchanged. Provider verification started step by step; no provider call made.
+
+## Batch 5B · g02 override, D1 proposal and prompt v3 draft · 2026-12-05 (local only, not pushed)
+
+- g02 retained as GO and flagged `human_override` beside g14 (weighted 69.0 and 67.5, both below `T_go` 70). No verdict, threshold, case or evidence changed.
+- D1 recorded as Momin's **proposed** approval, pending Rafay. Prompt v3 exists only as a draft (`docs/architecture/m10-prompt-v3-draft.md`, 13 scenarios in `eval/m10/prompt-v3-scenarios.json`); v2 is unchanged and guarded by a test. Finding: the validator and `DimensionScore` contract reject a profile-based feasibility score, so the prompt alone is not enough.
+- `m10_benchmark_compare` refuses cross-prompt comparisons unless labelled. Review handoff for Rafay: `docs/handoff/review-rafay-golden-and-d1.md`.
+- Not done: prompt or validator change, v3 benchmark, teacher drafts, holdout evaluation. D2 to D11 open.
+
+## Batch 5A · Golden dataset revision and freeze · 2026-12-05 (local only, not pushed)
+
+- Ten cases revised in one pass (g01, g03, g06, g09, g18, g24 replaced; g05, g17, g21, g22 reworded neutrally), all 24 ids, authors, splits and kinds kept. Replacements were chosen against the real retrieval for **relevance**, not only counts; the original ChatGPT draft is kept privately. g12, g13, g14 and the rest were reviewed and kept.
+- Final verification: 24 of 24 import, no overlap with the dev or probe ideas (max similarity 0.18) and highest golden pair 0.26 (threshold 0.5). Evidence gate: 22 pass, 2 fail as intended (g11 with 0 items, g23 with 1 item). Frozen: `cases.json`, `evidence.json`, both sheets, hashes in the private `golden-freeze.json`.
+- Known limits: g03 has only 4 sources and g18's evidence is partly relevant (about 3 of 8). The set favours topics the knowledge base covers.
+
+## Batch 5B · Groq compatibility check · 2026-12-05 (local only, not pushed)
+
+- **Completed:** one live synthetic compatibility call through M5 to Groq `openai/gpt-oss-20b` (reasoning effort low, ZDR on for inference, batch and fine-tuning off) passed all checks: valid JSON, no empty reply, 997 tokens in, 71 out, no cost on the free tier. Only invented text was sent. The account-side record is private and untracked.
+- **Fixes it needed (3 commits):** M5 now reports the provider's HTTP status and its `type`/`param`/`code` labels (never the message text); and in strict mode M5 sends Groq a schema limited to documented constructs (typed enums, `anyOf` null unions, no value-range keywords). The application schema and every post-reply check are unchanged. A 400 on `response_format` was fixed by the second change; which single construct Groq rejected is **unverified**.
+- **Not done:** no real evidence has been sent. The third-party input-permission question (Q1) is **open**, so the 47-request pilot and the full run are blocked. Quotas on record: 30 requests/min, 1,000/day, 8,000 tokens/min, 200,000 tokens/day.
+
+## Batch 5B · First teacher run and multi-teacher merge · 2026-12-05 (local only, not pushed)
+
+- **Completed:** first live teacher run on the 100 requests that carry no third-party excerpt (50 feasibility, 50 risk): 96 accepted, 0 rejected (rule-based checks only; no human review yet), 119,865 tokens in and 9,994 out for 102 successful calls, no cost.
+- **Partial:** 4 risk requests failed every attempt with the provider's `json_validate_failed` and have no draft; the cause is unverified because failed output is not stored. 35 calls failed in total, so tokens used today are not exactly known and the Groq console is the authority.
+- **New:** `scripts/m10t_merge.py` merges several teachers' stores into one example file with one draft per request (tested). Not yet used with a second teacher.
+- **Course check:** Project_Guide §6.1 requires the 300 examples to come from the knowledge base. The 96 cover two dimensions and carry no evidence. Reaching the requirement needs real excerpts (Q1 open) or a decision with Rafay. Invented evidence would be a labelled supplement at most; it has not been built.
+
+### 2026-12-05 - Allam 2 7B prepared as a fourth teacher (no provider call made)
+
+- **Completed:** M5 setting `IDEAXIS_TOOLS_INFERENCE_RESPONSE_FORMAT=json_object` for models without json_schema support (Groq documents only JSON Object Mode for `allam-2-7b`; not a reasoning model, 4,096-token context and output). The teacher client now stops a run cleanly on a daily (TPD/RPD) 429 instead of retrying; per-minute limits still wait. Tests added; full suite 636 passed, 2 skipped.
+- **Unverified:** whether Allam follows the output fields from the prompt alone (the application still validates every reply); its acceptance rate; quality of English judgments from a 7B Arabic-focused model.
+- **Gap:** tier-1 knowledge-base requests cannot reach 300 (117 accepted + 177 remaining = 294 at most). Reaching 300 needs the tier-2 (DEV) decision or more requests built from the knowledge base.
+
+
+### 2026-12-06 - Batch 7: M12 and claim challenges
+
+- Added deterministic M6-backed claim and objection checks, a local-only selective rerun path,
+  and authenticated challenges with redacted progress and trace records.
+- M2 keeps raw evaluation context, revision history and challenge dispositions. M11 recalculates
+  from the baseline and the active objection ledger. [Batch 7 handoff](handoff/batch-7.md)
+
+### 2026-12-05 - Batch 6B: Discover orchestration
+
+- M1 handles Discover and approvals. M3 wires the live M6 catalog, M7 analysis, cited M8 debate
+  and M9/M11 scoring. M2 stores requests, approvals, results and generated ideas.
+- Nine-service native smoke returned three ranked fixture verdicts. M12 review, UI and platform
+  verification remain open. [Batch 6B handoff](handoff/batch-6b.md)
+
+### 2026-12-05 - Batch 6A: M7 analyst and M8 idea debate (offline; no provider call, nothing pushed)
+
+- **Completed:** M7 (`services/analyst`) clusters the 3,541-card snapshot into 28 named niches, builds 12-month mention and launch series, applies a share-based rising/flat/saturated rule and cites 86 gaps. M8 (`services/ideation`) runs a bounded (at most 3 rounds) Ideator, Gap Analyst and Skeptic debate with citation checks, dropped ideas and a call budget. Contracts in `shared/schemas/analysis.py` and `ideation.py`; ADR 008; Dockerfiles and a compose `discovery` profile (`docker compose config` passes, images not built).
+- **Verified:** 26 new tests; native demo `scripts/discover_demo.py` on the real snapshot.
+- **Partial:** every niche is `insufficient_data` because most dated records fall in two collection months. Hosted-model roles are tested only with a scripted completer. M3 wiring, M12, k8s manifests and UI are not done.
+- **Batch 5B:** paused, state and resume steps in `docs/handoff/batch-5b-pause.md`.

@@ -11,11 +11,14 @@ from shared.schemas.approvals import (
     StartRun,
     UnitsBudget,
 )
+from shared.schemas.challenge import FinishChallenge
+from shared.schemas.critic import EvaluationContext
 from shared.schemas.internal import (
     Ack,
     CacheHit,
     CacheValue,
     EventAppend,
+    FinishDiscovery,
     FinishFailed,
     FinishSucceeded,
     IdeaText,
@@ -77,9 +80,27 @@ class HttpRunStore:
         verdict: Verdict,
         message: str,
         replay: ReplayInputs | None = None,
+        *,
+        evaluation: EvaluationContext | None = None,
     ) -> bool:
-        body = FinishSucceeded(verdict=verdict, message=message, replay=replay)
+        body = FinishSucceeded(
+            verdict=verdict, message=message, replay=replay, evaluation=evaluation
+        )
         return self._ack("POST", f"/internal/runs/{run_id}/succeed", body)
+
+    def finish_discovery(self, run_id: str, result: FinishDiscovery) -> bool:
+        return self._ack("POST", f"/internal/runs/{run_id}/discover-result", result)
+
+    def evaluation(self, run_id: str, idea_id: str) -> EvaluationContext:
+        return EvaluationContext.model_validate(
+            self._client.call(
+                "GET",
+                f"/internal/runs/{run_id}/evaluations/{idea_id}",
+            )
+        )
+
+    def finish_challenge(self, run_id: str, result: FinishChallenge) -> bool:
+        return self._ack("POST", f"/internal/runs/{run_id}/challenge-result", result)
 
     def finish_failed(self, run_id: str, error: str, message: str) -> bool:
         return self._ack(

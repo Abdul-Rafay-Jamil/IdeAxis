@@ -25,10 +25,13 @@ from shared.schemas.api import (
     ValidateRequest,
 )
 from shared.schemas.approvals import ApprovalDecision, ApprovalRead, ApprovalView
+from shared.schemas.challenge import ChallengeAccepted, ClaimChallenge
 from shared.schemas.common import Identifier
+from shared.schemas.discovery import DiscoverAccepted, DiscoverRequest, DiscoveryApproval
 from shared.schemas.drift import OperatorReports
 from shared.schemas.ideas import StudentProfile
 from shared.schemas.replay import ReplayAvailability
+from shared.schemas.runs import RunState, TraceList
 
 KEEPALIVE_SECONDS = 15.0
 IdempotencyKey = Annotated[
@@ -168,6 +171,31 @@ def build_router(container: Container) -> APIRouter:
         limit("agenticops", user_id, settings.events_rate_limit_per_minute)
         return profile.recent_metrics(user_id, limit_count)
 
+    @router.post("/discover", response_model=DiscoverAccepted, status_code=202)
+    def discover(
+        body: DiscoverRequest,
+        user_id: User,
+        idempotency_key: IdempotencyKey = None,
+    ) -> DiscoverAccepted:
+        limit("discover", user_id, settings.validate_rate_limit_per_minute)
+        submission = profile.discover(user_id, body, idempotency_key)
+        if submission.status == RunState.QUEUED:
+            container.orchestrator.submit(submission.run_id)
+        return submission
+
+    @router.post("/runs/{run_id}/approve", response_model=DiscoverAccepted)
+    def approve(run_id: Identifier, body: DiscoveryApproval, user_id: User) -> DiscoverAccepted:
+        limit("discover_approval", user_id, settings.validate_rate_limit_per_minute)
+        result = profile.approve(user_id, run_id, body)
+        if result.status == RunState.QUEUED:
+            container.orchestrator.submit(run_id)
+        return result
+
+    @router.get("/runs/{run_id}/traces", response_model=TraceList)
+    def traces(run_id: Identifier, user_id: User) -> TraceList:
+        limit("traces", user_id, settings.events_rate_limit_per_minute)
+        return profile.traces(user_id, run_id)
+
     @router.get("/runs/{run_id}", response_model=RunView)
     def get_run(run_id: Identifier, user_id: User) -> RunView:
         return profile.run_view(user_id, run_id)
@@ -195,6 +223,19 @@ def build_router(container: Container) -> APIRouter:
     @router.get("/ideas", response_model=IdeaList)
     def list_ideas(user_id: User) -> IdeaList:
         return profile.ideas(user_id)
+
+    @router.post("/ideas/{idea_id}/challenge", response_model=ChallengeAccepted, status_code=202)
+    def challenge(
+        idea_id: Identifier,
+        body: ClaimChallenge,
+        user_id: User,
+        idempotency_key: IdempotencyKey = None,
+    ) -> ChallengeAccepted:
+        limit("challenge", user_id, settings.validate_rate_limit_per_minute)
+        result = profile.challenge(user_id, idea_id, body, idempotency_key)
+        if result.status == RunState.QUEUED:
+            container.orchestrator.submit(result.run_id)
+        return result
 
     @router.get("/ideas/{idea_id}/versions", response_model=IdeaVersionList)
     def idea_versions(idea_id: Identifier, user_id: User) -> IdeaVersionList:

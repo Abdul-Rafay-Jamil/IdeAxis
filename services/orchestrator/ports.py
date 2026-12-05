@@ -7,6 +7,7 @@ from threading import Lock
 from typing import Protocol
 
 from shared.schemas.approvals import PauseApproval, RunClaim, StartRun, UnitsBudget
+from shared.schemas.critic import EvaluationContext
 from shared.schemas.ideas import StudentProfile
 from shared.schemas.internal import RunRecord
 from shared.schemas.replay import ReplayInputs
@@ -19,6 +20,15 @@ class DependencyFailure(Exception):
     def __init__(self, message: str, attempts: list[DownstreamAttempt] | None = None) -> None:
         super().__init__(message)
         self.attempts = attempts or []
+
+
+class WorkflowFailure(Exception):
+    """A stable run failure with a redacted public explanation."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(code)
+        self.code = code
+        self.message = message
 
 
 class TransientError(DependencyFailure):
@@ -53,6 +63,8 @@ class RunStore(Protocol):
         verdict: Verdict,
         message: str,
         replay: ReplayInputs | None = None,
+        *,
+        evaluation: EvaluationContext | None = None,
     ) -> bool: ...
     def finish_failed(self, run_id: str, error: str, message: str) -> bool: ...
     def append_event(

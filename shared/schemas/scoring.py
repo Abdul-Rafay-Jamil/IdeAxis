@@ -55,6 +55,8 @@ class ScoringRequest(V1Contract):
     rubrics_version: VersionTag
     completion_tokens_per_attempt: Annotated[int, Field(strict=True, ge=1, le=2048)] | None = None
     input_tokens_per_attempt: Annotated[int, Field(strict=True, ge=1, le=65536)] | None = None
+    local_only: bool = False
+    selective: bool = False
 
 
 class Abstention(Contract):

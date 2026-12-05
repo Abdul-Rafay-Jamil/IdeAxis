@@ -52,8 +52,10 @@ class M6EvidenceProvider:
         scouts: httpx2.AsyncClient | None = None,
         min_items: int = 3,
         scout_sources: Sequence[Source] = ("hackernews", "github"),
+        base_url: str = "",
     ) -> None:
         self._kb = kb
+        self._search_url = base_url.rstrip("/") + "/internal/search"
         self._scouts = scouts
         self._headers = {HEADER: token, "Content-Type": "application/json"}
         self._min_items = min_items
@@ -134,7 +136,7 @@ class M6EvidenceProvider:
     async def _search(self, request: SearchRequest) -> SearchResponse:
         try:
             response = await self._kb.post(
-                "/internal/search", content=request.model_dump_json(), headers=self._headers
+                self._search_url, content=request.model_dump_json(), headers=self._headers
             )
         except httpx2.HTTPError as exc:
             raise TransientError("knowledge base unreachable") from exc

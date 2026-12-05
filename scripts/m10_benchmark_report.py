@@ -67,7 +67,11 @@ def _number(value: object) -> float | None:
 
 
 def assess(
-    request: ModelScoreRequest, text: str, tokens_out: int, max_new_tokens: int
+    request: ModelScoreRequest,
+    text: str,
+    tokens_out: int,
+    max_new_tokens: int,
+    prompt_version: str = "m10-prompt@v2",
 ) -> dict[str, Any]:
     """Every check M10 runs, plus diagnostics that explain a failure. No text is copied."""
     parsed = parse_output(text)
@@ -85,7 +89,10 @@ def assess(
         "evidence_supplied": len(supplied),
     }
     if parsed.judgment is not None:
-        problems = check_judgment(parsed.judgment, request)
+        problems = check_judgment(
+            parsed.judgment, request, allow_profile_basis=prompt_version == "m10-prompt@v3"
+        )
+        row["profile_basis"] = parsed.judgment.basis == "profile"
         row["check_problems"] = problems
         row["checks_pass"] = not problems
     if loose is None:
@@ -326,8 +333,16 @@ def reassess(
             position[candidate] += 1
             if source["probe"] != row["probe"] or request.dimension.value != row["dimension"]:
                 raise ValueError(f"raw row does not line up with the bundle: {row['probe']}")
-        assessed = assess(request, str(row["text"]), int(row["tokens_out"]), max_new_tokens)
+        assessed = assess(
+            request,
+            str(row["text"]),
+            int(row["tokens_out"]),
+            max_new_tokens,
+            str(row.get("prompt_version", "m10-prompt@v2")),
+        )
         kept = {k: row[k] for k in ("seconds", "tokens_in", "tokens_out") if k in row}
+        if row.get("prompt_version"):
+            kept["prompt_version"] = str(row["prompt_version"])
         for k in ("peak_gib", "peak_gpu_gib", "peak_rss_gib"):
             if row.get(k) is not None:
                 kept[k] = row[k]

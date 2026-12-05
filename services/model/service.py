@@ -12,7 +12,7 @@ import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from services.model.prompt import PROMPT_VERSION, json_schema, render
+from services.model.prompt import PROMPT_VERSION, PROMPT_VERSION_V3, json_schema, render
 from services.model.providers import Generation, LlamaCppProvider, Provider, ProviderError
 from shared.inference_checks import check_judgment, parse_output, strip_unrequested
 from shared.schemas.inference import (
@@ -67,7 +67,9 @@ class ScoringService:
         *,
         fallback: Provider | None = None,
         fallback_on_unavailable: bool = False,
+        prompt_version: str = PROMPT_VERSION,
     ) -> None:
+        self._prompt_version = prompt_version
         self._primary = primary
         self._fallback = fallback
         self._fallback_on_unavailable = fallback_on_unavailable
@@ -92,10 +94,10 @@ class ScoringService:
             and not isinstance(self._primary, LlamaCppProvider)
         ):
             raise Unavailable("unbounded_input_tokens")
-        messages = render(request)
+        messages = render(request, self._prompt_version)
         if sum(len(m["content"]) for m in messages) > self._limits.max_input_chars:
             raise InputTooLarge
-        schema = json_schema(request)
+        schema = json_schema(request, self._prompt_version)
         started = time.perf_counter()
         attempts: list[Attempt] = []
         usage = Usage()
@@ -231,7 +233,9 @@ class ScoringService:
         problems = list(parsed.problems)
         judgment = parsed.judgment
         if judgment is not None:
-            problems += check_judgment(judgment, request)
+            problems += check_judgment(
+                judgment, request, allow_profile_basis=self._prompt_version == PROMPT_VERSION_V3
+            )
         valid = judgment is not None and not problems
         attempts.append(
             Attempt(
@@ -261,13 +265,13 @@ class ScoringService:
     ) -> ModelScoreResponse:
         return ModelScoreResponse(
             judgment=judgment,
+            prompt_version=self._prompt_version,
             model=provider.identity,
             usage=usage,
             latency_ms=_ms(started),
             attempts=attempts,
             fallback_used=fallback_reason is not None,
             fallback_reason=fallback_reason,
-            prompt_version=PROMPT_VERSION,
         )
 
     def _slot(self) -> "_Slot":

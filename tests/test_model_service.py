@@ -13,6 +13,7 @@ from typing import Any
 import httpx2
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from services.model.main import create_app as model_app
 from services.model.prompt import BEGIN, END, PROMPT_VERSION, json_schema, render
@@ -454,6 +455,27 @@ def test_http_errors_use_stable_codes(outputs: list[Any], status: int, code: str
             headers={HEADER: INTERNAL_TOKEN},
         )
         assert response.status_code == status and response.json()["error"]["code"] == code
+
+
+@pytest.mark.parametrize("kind", ["hosted", "pretrained"])
+def test_discover_local_only_header_blocks_hosted_calls(kind: str) -> None:
+    primary = Scripted(kind, ["invalid JSON", "still invalid"])
+    fallback = Scripted("hosted", [])
+    settings = ModelSettings(internal_token=SecretStr(INTERNAL_TOKEN))
+    with TestClient(model_app(settings, primary=primary, fallback=fallback)) as client:
+        response = client.post(
+            "/internal/score",
+            headers={HEADER: INTERNAL_TOKEN, "X-IdeAxis-Local-Only": "1"},
+            json=request(allow_fallback=True).model_dump(mode="json"),
+        )
+    assert fallback.calls == 0
+    if kind == "hosted":
+        assert primary.calls == 0
+        assert response.status_code == 503
+        assert response.json()["error"]["code"] == "local_model_required"
+    else:
+        assert primary.calls == 2
+        assert response.status_code == 502
 
 
 def test_http_refuses_oversized_input() -> None:

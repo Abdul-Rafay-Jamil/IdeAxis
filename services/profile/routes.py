@@ -9,7 +9,7 @@ from services.profile.agenticops import AgenticOpsReads
 from services.profile.container import ProfileContainer
 from services.profile.evaluation import read_reports
 from services.profile.repositories import InvalidTraceParent, utc_now
-from shared.errors import NotFound
+from shared.errors import ApprovalNotPending, NotFound
 from shared.http import ApiError, ErrorEnvelope
 from shared.internal import require_internal_token
 from shared.run_states import TERMINAL_STATES
@@ -34,7 +34,14 @@ from shared.schemas.approvals import (
     StartRun,
     UnitsBudget,
 )
+from shared.schemas.challenge import ChallengeAccepted, ChallengeSubmission, FinishChallenge
 from shared.schemas.common import Identifier
+from shared.schemas.critic import EvaluationContext
+from shared.schemas.discovery import (
+    DiscoverAccepted,
+    DiscoverSubmission,
+    DiscoveryApproval,
+)
 from shared.schemas.drift import OperatorReports
 from shared.schemas.ideas import StudentProfile
 from shared.schemas.internal import (
@@ -44,6 +51,7 @@ from shared.schemas.internal import (
     CacheValue,
     EventAppend,
     EventList,
+    FinishDiscovery,
     FinishFailed,
     FinishSucceeded,
     IdeaText,
@@ -59,7 +67,8 @@ from shared.schemas.internal import (
     UserRef,
 )
 from shared.schemas.replay import ReplayAvailability, ReplayState
-from shared.schemas.runs import RunState, TraceRecord
+from shared.schemas.runs import RunState, TraceList, TraceRecord, Workflow
+from shared.schemas.verdict import Verdict
 
 _ERRORS = {code: {"model": ErrorEnvelope} for code in (401, 403, 404, 409, 422)}
 
@@ -105,6 +114,7 @@ def build_router(container: ProfileContainer) -> APIRouter:
     def submit(user_id: Identifier, body: SubmitRequest) -> SubmissionView:
         result = container.validation.submit(user_id, body.request, body.idempotency_key)
         run = result.run
+        assert run.idea_id is not None and run.idea_version is not None
         return SubmissionView(
             run_id=run.id,
             idea_id=run.idea_id,
@@ -141,6 +151,37 @@ def build_router(container: ProfileContainer) -> APIRouter:
     ) -> OperationalMetrics:
         return ops.recent_metrics(user_id, limit)
 
+    @router.post("/users/{user_id}/discoveries", response_model=DiscoverAccepted)
+    def discover(user_id: Identifier, body: DiscoverSubmission) -> DiscoverAccepted:
+        run = container.validation.discover(user_id, body.request, body.idempotency_key)
+        return DiscoverAccepted(run_id=run.id, status=run.status)
+
+    @router.post("/users/{user_id}/runs/{run_id}/approval", response_model=DiscoverAccepted)
+    def approve(
+        user_id: Identifier, run_id: Identifier, body: DiscoveryApproval
+    ) -> DiscoverAccepted:
+        record = container.reads.authorize_run(user_id, run_id)
+        if record.workflow != Workflow.DISCOVER:
+            raise NotFound
+        if not runs.decide_discovery(run_id, user_id, body.approve):
+            raise ApprovalNotPending
+        return DiscoverAccepted(
+            run_id=run_id,
+            status=RunState.QUEUED if body.approve else RunState.CANCELLED,
+        )
+
+    @router.get("/users/{user_id}/runs/{run_id}/traces", response_model=TraceList)
+    def traces(user_id: Identifier, run_id: Identifier) -> TraceList:
+        container.reads.authorize_run(user_id, run_id)
+        return TraceList(
+            items=[
+                record
+                if record.operation
+                else record.model_copy(update={"input": None, "output": None, "error": None})
+                for record in runs.traces(run_id)
+            ]
+        )
+
     @router.get("/users/{user_id}/runs/{run_id}", response_model=RunView)
     def run_view(user_id: Identifier, run_id: Identifier) -> RunView:
         return container.reads.run_view(user_id, run_id)
@@ -167,6 +208,13 @@ def build_router(container: ProfileContainer) -> APIRouter:
     def user_run_status(user_id: Identifier, run_id: Identifier) -> RunStatusView:
         container.reads.authorize_run(user_id, run_id)
         return RunStatusView(status=container.reads.run_status(run_id))
+
+    @router.post("/users/{user_id}/ideas/{idea_id}/challenge", response_model=ChallengeAccepted)
+    def challenge(
+        user_id: Identifier, idea_id: Identifier, body: ChallengeSubmission
+    ) -> ChallengeAccepted:
+        run = container.validation.challenge(user_id, idea_id, body.request, body.idempotency_key)
+        return ChallengeAccepted(run_id=run.id, status=run.status)
 
     @router.get("/users/{user_id}/ideas", response_model=IdeaList)
     def ideas(user_id: Identifier) -> IdeaList:
@@ -224,10 +272,19 @@ def build_router(container: ProfileContainer) -> APIRouter:
             raise NotFound
         return record
 
+    @router.get("/runs/{run_id}/evaluations/{idea_id}", response_model=EvaluationContext)
+    def evaluation(run_id: Identifier, idea_id: Identifier) -> EvaluationContext:
+        result = runs.evaluation(run_id, idea_id)
+        if result is None:
+            raise NotFound
+        return result
+
     @router.get("/runs/{run_id}/idea-text", response_model=IdeaText)
     def idea_text(run_id: Identifier) -> IdeaText:
         record = runs.get(run_id)
-        text = container.ideas.version_text(record.idea_id, record.idea_version) if record else None
+        if record is None or record.idea_id is None or record.idea_version is None:
+            raise NotFound
+        text = container.ideas.version_text(record.idea_id, record.idea_version)
         if text is None:
             raise NotFound
         return IdeaText(text=text)
@@ -248,13 +305,69 @@ def build_router(container: ProfileContainer) -> APIRouter:
         if record is None:
             raise NotFound
         verdict = body.verdict
-        if (verdict.run_id, verdict.idea_id, verdict.version) != (
+        if record.workflow != Workflow.VALIDATE or (
+            verdict.run_id,
+            verdict.idea_id,
+            verdict.version,
+        ) != (
             record.id,
             record.idea_id,
             record.idea_version,
         ):
             raise ApiError(422, "invalid_request")
-        return Ack(ok=runs.finish_succeeded(run_id, body.verdict, body.message, body.replay))
+        if not evaluation_matches(body.evaluation, verdict, record):
+            raise ApiError(422, "invalid_request")
+        return Ack(
+            ok=runs.finish_succeeded(
+                run_id, verdict, body.message, body.replay, evaluation=body.evaluation
+            )
+        )
+
+    @router.post("/runs/{run_id}/discover-result", response_model=Ack)
+    def discover_result(run_id: Identifier, body: FinishDiscovery) -> Ack:
+        record = runs.get(run_id)
+        if record is None or record.discover_request is None:
+            raise NotFound
+        if (
+            len(body.ranked_ideas) > record.discover_request.max_ideas
+            or (body.debate and body.debate.run_id != run_id)
+            or set(body.evaluations) - {idea.idea_id for idea in body.ranked_ideas}
+            or any(
+                idea.verdict.run_id != run_id
+                or not evaluation_matches(
+                    body.evaluations.get(idea.idea_id),
+                    idea.verdict,
+                    record,
+                )
+                for idea in body.ranked_ideas
+            )
+        ):
+            raise ApiError(422, "invalid_request")
+        return Ack(ok=runs.finish_discovery(run_id, body))
+
+    @router.post("/runs/{run_id}/challenge-result", response_model=Ack)
+    def challenge_result(run_id: Identifier, body: FinishChallenge) -> Ack:
+        record = runs.get(run_id)
+        if record is None or record.challenge_request is None or record.idea_version is None:
+            raise NotFound
+        result = body.result
+        verdict = result.verdict
+        if (
+            result.request != record.challenge_request
+            or result.review.run_id != run_id
+            or result.review.idea_id != record.idea_id
+            or (body.evaluation is None) != (verdict is None)
+            or (
+                verdict is not None
+                and (
+                    (verdict.run_id, verdict.idea_id, verdict.version)
+                    != (run_id, record.idea_id, result.request.version + 1)
+                    or not evaluation_matches(body.evaluation, verdict, record)
+                )
+            )
+        ):
+            raise ApiError(422, "invalid_request")
+        return Ack(ok=runs.finish_challenge(run_id, body))
 
     @router.post("/runs/{run_id}/fail", response_model=Ack)
     def fail(run_id: Identifier, body: FinishFailed) -> Ack:
@@ -300,3 +413,18 @@ def build_router(container: ProfileContainer) -> APIRouter:
         return Ack(ok=allowed)
 
     return router
+
+
+def evaluation_matches(
+    context: EvaluationContext | None,
+    verdict: Verdict,
+    record: RunRecord,
+) -> bool:
+    if context is None:
+        return True
+    baseline = context.baseline
+    return (baseline.run_id, baseline.idea_id, baseline.version) == (
+        verdict.run_id,
+        verdict.idea_id,
+        verdict.version,
+    ) and baseline.profile == record.profile

@@ -4,12 +4,11 @@ M10 never reaches the internet. The local runtime is the llama.cpp server in the
 hosted model is reached only through M5.
 """
 
-from typing import Any
+from typing import Annotated, Any
 
 import httpx2
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Header
 
-from services.model.prompt import PROMPT_VERSION
 from services.model.providers import FixtureProvider, HostedProvider, LlamaCppProvider, Provider
 from services.model.service import (
     Busy,
@@ -78,6 +77,7 @@ def create_app(
         ),
         fallback=fallback,
         fallback_on_unavailable=settings.fallback_on_unavailable,
+        prompt_version=settings.prompt_version,
     )
 
     async def startup() -> None:
@@ -104,7 +104,14 @@ def create_app(
     @app.post(
         "/internal/score", response_model=ModelScoreResponse, dependencies=auth, responses=errors
     )
-    async def score(request: ModelScoreRequest) -> ModelScoreResponse:
+    async def score(
+        request: ModelScoreRequest,
+        local_only: Annotated[bool, Header(alias="X-IdeAxis-Local-Only")] = False,
+    ) -> ModelScoreResponse:
+        if local_only and primary.identity.kind == "hosted":
+            raise ApiError(503, "local_model_required")
+        if local_only:
+            request = request.model_copy(update={"allow_fallback": False})
         try:
             return await service.score(request)
         except InputTooLarge as exc:
@@ -121,7 +128,7 @@ def create_app(
         model: ModelIdentity = service.primary.identity
         return {
             "model": model.model_dump(mode="json"),
-            "prompt_version": PROMPT_VERSION,
+            "prompt_version": settings.prompt_version,
             "fallback": settings.fallback,
             "fallback_on_unavailable": settings.fallback_on_unavailable,
             "max_concurrency": settings.max_concurrency,

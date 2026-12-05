@@ -5,6 +5,26 @@
 AI wrote no label. Research behind it: [hosted provider options](../architecture/hosted-provider-options.md) and the
 [dataset plan](../architecture/m10t-dataset.md).
 
+## Status update 2026-12-05 (later)
+
+Momin reported that **Rafay approved D1 to D11**, the golden reference verdicts including g02 and g14, and the
+profile-based feasibility representation (an empty evidence list with `basis: "profile"`). That approval is reported, not
+signed. What exists now: D1 and D6 implemented; D2, D4, D5, D7, D9, D10 supported by the pipeline and notebook but
+**nothing has run**; **D3, D4 and D5 still need a person to read the provider's terms, create the account and switch Zero
+Data Retention on before the first live call** (the runner refuses without `--provider-terms-reviewed` and
+`--zdr-confirmed`); D8 is implemented (dehydrated requests and ideas in `eval/m10t/`, exact rehydration); D11 (Rafay's deployment wiring) is **not implemented** and stays with Rafay. Live steps: [runbook](batch-5b-runbook.md). Details:
+[M10 prompt v3, teacher pipeline and fine-tuning](../architecture/m10-finetune.md).
+
+## 0. D1 (was: proposed by Momin 2026-12-05, pending Rafay; now approved and implemented)
+
+Score normally when relevant evidence supports the assessment; weak but relevant evidence can support a low score with
+reduced confidence; ignore irrelevant evidence; abstain on evidence-dependent dimensions when no relevant, informative
+evidence exists; feasibility may be scored from the profile (skills, hours, team size, compute) without market evidence,
+with stated uncertainty; keep legal and safety risks without inventing ids or legal claims; the M11 evidence gate and the
+other hard gates are unchanged; missing evidence is never proof of low demand or high competition. Draft wording,
+13 scenarios and the companion changes it needs (validator and the `DimensionScore` contract) are in the
+[prompt v3 draft](../architecture/m10-prompt-v3-draft.md). **D2 to D11 stay open.**
+
 ## 1. Decisions, with a recommendation for each
 
 | # | Decision | Why it blocks | Recommendation | Who |

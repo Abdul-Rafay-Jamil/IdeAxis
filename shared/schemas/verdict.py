@@ -1,7 +1,7 @@
 """Score, decision, and rule contracts shared across M9–M13."""
 
 from enum import StrEnum
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import Field, model_validator
 
@@ -50,11 +50,17 @@ class Stability(StrEnum):
     BORDERLINE = "BORDERLINE"
 
 
+PROFILE_CONFIDENCE_CAP = 0.6  # a score resting on the profile alone is never confident
+
+
 class DimensionScore(V1Contract):
     dimension: Dimension
     score: Score
     confidence: Probability
-    evidence_ids: Annotated[list[CitationId], Field(min_length=1)]
+    # An evidence-based score cites at least one id. A profile-based feasibility score
+    # (``basis == "profile"``, prompt v3) cites none and never counts toward the evidence gate.
+    evidence_ids: list[CitationId]
+    basis: Literal["evidence", "profile"] = "evidence"
     features: dict[Identifier, float]
     reason: Text
     rubric_version: VersionTag
@@ -64,6 +70,18 @@ class DimensionScore(V1Contract):
     def check_citations(self) -> Self:
         if len(set(self.evidence_ids)) != len(self.evidence_ids):
             raise ValueError("score citations must be unique")
+        if self.basis == "evidence":
+            if not self.evidence_ids:
+                raise ValueError("an evidence-based score must cite at least one evidence id")
+        elif (
+            self.dimension is not Dimension.FEASIBILITY
+            or self.evidence_ids
+            or self.confidence > PROFILE_CONFIDENCE_CAP
+        ):
+            raise ValueError(
+                "only a feasibility score may rest on the profile; it cites no evidence id "
+                f"and its confidence is at most {PROFILE_CONFIDENCE_CAP}"
+            )
         return self
 
 

@@ -17,8 +17,8 @@ from shared.schemas.runs import RunState, TraceCache, TraceKind, TraceModule, Tr
 
 class RunSummary(Contract):
     run_id: Identifier
-    idea_id: Identifier
-    idea_version: PositiveInt
+    idea_id: Identifier | None
+    idea_version: PositiveInt | None
     workflow: Workflow
     status: RunState
     created_at: AwareDatetime

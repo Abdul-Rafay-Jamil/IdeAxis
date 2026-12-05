@@ -69,6 +69,10 @@ class Ack(V1Contract):
     ok: bool
 
 
+class TraceAppend(Ack):
+    step_id: PositiveInt | None = None
+
+
 class Transition(Contract):
     target: RunState
     message: Text

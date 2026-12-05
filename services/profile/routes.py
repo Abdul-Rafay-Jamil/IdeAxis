@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 
 from services.profile.container import ProfileContainer
-from services.profile.repositories import utc_now
+from services.profile.repositories import InvalidTraceParent, utc_now
 from shared.errors import NotFound
 from shared.http import ApiError, ErrorEnvelope
 from shared.internal import require_internal_token
@@ -40,6 +40,7 @@ from shared.schemas.internal import (
     SubmissionView,
     SubmitRequest,
     TokenCheck,
+    TraceAppend,
     Transition,
     UserRef,
 )
@@ -173,11 +174,22 @@ def build_router(container: ProfileContainer) -> APIRouter:
         event = runs.append_event(run_id, body.kind, body.message, agent=body.agent, tool=body.tool)
         return Ack(ok=event is not None)
 
-    @router.post("/runs/{run_id}/traces", response_model=Ack)
-    def append_trace(run_id: Identifier, body: TraceRecord) -> Ack:
+    @router.post(
+        "/runs/{run_id}/traces", response_model=TraceAppend, response_model_exclude_none=True
+    )
+    def append_trace(
+        run_id: Identifier, body: TraceRecord, return_step: bool = False
+    ) -> TraceAppend:
         if body.run_id != run_id:
             raise NotFound
-        return Ack(ok=runs.append_trace(body) is not None)
+        try:
+            stored = runs.append_trace(body)
+        except InvalidTraceParent:
+            raise ApiError(422, "invalid_request") from None
+        return TraceAppend(
+            ok=stored is not None,
+            step_id=stored.step_id if return_step and stored is not None else None,
+        )
 
     # --- cache and rate limiting (Redis is owned by M2) ---
     @router.get("/cache/{key}", response_model=CacheHit)

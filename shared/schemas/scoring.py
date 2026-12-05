@@ -6,6 +6,7 @@ from pydantic import AwareDatetime, Field, model_validator
 
 from shared.schemas.common import (
     Contract,
+    Count,
     Identifier,
     NonNegative,
     PositiveInt,
@@ -35,6 +36,8 @@ class EvidenceResult(V1Contract):
     mode: EvidenceMode
     retrieved_at: AwareDatetime
     items: list[EvidenceItem]
+    pages: Count | None = None
+    embedding_model: VersionTag | None = None
 
 
 class ScoringRequest(V1Contract):

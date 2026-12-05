@@ -37,6 +37,10 @@ def utc_now() -> datetime:
     return datetime.now(UTC)
 
 
+class InvalidTraceParent(ValueError):
+    """A structured trace referenced a step outside its trace."""
+
+
 @dataclass(frozen=True)
 class UserRecord:
     id: str
@@ -454,6 +458,10 @@ class SqlRunRepository:
             )
             if step is None:
                 return None
+            if record.trace_id is not None and record.parent_step is not None:
+                parent = session.get(TraceRow, (record.run_id, record.parent_step))
+                if parent is None or parent.payload.get("trace_id") != record.trace_id:
+                    raise InvalidTraceParent
             stored = record.model_copy(update={"step_id": step})
             session.add(
                 TraceRow(run_id=record.run_id, step_id=step, payload=stored.model_dump(mode="json"))

@@ -132,6 +132,7 @@ class ModelScoreResponse(V1Contract):
     attempts: Annotated[list[Attempt], Field(min_length=1, max_length=4)]
     fallback_used: bool = False
     fallback_reason: Text | None = None
+    prompt_version: VersionTag | None = None
 
 
 class ScoringUsage(Contract):
@@ -143,6 +144,7 @@ class ScoringUsage(Contract):
     tokens_out: Count = 0
     cost_usd: NonNegative = 0.0
     models: Annotated[list[VersionTag], Field(max_length=8)] = []
+    prompt_version: VersionTag | None = None
 
 
 def model_tag(kind: InferenceKind, name: str, revision: str) -> str:

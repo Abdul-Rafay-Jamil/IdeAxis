@@ -126,6 +126,7 @@ class ScoringAgents:
             )
         )
         responses = [o.response for o in outcomes if o.response is not None]
+        prompts = {r.prompt_version for r in responses}
         return ScoringResponse(
             agent=request.agent,
             scores=[o.score for o in outcomes if o.score is not None],
@@ -140,6 +141,7 @@ class ScoringAgents:
                 tokens_out=sum(r.usage.tokens_out for r in responses),
                 cost_usd=round(sum(r.usage.cost_usd for r in responses), 6),
                 models=sorted({r.model.tag for r in responses}),
+                prompt_version=next(iter(prompts)) if len(prompts) == 1 else None,
             ),
         )
 

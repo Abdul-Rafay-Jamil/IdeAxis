@@ -16,7 +16,7 @@ from pydantic import ValidationError
 from services.orchestrator.ports import EvidenceUnavailable, TransientError
 from shared.internal import HEADER
 from shared.schemas.ideas import EvidenceItem
-from shared.schemas.kb import ScoutRunRequest, SearchRequest, SearchResponse
+from shared.schemas.kb import ScoutRunReport, ScoutRunRequest, SearchRequest, SearchResponse
 from shared.schemas.scoring import EvidenceMode, EvidenceQuery, EvidenceResult
 
 PROVIDER = "m6-hybrid-rerank@v1"
@@ -60,8 +60,9 @@ class M6EvidenceProvider:
     async def retrieve(self, query: EvidenceQuery) -> EvidenceResult:
         request = SearchRequest(query=query.idea_text[:QUERY_CHARS], limit=query.max_items)
         response = await self._search(request)
+        pages: int | None = 0
         if len(response.items) < self._min_items and self._scouts is not None:
-            await self._scout(query.idea_text)  # on-demand scouting; failures are non-fatal
+            pages = await self._scout(query.idea_text)  # failures remain non-fatal
             response = await self._search(request)
         items = [
             EvidenceItem(
@@ -77,7 +78,12 @@ class M6EvidenceProvider:
             for hit in response.items
         ]
         return EvidenceResult(
-            provider=self.name, mode="live", retrieved_at=datetime.now(UTC), items=items
+            provider=self.name,
+            mode="live",
+            retrieved_at=datetime.now(UTC),
+            items=items,
+            pages=pages,
+            embedding_model=response.embedding_model,
         )
 
     async def _search(self, request: SearchRequest) -> SearchResponse:
@@ -96,16 +102,21 @@ class M6EvidenceProvider:
         except ValidationError as exc:
             raise EvidenceUnavailable("knowledge base returned an invalid response") from exc
 
-    async def _scout(self, idea_text: str) -> None:
+    async def _scout(self, idea_text: str) -> int | None:
         assert self._scouts is not None
         query = keywords(idea_text)
         if not query:
-            return
+            return 0
+        pages = 0
+        complete = True
         for source in self._scout_sources:
             body = ScoutRunRequest(source=source, query=query, max_records=30)  # type: ignore[arg-type]
             try:
-                await self._scouts.post(
+                response = await self._scouts.post(
                     "/internal/scout/run", content=body.model_dump_json(), headers=self._headers
                 )
-            except httpx2.HTTPError:
-                continue
+                response.raise_for_status()
+                pages += ScoutRunReport.model_validate_json(response.content).requests
+            except (httpx2.HTTPError, ValidationError):
+                complete = False
+        return pages if complete else None

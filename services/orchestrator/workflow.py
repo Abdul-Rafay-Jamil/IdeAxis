@@ -8,10 +8,11 @@ terminal run.
 """
 
 import asyncio
+import hashlib
+import json
 import logging
-import time
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Final
 
 from pydantic import ValidationError
@@ -35,12 +36,19 @@ from services.orchestrator.ports import (
     VerdictClient,
     VerdictRejected,
 )
-from services.orchestrator.recorder import RunRecorder, digest
+from services.orchestrator.recorder import RunRecorder, StepTiming
 from services.orchestrator.retry import RetryPolicy, call_bounded
 from shared.cache_keys import scoring_cache_key
 from shared.schemas.ideas import EvidenceItem
 from shared.schemas.internal import RunRecord
-from shared.schemas.runs import ProgressKind, RunState, TraceKind
+from shared.schemas.runs import (
+    ProgressKind,
+    RunState,
+    TraceCache,
+    TraceKind,
+    TraceModule,
+    TraceOutcome,
+)
 from shared.schemas.scoring import (
     EvidenceQuery,
     EvidenceResult,
@@ -136,6 +144,8 @@ class ValidateWorkflow:
         self._verdicts = verdicts
         self._cache = cache
         self._config = config
+        settings = json.dumps(asdict(config), sort_keys=True)
+        self._config_version = "validate@v1-" + hashlib.sha256(settings.encode()).hexdigest()[:16]
         self._clarification = clarification or NoClarification()
         self._approvals = approvals or NoApprovalRequired()
         self._budget = budget or StepBudget()
@@ -151,31 +161,66 @@ class ValidateWorkflow:
         )
         if not started:
             return
+        recorder = RunRecorder(self._runs, run_id)
         try:
+            recorder.root_step = await recorder.trace(
+                ORCHESTRATOR,
+                TraceKind.DECISION,
+                "validate_started",
+                config_version=self._config_version,
+                rubrics_version=self._config.rubrics_version,
+            )
             if run.evidence_mode != self._evidence.mode:
                 raise WorkflowFailure(
                     "evidence_mode_mismatch", "The run and evidence provider modes differ."
                 )
-            await self._validate(run)
+            await self._validate(run, recorder)
         except WorkflowFailure as failure:
-            await self._fail(run_id, failure.code, failure.message)
+            await self._fail(recorder, run_id, failure.code, failure.message)
         except asyncio.CancelledError:
-            await asyncio.shield(self._fail(run_id, "interrupted", "Run interrupted by shutdown."))
+            await asyncio.shield(
+                self._fail(
+                    recorder,
+                    run_id,
+                    "interrupted",
+                    "Run interrupted by shutdown.",
+                    outcome=TraceOutcome.CANCELLED,
+                )
+            )
             raise
         except Exception as exc:
             logger.error(
                 "workflow_error",
                 extra={"fields": {"run_id": run_id, "exception_type": type(exc).__name__}},
             )
-            await self._fail(run_id, "internal_error", "Run failed unexpectedly.")
+            await self._fail(recorder, run_id, "internal_error", "Run failed unexpectedly.")
         finally:
             self._budget.release(run_id)
 
-    async def _fail(self, run_id: str, code: str, message: str) -> None:
-        await asyncio.to_thread(self._runs.finish_failed, run_id, code, message)
+    async def _fail(
+        self,
+        recorder: RunRecorder,
+        run_id: str,
+        code: str,
+        message: str,
+        *,
+        outcome: TraceOutcome = TraceOutcome.FAILED,
+    ) -> None:
+        try:
+            await recorder.trace(
+                ORCHESTRATOR,
+                TraceKind.DECISION,
+                "validate_finished",
+                outcome=outcome,
+                error=code,
+            )
+        except Exception:
+            logger.warning("failed_run_trace_unavailable", extra={"fields": {"run_id": run_id}})
+        finally:
+            await asyncio.to_thread(self._runs.finish_failed, run_id, code, message)
 
-    async def _validate(self, run: RunRecord) -> None:
-        recorder = RunRecorder(self._runs, run.id)
+    async def _validate(self, run: RunRecord, recorder: RunRecorder) -> None:
+        timing = recorder.start()
         text = await asyncio.to_thread(self._runs.idea_text, run.id)
         if text is None:
             raise WorkflowFailure("internal_error", "The idea version is missing.")
@@ -186,19 +231,35 @@ class ValidateWorkflow:
         await recorder.trace(
             ORCHESTRATOR,
             TraceKind.DECISION,
-            input_summary=digest(text),
-            output_summary="run_started",
-            latency_ms=0,
+            "load_run_inputs",
+            timing=timing,
         )
         if await self._must_pause(run, recorder, text):
             return
 
+        timing = recorder.start()
         try:
             scorer = await self._scorer_identity.identity()
         except TransientError as exc:
+            await recorder.trace(
+                ORCHESTRATOR,
+                TraceKind.TOOL_CALL,
+                "scorer_identity",
+                timing=timing,
+                outcome=TraceOutcome.FAILED,
+                error="scorer_unavailable",
+                calls=1,
+            )
             raise WorkflowFailure(
                 "scorer_unavailable", "The scoring agents could not be identified."
             ) from exc
+        await recorder.trace(
+            ORCHESTRATOR,
+            TraceKind.TOOL_CALL,
+            "scorer_identity",
+            timing=timing,
+            rubrics_version=self._config.rubrics_version,
+        )
         key = scoring_cache_key(
             user_id=run.user_id,
             idea_id=run.idea_id,
@@ -216,6 +277,7 @@ class ValidateWorkflow:
             )
 
         verdict = await self._decide(run, inputs, recorder)
+        await recorder.trace(ORCHESTRATOR, TraceKind.DECISION, "validate_finished")
         message = f"Verdict {verdict.verdict.value} computed by the deterministic engine."
         if not await asyncio.to_thread(self._runs.finish_succeeded, run.id, verdict, message):
             logger.info("run_already_final", extra={"fields": {"run_id": run.id}})
@@ -223,6 +285,7 @@ class ValidateWorkflow:
     async def _must_pause(self, run: RunRecord, recorder: RunRecorder, text: str) -> bool:
         questions = self._clarification.questions(text, run.profile)
         if questions:
+            await recorder.trace(ORCHESTRATOR, TraceKind.DECISION, "clarification_required")
             await asyncio.to_thread(
                 self._runs.transition,
                 run.id,
@@ -231,6 +294,7 @@ class ValidateWorkflow:
             )
             return True
         if self._approvals.requires_approval("evidence_retrieval", 0.0):
+            await recorder.trace(ORCHESTRATOR, TraceKind.DECISION, "approval_required")
             await asyncio.to_thread(
                 self._runs.transition,
                 run.id,
@@ -241,24 +305,30 @@ class ValidateWorkflow:
         return False
 
     async def _cached_inputs(self, key: str, recorder: RunRecorder) -> ScoredInputs | None:
-        started = time.perf_counter()
+        timing = recorder.start()
         raw = await asyncio.to_thread(self._cache.get, key)
-        if raw is None:
-            return None
-        try:
-            inputs = ScoredInputs.model_validate_json(raw)
-        except ValidationError:
-            return None
-        await recorder.event(
-            ProgressKind.TOOL, "Cache hit: reused evidence and scores.", tool="cache"
-        )
+        inputs = None
+        status = TraceCache.MISS
+        if raw is not None:
+            try:
+                inputs = ScoredInputs.model_validate_json(raw)
+            except ValidationError:
+                status = TraceCache.INVALID
+            else:
+                status = TraceCache.HIT
+                await recorder.event(
+                    ProgressKind.TOOL, "Cache hit: reused evidence and scores.", tool="cache"
+                )
         await recorder.trace(
             ORCHESTRATOR,
             TraceKind.TOOL_CALL,
+            "scoring_cache_lookup",
             tool="cache",
-            output_summary="hit",
-            latency_ms=_ms(started),
-            cache_hit=True,
+            timing=timing,
+            cache=status,
+            evidence_ids=None
+            if inputs is None
+            else sorted({e.evidence_id for e in inputs.evidence}),
         )
         return inputs
 
@@ -306,23 +376,30 @@ class ValidateWorkflow:
             f"Retrieving evidence ({self._evidence.mode} provider).",
             tool=EVIDENCE,
         )
-        started = time.perf_counter()
-        retries = 0
+        timing = recorder.start()
+        module = (
+            TraceModule.KNOWLEDGE if self._evidence.mode == "live" else TraceModule.ORCHESTRATOR
+        )
         try:
-            result, retries = await call_bounded(
+            result, _ = await call_bounded(
                 lambda: self._evidence.retrieve(query),
                 self._config.retry,
                 retry_on=(TransientError,),
-                on_retry=self._retry_reporter(recorder, EVIDENCE),
+                on_retry=self._retry_reporter(recorder, EVIDENCE, timing),
             )
         except (TimeoutError, TransientError, EvidenceUnavailable) as exc:
             await recorder.trace(
                 EVIDENCE,
                 TraceKind.TOOL_CALL,
+                "retrieve_evidence",
+                module=module,
                 tool=EVIDENCE,
-                model=self._evidence.name,
-                latency_ms=_ms(started),
-                error=type(exc).__name__,
+                timing=timing,
+                config_version=self._evidence.name,
+                calls=timing.retries + 1,
+                steps=1,
+                outcome=_outcome(exc),
+                error="evidence_unavailable",
             )
             raise WorkflowFailure(
                 "evidence_unavailable", "Evidence could not be retrieved."
@@ -330,11 +407,17 @@ class ValidateWorkflow:
         await recorder.trace(
             EVIDENCE,
             TraceKind.TOOL_CALL,
+            "retrieve_evidence",
+            module=module,
             tool=EVIDENCE,
-            model=self._evidence.name,
-            output_summary=f"{len(result.items)} items ({result.mode})",
-            latency_ms=_ms(started),
-            retries=retries,
+            timing=timing,
+            config_version=result.provider,
+            model=result.embedding_model,
+            summary=f"{len(result.items)} items ({result.mode})",
+            evidence_ids=sorted({item.evidence_id for item in result.items[:100]}),
+            calls=timing.retries + 1,
+            steps=1,
+            pages=result.pages,
         )
         return result
 
@@ -376,17 +459,22 @@ class ValidateWorkflow:
             rubrics_version=self._config.rubrics_version,
         )
         await recorder.event(ProgressKind.AGENT, "Scoring started.", agent=agent.name)
-        started = time.perf_counter()
+        timing = recorder.start()
+        module = (
+            TraceModule.ORCHESTRATOR
+            if isinstance(self._scorer_identity, FixtureScorerIdentity)
+            else TraceModule.SCORERS
+        )
 
         async def attempt() -> ScoringResponse:
             return validate_agent_response(agent, await agent.score(request), evidence)
 
         try:
-            response, retries = await call_bounded(
+            response, _ = await call_bounded(
                 attempt,
                 self._config.retry,
                 retry_on=(InvalidScorerOutput, TransientError),
-                on_retry=self._retry_reporter(recorder, agent.name),
+                on_retry=self._retry_reporter(recorder, agent.name, timing),
             )
         except (TimeoutError, InvalidScorerOutput, TransientError) as exc:
             code = {
@@ -396,9 +484,14 @@ class ValidateWorkflow:
             await recorder.trace(
                 agent.name,
                 TraceKind.LLM_CALL,
-                latency_ms=_ms(started),
-                retries=self._config.retry.attempts - 1,
+                "score_dimensions",
+                module=module,
+                timing=timing,
+                calls=timing.retries + 1,
+                steps=1,
+                outcome=_outcome(exc),
                 error=code,
+                rubrics_version=request.rubrics_version,
             )
             await recorder.event(ProgressKind.AGENT, f"Scoring failed: {code}.", agent=agent.name)
             raise WorkflowFailure(code, f"Scorer {agent.name} failed: {code}.") from exc
@@ -412,10 +505,20 @@ class ValidateWorkflow:
         await recorder.trace(
             agent.name,
             TraceKind.LLM_CALL,
-            output_summary=summary,
-            latency_ms=_ms(started),
-            retries=retries,
+            "score_dimensions",
+            module=module,
+            timing=timing,
+            summary=summary,
             model=model,
+            models=models or sorted({s.model for s in response.scores}),
+            prompt_version=usage.prompt_version if usage is not None else None,
+            rubrics_version=request.rubrics_version,
+            rubric_versions=sorted({score.rubric_version for score in response.scores}),
+            evidence_ids=sorted({e for score in response.scores for e in score.evidence_ids}),
+            calls=timing.retries + 1,
+            steps=1,
+            model_calls=usage.model_calls if usage is not None else None,
+            fallback_count=usage.fallbacks if usage is not None else None,
             tokens_in=usage.tokens_in if usage is not None else 0,
             tokens_out=usage.tokens_out if usage is not None else 0,
             cost_usd=cost,
@@ -441,6 +544,7 @@ class ValidateWorkflow:
 
     async def _decide(self, run: RunRecord, inputs: ScoredInputs, recorder: RunRecorder) -> Verdict:
         self._charge(run.id, VERDICT_ENGINE)
+        timing = recorder.start()
         try:
             request = VerdictRequest(
                 idea_id=run.idea_id,
@@ -455,30 +559,55 @@ class ValidateWorkflow:
                 rubrics_version=self._config.rubrics_version,
             )
         except ValidationError as exc:
+            await recorder.trace(
+                VERDICT_ENGINE,
+                TraceKind.DECISION,
+                "prepare_verdict",
+                timing=timing,
+                steps=1,
+                outcome=TraceOutcome.FAILED,
+                error="invalid_verdict_request",
+            )
             raise WorkflowFailure(
                 "invalid_verdict_request", "Scores failed M11 pre-checks."
             ) from exc
         await recorder.event(
             ProgressKind.TOOL, "Requesting the verdict from M11.", tool=VERDICT_ENGINE
         )
-        started = time.perf_counter()
+        timing = recorder.start()
         try:
-            verdict, retries = await call_bounded(
+            verdict, _ = await call_bounded(
                 lambda: self._verdicts.evaluate(request),
                 self._config.retry,
                 retry_on=(TransientError,),
-                on_retry=self._retry_reporter(recorder, VERDICT_ENGINE),
+                on_retry=self._retry_reporter(recorder, VERDICT_ENGINE, timing),
             )
         except (TimeoutError, TransientError) as exc:
             await recorder.trace(
-                VERDICT_ENGINE, TraceKind.DECISION, latency_ms=_ms(started), error="unavailable"
+                VERDICT_ENGINE,
+                TraceKind.DECISION,
+                "compute_verdict",
+                module=TraceModule.VERDICT,
+                timing=timing,
+                calls=timing.retries + 1,
+                steps=1,
+                outcome=_outcome(exc),
+                error="unavailable",
             )
             raise WorkflowFailure(
                 "verdict_unavailable", "The verdict engine is unavailable."
             ) from exc
         except VerdictRejected as exc:
             await recorder.trace(
-                VERDICT_ENGINE, TraceKind.DECISION, latency_ms=_ms(started), error="rejected"
+                VERDICT_ENGINE,
+                TraceKind.DECISION,
+                "compute_verdict",
+                module=TraceModule.VERDICT,
+                timing=timing,
+                calls=timing.retries + 1,
+                steps=1,
+                outcome=TraceOutcome.FAILED,
+                error="rejected",
             )
             raise WorkflowFailure(
                 "verdict_rejected", "The verdict engine rejected the request."
@@ -488,14 +617,31 @@ class ValidateWorkflow:
             run.idea_id,
             run.idea_version,
         ):
+            await recorder.trace(
+                VERDICT_ENGINE,
+                TraceKind.DECISION,
+                "compute_verdict",
+                module=TraceModule.VERDICT,
+                timing=timing,
+                calls=timing.retries + 1,
+                steps=1,
+                outcome=TraceOutcome.FAILED,
+                error="verdict_mismatch",
+            )
             raise WorkflowFailure("verdict_mismatch", "The verdict does not match this run.")
         await recorder.trace(
             VERDICT_ENGINE,
             TraceKind.DECISION,
-            output_summary=f"{verdict.verdict.value} score={verdict.score}",
-            latency_ms=_ms(started),
-            retries=retries,
-            model=verdict.versions.engine,
+            "compute_verdict",
+            module=TraceModule.VERDICT,
+            timing=timing,
+            summary=f"{verdict.verdict.value} score={verdict.score}",
+            config_version=verdict.versions.profile_weights,
+            engine_version=verdict.versions.engine,
+            rubrics_version=verdict.versions.rubrics,
+            evidence_ids=sorted({item.evidence_id for item in inputs.evidence}),
+            calls=timing.retries + 1,
+            steps=1,
         )
         return verdict
 
@@ -507,9 +653,11 @@ class ValidateWorkflow:
 
     @staticmethod
     def _retry_reporter(
-        recorder: RunRecorder, agent: str
+        recorder: RunRecorder, agent: str, timing: StepTiming
     ) -> Callable[[int, Exception], Awaitable[None]]:
         async def report(attempt: int, exc: Exception) -> None:
+            timing.retries = attempt
+            timing.timed_out_attempts += int(isinstance(exc, TimeoutError))
             await recorder.event(
                 ProgressKind.STATUS,
                 f"Retrying after {type(exc).__name__} (attempt {attempt} failed).",
@@ -519,5 +667,5 @@ class ValidateWorkflow:
         return report
 
 
-def _ms(started: float) -> int:
-    return max(0, round((time.perf_counter() - started) * 1000))
+def _outcome(error: Exception) -> TraceOutcome:
+    return TraceOutcome.TIMED_OUT if isinstance(error, TimeoutError) else TraceOutcome.FAILED

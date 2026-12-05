@@ -11,7 +11,7 @@ import logging
 import time
 from dataclasses import dataclass
 
-from services.model.prompt import json_schema, render
+from services.model.prompt import PROMPT_VERSION, json_schema, render
 from services.model.providers import Generation, Provider, ProviderError
 from shared.inference_checks import check_judgment, parse_output, strip_unrequested
 from shared.schemas.inference import (
@@ -192,6 +192,7 @@ class ScoringService:
             attempts=attempts,
             fallback_used=fallback_reason is not None,
             fallback_reason=fallback_reason,
+            prompt_version=PROMPT_VERSION,
         )
 
     def _slot(self) -> "_Slot":

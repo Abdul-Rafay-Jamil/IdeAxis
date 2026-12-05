@@ -14,6 +14,7 @@ from shared.schemas.internal import (
     IdeaText,
     RunRecord,
     StaleRuns,
+    TraceAppend,
     Transition,
 )
 from shared.schemas.runs import ProgressKind, RunState, TraceRecord
@@ -63,8 +64,14 @@ class HttpRunStore:
         body = EventAppend(kind=kind, message=message[:500], agent=agent, tool=tool)
         return self._ack("POST", f"/internal/runs/{run_id}/events", body)
 
-    def append_trace(self, record: TraceRecord) -> bool:
-        return self._ack("POST", f"/internal/runs/{record.run_id}/traces", record)
+    def append_trace(self, record: TraceRecord) -> int | None:
+        data = self._client.call(
+            "POST",
+            f"/internal/runs/{record.run_id}/traces",
+            body=record,
+            params={"return_step": True},
+        )
+        return TraceAppend.model_validate(data).step_id
 
     def stale(self, states: list[RunState], older_than_seconds: int) -> list[RunRecord]:
         data = self._client.call(

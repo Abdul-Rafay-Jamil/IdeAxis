@@ -1,20 +1,28 @@
-"""Run-scoped progress events and trace records (initial M13 foundation).
-
-Only fixed descriptions, counts, identifiers and a short idea-text digest are recorded.
-Idea text, credentials, tokens and personal data never enter events or traces.
-"""
+"""Persist structured, redacted M3 telemetry through the existing M2 trace store."""
 
 import asyncio
-import hashlib
+import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from services.orchestrator.ports import RunStore
-from shared.schemas.runs import ProgressKind, TraceKind, TraceRecord
+from shared.schemas.runs import (
+    ProgressKind,
+    TraceCache,
+    TraceKind,
+    TraceModule,
+    TraceOutcome,
+    TraceRecord,
+)
 
 
-def digest(text: str) -> str:
-    return "sha256:" + hashlib.sha256(text.encode()).hexdigest()[:16]
+@dataclass
+class StepTiming:
+    started_at: datetime
+    monotonic_start: float
+    retries: int = 0
+    timed_out_attempts: int = 0
 
 
 class RunRecorder:
@@ -27,6 +35,10 @@ class RunRecorder:
         self._runs = runs
         self._run_id = run_id
         self._clock = clock
+        self.root_step: int | None = None
+
+    def start(self) -> StepTiming:
+        return StepTiming(self._clock(), time.perf_counter())
 
     async def event(
         self,
@@ -44,35 +56,73 @@ class RunRecorder:
         self,
         agent: str,
         kind: TraceKind,
+        operation: str,
         *,
+        timing: StepTiming | None = None,
+        module: TraceModule = TraceModule.ORCHESTRATOR,
         tool: str | None = None,
-        input_summary: str | None = None,
-        output_summary: str | None = None,
-        latency_ms: int,
-        retries: int = 0,
+        summary: str | None = None,
         model: str | None = None,
-        cache_hit: bool = False,
+        models: list[str] | None = None,
+        cache: TraceCache | None = None,
         error: str | None = None,
+        outcome: TraceOutcome = TraceOutcome.SUCCEEDED,
+        evidence_ids: list[str] | None = None,
+        prompt_version: str | None = None,
+        rubrics_version: str | None = None,
+        rubric_versions: list[str] | None = None,
+        config_version: str | None = None,
+        engine_version: str | None = None,
         tokens_in: int = 0,
         tokens_out: int = 0,
         cost_usd: float = 0.0,
-    ) -> None:
+        calls: int | None = None,
+        model_calls: int | None = None,
+        pages: int | None = None,
+        steps: int = 0,
+        fallback_count: int | None = None,
+    ) -> int | None:
+        finished_at = self._clock()
         record = TraceRecord(
             run_id=self._run_id,
-            step_id=1,  # replaced by the repository's per-run sequence
+            trace_id=self._run_id,
+            step_id=1,  # M2 assigns the persisted per-run sequence.
+            parent_step=self.root_step,
             agent=agent,
             kind=kind,
+            module=module,
+            operation=operation,
             tool=tool,
-            input=input_summary,
-            output=output_summary,
-            latency_ms=latency_ms,
+            output=summary,
+            started_at=min(timing.started_at, finished_at) if timing else finished_at,
+            finished_at=finished_at,
+            latency_ms=round((time.perf_counter() - timing.monotonic_start) * 1000)
+            if timing
+            else 0,
+            outcome=outcome,
             tokens_in=tokens_in,
             tokens_out=tokens_out,
             cost_usd=cost_usd,
-            retries=retries,
+            retries=timing.retries if timing else 0,
+            timed_out_attempts=(timing.timed_out_attempts if timing else 0)
+            + int(outcome == TraceOutcome.TIMED_OUT),
             model=model,
-            cache_hit=cache_hit,
+            models=models,
+            prompt_version=prompt_version,
+            rubrics_version=rubrics_version,
+            rubric_versions=rubric_versions,
+            config_version=config_version,
+            engine_version=engine_version,
+            evidence_ids=evidence_ids,
+            calls=calls,
+            model_calls=model_calls,
+            pages=pages,
+            steps=steps,
+            fallback_count=fallback_count,
+            cache_hit=cache == TraceCache.HIT,
+            cache_status=cache,
             error=error,
-            ts=self._clock(),
+            error_category=error,
+            ts=finished_at,
         )
-        await asyncio.to_thread(self._runs.append_trace, record)
+        return await asyncio.to_thread(self._runs.append_trace, record)

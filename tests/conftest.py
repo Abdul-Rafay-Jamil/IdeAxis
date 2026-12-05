@@ -113,8 +113,9 @@ class LocalRunStore:
     ) -> object:
         return self._runs.append_event(run_id, kind, message, agent=agent, tool=tool)
 
-    def append_trace(self, record: TraceRecord) -> object:
-        return self._runs.append_trace(record)
+    def append_trace(self, record: TraceRecord) -> int | None:
+        stored = self._runs.append_trace(record)
+        return stored.step_id if stored else None
 
     def stale(self, states: list[RunState], older_than_seconds: int) -> list[RunRecord]:
         from datetime import UTC, datetime, timedelta

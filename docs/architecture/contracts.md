@@ -90,6 +90,6 @@ Application settings. Empty values count as unset. Secrets belong in the environ
 | M10 | Internal `POST /internal/score` takes a `ModelScoreRequest` (rubric, idea, profile, features, evidence, requested gate fields) and returns a validated `ModelScoreResponse` (judgment or abstention, model identity, usage, attempts, fallback label); `shared/schemas/inference.py`. M9 turns judgments into `DimensionScore`s and abstentions; `ScoringResponse.usage` is an optional additive field (schema version 1). |
 | M3 and M11 | When a user applies a what-if proposal, M3 will create a version, rerun affected scorers and call M11 with the fresh inputs. |
 | M12 | Internal `POST /check` takes claims with citations and returns supported/unsupported plus reasons per claim. |
-| M13 | Internal `POST /trace`, `GET /runs/{id}/trace`; writes and reads trace records with authorization through M1 for display. |
+| M13 | Structured v1 writes use authenticated M2 `POST /internal/runs/{id}/traces`. M3 opts in to the stored step number using `return_step=true`. Existing acknowledgements and historical JSON payloads remain readable. Owner-authorized `GET /runs/{id}/trace` through M1 is planned. [Trace contract and accounting](../handoff/batch-6a.md). |
 
 Every eventual service provides health and readiness routes. Readiness will check essential dependencies when added.

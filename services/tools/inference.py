@@ -63,6 +63,31 @@ def check_base_url(url: str) -> str:
     raise ValueError("the inference base URL must use a host name, not an IP address")
 
 
+_SAFE_ERROR_FIELDS = ("type", "param", "code")  # never "message": it can echo schema or content
+
+
+def _safe_upstream_detail(response: httpx2.Response) -> str:
+    """A short, safe suffix naming which parameter the provider rejected.
+
+    Only ``type``/``param``/``code`` from an OpenAI-style ``error`` object are used: short fixed
+    labels and JSON-pointer-like parameter paths (for example
+    ``response_format.json_schema.schema.properties.x``), never the free-text ``message``, which
+    could echo back prompt or evidence content. Anything that fails to parse yields "".
+    """
+    try:
+        error = response.json().get("error")
+    except ValueError:
+        return ""
+    if not isinstance(error, dict):
+        return ""
+    parts = [
+        f"{field}={error[field][:80]}"
+        for field in _SAFE_ERROR_FIELDS
+        if isinstance(error.get(field), str) and error[field]
+    ]
+    return (":" + ",".join(parts)) if parts else ""
+
+
 class HostedInference:
     def __init__(
         self,
@@ -130,10 +155,11 @@ class HostedInference:
         if len(response.content) > MAX_RESPONSE_BYTES:
             raise FetchError("upstream_response_too_large", 502)
         if response.status_code != 200:
-            # Diagnostic only: the provider's own HTTP status number, never its body or
-            # headers, so an operator can tell auth (401/403) from a bad request (400) from a
-            # provider outage (5xx) without M5 ever logging or returning prompt/response text.
-            raise FetchError(f"upstream_status_{response.status_code}", 502)
+            # Diagnostic only: the provider's own HTTP status, and (for an OpenAI-style error
+            # body) its short type/param/code labels, never its free-text message, headers or
+            # the key — enough to tell auth from a bad schema parameter from a provider outage.
+            code = f"upstream_status_{response.status_code}{_safe_upstream_detail(response)}"
+            raise FetchError(code, 502)
         try:
             data = response.json()
             content = str(data["choices"][0]["message"]["content"] or "")

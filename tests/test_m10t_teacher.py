@@ -355,6 +355,51 @@ def test_m5_client_surfaces_the_providers_own_status_without_its_body_text() -> 
     assert "sk-secret-abc" not in excinfo.value.code
 
 
+def test_m5_client_surfaces_a_rejected_schema_parameter_but_never_the_message() -> None:
+    """A 400 (bad schema/request) should name the offending parameter, not just say 'upstream'."""
+
+    def upstream(req: httpx2.Request) -> httpx2.Response:
+        body = json.loads(req.content)
+        secret_echo = body["response_format"]["json_schema"]["schema"]["properties"]
+        assert secret_echo  # the request really does carry the schema we are guarding
+        return httpx2.Response(
+            400,
+            json={
+                "error": {
+                    "message": "invalid schema at properties.duplicate_evidence_id: bad enum",
+                    "type": "invalid_request_error",
+                    "param": "response_format.json_schema.schema.properties.duplicate_evidence_id",
+                    "code": "invalid_json_schema",
+                }
+            },
+        )
+
+    async def public(_: str) -> list[str]:
+        return ["93.184.215.14"]
+
+    config = HostedConfig(
+        base_url="https://inference.example.com/v1", model="openai/gpt-oss-20b", api_key="k"
+    )
+    hosted = HostedInference(
+        httpx2.AsyncClient(transport=httpx2.MockTransport(upstream)), config, public
+    )
+    app = tools_app(ToolSettings(internal_token=INTERNAL_TOKEN), hosted=hosted)  # type: ignore[arg-type]
+    http = httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="http://tools")
+    with pytest.raises(TeacherError) as excinfo:
+        asyncio.run(
+            M5Client(http, INTERNAL_TOKEN).complete(
+                [{"role": "user", "content": "x"}],
+                {"type": "object", "properties": {"duplicate_evidence_id": {}}},
+                2000,
+            )
+        )
+    code = excinfo.value.code
+    assert "type=invalid_request_error" in code
+    assert "param=response_format.json_schema.schema.properties.duplicate_evidence_id" in code
+    assert "code=invalid_json_schema" in code
+    assert "bad enum" not in code and "invalid schema at" not in code  # message text excluded
+
+
 def test_the_compatibility_check_uses_an_invented_request_and_reports_without_text() -> None:
     from scripts.m10t_teacher import compat_check, synthetic_request
 

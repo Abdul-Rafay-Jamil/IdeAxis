@@ -81,12 +81,14 @@ class TeacherClient(Protocol):
 
 def _envelope_code(response: httpx2.Response) -> str:
     """M5's ``{"error": {"code": "..."}}`` body, or ``"unreadable"``. Never the raw text:
-    a code is a short fixed label (e.g. ``upstream_status_401``), not provider content."""
+    a code is a short fixed label (e.g. ``upstream_status_401``) or, for a schema rejection,
+    that label plus the provider's own ``type``/``param``/``code`` fields — never its free-text
+    message, so a parameter path is diagnostic, not provider content."""
     try:
         code = response.json()["error"]["code"]
     except (ValueError, KeyError, TypeError):
         return "unreadable"
-    return str(code)[:64] if isinstance(code, str) else "unreadable"
+    return str(code)[:200] if isinstance(code, str) else "unreadable"
 
 
 class M5Client:

@@ -4,12 +4,14 @@ from pydantic import BaseModel
 
 from shared.errors import NotFound
 from shared.internal_client import InternalClient
-from shared.schemas.discovery import DiscoveryResult
+from shared.schemas.challenge import FinishChallenge
+from shared.schemas.critic import EvaluationContext
 from shared.schemas.internal import (
     Ack,
     CacheHit,
     CacheValue,
     EventAppend,
+    FinishDiscovery,
     FinishFailed,
     FinishSucceeded,
     IdeaText,
@@ -43,12 +45,29 @@ class HttpRunStore:
         body = Transition(target=target, message=message)
         return self._ack("POST", f"/internal/runs/{run_id}/transition", body)
 
-    def finish_succeeded(self, run_id: str, verdict: Verdict, message: str) -> bool:
-        body = FinishSucceeded(verdict=verdict, message=message)
+    def finish_succeeded(
+        self,
+        run_id: str,
+        verdict: Verdict,
+        message: str,
+        evaluation: EvaluationContext | None = None,
+    ) -> bool:
+        body = FinishSucceeded(verdict=verdict, message=message, evaluation=evaluation)
         return self._ack("POST", f"/internal/runs/{run_id}/succeed", body)
 
-    def finish_discovery(self, run_id: str, result: DiscoveryResult) -> bool:
+    def finish_discovery(self, run_id: str, result: FinishDiscovery) -> bool:
         return self._ack("POST", f"/internal/runs/{run_id}/discover-result", result)
+
+    def evaluation(self, run_id: str, idea_id: str) -> EvaluationContext:
+        return EvaluationContext.model_validate(
+            self._client.call(
+                "GET",
+                f"/internal/runs/{run_id}/evaluations/{idea_id}",
+            )
+        )
+
+    def finish_challenge(self, run_id: str, result: FinishChallenge) -> bool:
+        return self._ack("POST", f"/internal/runs/{run_id}/challenge-result", result)
 
     def finish_failed(self, run_id: str, error: str, message: str) -> bool:
         return self._ack(

@@ -37,7 +37,10 @@ PROFILE = ProfileInput(
 )
 
 
-def fixture_kb(token: str, *, empty: bool = False) -> FastAPI:
+COUNTER_EXCERPT = "Study flashcard scheduling already offers education and revision."
+
+
+def fixture_kb(token: str, *, empty: bool = False, challenge: bool = False) -> FastAPI:
     store = MemoryKnowledgeStore()
     embedder = HashingEmbedder()
     date = datetime(2026, 11, 12, tzinfo=UTC)
@@ -54,7 +57,9 @@ def fixture_kb(token: str, *, empty: bool = False) -> FastAPI:
                 url=HttpUrl(f"https://github.com/ideaxis-fixture/{topic}-{index}"),
                 title=f"{topic.title()} project {index}",
                 tags=[topic],
-                summary=summary,
+                summary=f"{summary} {COUNTER_EXCERPT}"
+                if challenge and topic == "study"
+                else summary,
                 published_at=date,
                 fetched_at=date,
             )
@@ -69,7 +74,10 @@ def fixture_kb(token: str, *, empty: bool = False) -> FastAPI:
 
 
 def create_fixture_kb() -> FastAPI:
-    return fixture_kb(os.environ["IDEAXIS_KB_INTERNAL_TOKEN"])
+    return fixture_kb(
+        os.environ["IDEAXIS_KB_INTERNAL_TOKEN"],
+        challenge=os.environ.get("IDEAXIS_SMOKE_CHALLENGE") == "1",
+    )
 
 
 def exercise(gateway_url: str) -> RunView:
@@ -109,9 +117,84 @@ def exercise(gateway_url: str) -> RunView:
         return run
 
 
+def exercise_challenge(gateway_url: str) -> None:
+    with httpx2.Client(base_url=gateway_url, timeout=10, trust_env=False) as client:
+        credentials = {"email": "challenge@example.test", "password": secrets.token_urlsafe(20)}
+        client.post("/auth/register", json=credentials).raise_for_status()
+        response = client.post("/auth/login", json=credentials).raise_for_status()
+        client.headers["Authorization"] = "Bearer " + response.json()["access_token"]
+        client.put("/profile", json=PROFILE.model_dump(mode="json")).raise_for_status()
+
+        def wait(run_id: str) -> RunView:
+            for _ in range(250):
+                result = RunView.model_validate(
+                    client.get(f"/runs/{run_id}").raise_for_status().json()
+                )
+                if result.status == RunState.SUCCEEDED:
+                    return result
+                assert result.status != RunState.FAILED, result.error
+                time.sleep(0.15)
+            raise RuntimeError("Challenge smoke run did not finish")
+
+        started = (
+            client.post(
+                "/validate",
+                json={
+                    "idea_text": "Study flashcard scheduling for education and revision",
+                },
+            )
+            .raise_for_status()
+            .json()
+        )
+        baseline = wait(started["run_id"])
+        assert baseline.verdict and baseline.reviews
+        evidence = next(
+            item
+            for report in baseline.reviews
+            for item in report.evidence
+            if COUNTER_EXCERPT in item.quote
+        )
+        path = f"/ideas/{baseline.idea_id}"
+        action = {
+            "base_run_id": baseline.run_id,
+            "version": 1,
+            "dimension": "competition",
+            "kind": "counterevidence",
+            "evidence_ids": [evidence.evidence_id],
+            "excerpt": COUNTER_EXCERPT,
+        }
+        queued = client.post(path + "/challenge", json=action).raise_for_status().json()
+        revised = wait(queued["run_id"])
+        assert revised.challenge is not None and revised.challenge.disposition == "accepted"
+        adjustment = revised.challenge.adjustments[0]
+        assert adjustment.adjusted_score == max(0, adjustment.original_score - 0.5)
+        assert revised.idea_version == 2
+        repeated = (
+            client.post(
+                path + "/challenge",
+                json={
+                    **action,
+                    "base_run_id": revised.run_id,
+                    "version": 2,
+                },
+            )
+            .raise_for_status()
+            .json()
+        )
+        rejected = wait(repeated["run_id"])
+        assert rejected.challenge is not None and rejected.challenge.disposition == "rejected"
+        history = client.get(path + "/versions").raise_for_status().json()["versions"]
+        assert len(history) == 2 and history[0]["run_id"] == baseline.run_id
+        assert history[0]["verdict"] == baseline.verdict.model_dump(mode="json")
+        trace = client.get(f"/runs/{revised.run_id}/traces").raise_for_status().json()["items"]
+        assert {"critic", "verdict_engine"} <= {item["agent"] for item in trace}
+        print("Challenge smoke passed: review, revised history, duplicate rejection and traces.")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", type=int, default=18400, help="first of nine local ports")
+    parser.add_argument("--port", type=int, default=18400, help="first local service port")
+    parser.add_argument("--challenge", action="store_true", help="include M12 and challenge smoke")
     args = parser.parse_args()
     factories = {
         "VERDICT": "services.verdict.main:create_app",
@@ -124,6 +207,8 @@ def main() -> None:
         "ORCHESTRATOR": "services.orchestrator.main:create_app",
         "GATEWAY": "services.gateway.main:create_app",
     }
+    if args.challenge:
+        factories["CRITIC"] = "services.critic.main:create_app"
     ports = {name: args.port + index for index, name in enumerate(factories)}
     urls = {name: f"http://127.0.0.1:{port}" for name, port in ports.items()}
     token = secrets.token_urlsafe(48)
@@ -160,6 +245,12 @@ def main() -> None:
             "IDEAXIS_GATEWAY_PROFILE_URL": urls["PROFILE"],
             "IDEAXIS_GATEWAY_ORCHESTRATOR_URL": urls["ORCHESTRATOR"],
         }
+        if args.challenge:
+            env.update(
+                IDEAXIS_SMOKE_CHALLENGE="1",
+                IDEAXIS_CRITIC_KB_URL=urls["KB"],
+                IDEAXIS_ORCHESTRATOR_CRITIC_URL=urls["CRITIC"],
+            )
         subprocess.run(
             [python, "-m", "alembic", "upgrade", "head"],
             cwd=ROOT,
@@ -191,6 +282,8 @@ def main() -> None:
             wait_ready(urls["GATEWAY"])
             run = exercise(urls["GATEWAY"])
             print(f"Discover smoke passed: {len(run.ranked_ideas or [])} ranked fixture verdicts.")
+            if args.challenge:
+                exercise_challenge(urls["GATEWAY"])
         finally:
             for process in processes:
                 if process.poll() is None:

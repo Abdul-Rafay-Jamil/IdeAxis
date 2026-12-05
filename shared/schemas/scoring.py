@@ -48,6 +48,7 @@ class ScoringRequest(V1Contract):
     dimensions: Annotated[list[Dimension], Field(min_length=1)]
     rubrics_version: VersionTag
     local_only: bool = False
+    selective: bool = False
 
 
 class Abstention(Contract):

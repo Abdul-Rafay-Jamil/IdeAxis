@@ -20,7 +20,7 @@ The synthetic Portfolio example is GO at 70.5 with 0.74 confidence. At 20% Feasi
 
 ## Challenge adjustments
 
-An authenticated internal caller submits decisions already accepted by the critic, with a review ID, stable objection ID, a target scored dimension, unique citations resolving to the baseline evidence, and a reason. M11 trusts the authorized caller’s classification. M12 and the workflow will have to verify support and bind the review record to the idea/version before making this call. There is no public route.
+An authenticated internal caller submits decisions accepted by the critic, with a review ID, stable objection ID, target dimension, unique baseline citations, and a reason. M3 binds M12's findings to the saved evaluation before it calls M11. Public users submit a versioned claim challenge through M1.
 
 For each distinct accepted objection, subtract 0.5 from that dimension’s score, capped at 1.0 total per dimension. Subtract 0.1 from that dimension’s confidence per accepted objection. The brief places the cap on the score. Both values stop at zero. Repeated identical IDs count once, and conflicting content under the same ID or rejected/unsupported input fails validation. The response records the accepted objections and old/new values, the original verdict, and a recalculated verdict with sensitivity. It does not save changes or allocate a version.
 
@@ -51,4 +51,4 @@ Use the [Portfolio request fixture](../../tests/fixtures/portfolio-verdict.json)
 
 The response contains `original`, `adjusted` and `adjustments`. On the synthetic request above, Feasibility changes from 4 to 3.5 and its confidence from 0.8 to 0.7. The adjusted result is 68, PIVOT.
 
-For a what-if request with all six scores set to 3.4, the response has `current.verdict = "PIVOT"`, `current.score = 68`, `target_score = 70`, one entry in `changes` (Feasibility from 3.4 to 3.8), `projected.verdict = "GO"`, `projected.score = 70` and no blockers. A legal/safety failure instead has a `risk` blocker, empty changes and a null projection. M1 has no public challenge or what-if routes yet.
+For a what-if request with all six scores set to 3.4, the response has `current.verdict = "PIVOT"`, `current.score = 68`, `target_score = 70`, one entry in `changes` (Feasibility from 3.4 to 3.8), `projected.verdict = "GO"`, `projected.score = 70` and no blockers. A legal/safety failure has a `risk` blocker, empty changes and a null projection. The public what-if route is pending.

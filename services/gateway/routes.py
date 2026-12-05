@@ -23,6 +23,7 @@ from shared.schemas.api import (
     ValidateAccepted,
     ValidateRequest,
 )
+from shared.schemas.challenge import ChallengeAccepted, ClaimChallenge
 from shared.schemas.common import Identifier
 from shared.schemas.discovery import DiscoverAccepted, DiscoverRequest, DiscoveryApproval
 from shared.schemas.ideas import StudentProfile
@@ -156,6 +157,19 @@ def build_router(container: Container) -> APIRouter:
     @router.get("/ideas", response_model=IdeaList)
     def list_ideas(user_id: User) -> IdeaList:
         return profile.ideas(user_id)
+
+    @router.post("/ideas/{idea_id}/challenge", response_model=ChallengeAccepted, status_code=202)
+    def challenge(
+        idea_id: Identifier,
+        body: ClaimChallenge,
+        user_id: User,
+        idempotency_key: IdempotencyKey = None,
+    ) -> ChallengeAccepted:
+        limit("challenge", user_id, settings.validate_rate_limit_per_minute)
+        result = profile.challenge(user_id, idea_id, body, idempotency_key)
+        if result.status == RunState.QUEUED:
+            container.orchestrator.submit(result.run_id)
+        return result
 
     @router.get("/ideas/{idea_id}/versions", response_model=IdeaVersionList)
     def idea_versions(idea_id: Identifier, user_id: User) -> IdeaVersionList:

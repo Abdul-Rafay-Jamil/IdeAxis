@@ -2,6 +2,17 @@
 
 **Sources** · Local Project.pdf (P, 6 pages) and Project_Guide.pdf (G, 8 pages). The source PDFs are kept locally. Status is current through Batch 5A (see [Batch 5A evidence](../../evidence/batch-5a.md); Validate can now use **real retrieved evidence scored by a genuine pretrained model** through M9/M10, verified natively, not yet in containers; fine-tuning is pending). See [Batch 1 foundation](../../evidence/batch-1.md), [Batch 2 core application](../../evidence/batch-2.md), and [Batch 3A platform evidence](../../evidence/batch-3a.md). Validate uses **mocked** evidence and scoring. Real data collection and model inference remain pending.
 
+## Batch 7 update
+
+| Requirements | Batch 7 delivery |
+| --- | --- |
+| U8, M1–M3 | Authenticated dimension challenges, accepted and rejected findings, immutable verdict history, and a new version on acceptance. |
+| M8, M9, M11, M12 | M12 resolves M6 citations, audits scores and checks surviving ideas' open objections. M3 selectively reruns dimensions after citation withdrawal. M11 applies penalties and recalculates once from retained raw inputs. |
+| U3, U4, M13 | Existing SSE and traces expose review, retries and local scoring usage. Paid approvals and generalized guardrail evaluation remain pending. |
+| M12, M14 | Deterministic service and native smoke. Semantic review quality and platform verification remain pending. |
+
+[Batch 7 handoff](../handoff/batch-7.md)
+
 ## Batch 6B update
 
 | Requirements | Verified locally and remaining |
@@ -24,7 +35,7 @@
 | U5 · P §2, §3.2 | Submit or select an idea, ask only material clarifications, show the verdict card. | Partial · idea submission, versioning and the verdict flow work through `POST /validate`. Clarifying-question pause exists as an interface and state only (no answer endpoint or UI). |
 | U6 · P §2, §5, G §2.3 | Card shows verdict, gates, six scores and evidence links, weights, confidence and stability. | Partial · API returns verdict, gates, six scores with evidence IDs, weights, confidence and stability when evaluated. The card UI and live evidence are pending. |
 | U7 · P §2, §5.3, G §3 | Find a minimal change to GO; apply it, rerun scorers and produce version 2. | Partial · internal M11 generates a score proposal or identifies a blocker. The public apply-and-rerun workflow and UI are pending. |
-| U8 · P §2, §5.3 | Challenge a claim; critic defends supported claims and removes unsupported ones; engine recalculates. | Partial · internal M11 applies structured, accepted objections and returns an audit trail. M12 verification, public workflow, persistence and UI are pending. |
+| U8 · P §2, §5.3 | Challenge a claim; critic defends supported claims and removes unsupported ones; engine recalculates. | Partial · M1 accepts challenges, M12 verifies live citations, M11 recalculates from the saved baseline, and M2 preserves verdict and version history. UI and semantic review beyond the deterministic checks remain pending. |
 | U9 · P §2, G §2–3 | List history and versions; compare two ideas on the six dimensions. | Partial · `GET /ideas` and `GET /ideas/{id}/versions` return stored ideas, versions and verdicts. Two-idea comparison pending. |
 | U10 · P §2, §5.2–3 | Explain which evidence is missing or why confidence is insufficient; abstain. | Partial · the Validate workflow returns INSUFFICIENT_EVIDENCE with M11's reason for thin or empty evidence (tested end to end). Card UI pending. |
 
@@ -45,7 +56,7 @@
 | M10 · P §4, G §3, §6 | 1B–3B LoRA/QLoRA scoring model, independent container, output validation, retry once on invalid output, logged hosted fallback, base/tuned/hosted comparison. | Partial · Batch 5A `services/model` (own image and pod): pinned pretrained Qwen2.5-1.5B GGUF on llama.cpp, schema-constrained output, validation, retry once, labelled hosted fallback through M5 (disabled; provider undecided), bounded queue, accounting, weight verification ([ADR 007](../decisions/007-scoring-agents-and-model-inference.md)). Genuine inference verified natively. Kaggle benchmark of both shortlisted models completed (2026-12-04; validity and grounding only, no labels): Qwen3-1.7B provisionally preferred ([model selection](../architecture/model-selection.md)). Hosted provider options researched, none chosen ([options](../architecture/hosted-provider-options.md)). Fine-tuning, hosted provider and base/tuned/hosted comparison pending. |
 | M10t · P §4, G §6 | Offline data/training/eval/export pipeline; reproducible scripts, data and commands; hosted draft labels, human review, by-idea split; artifact import. | Partial · example schema with label provenance, split by idea with golden exclusion, chat export with the serving template, review sheet and import, Kaggle benchmark notebook v2 (crash-safe, resumable) and shared metrics module, near-variant exclusion of golden/dev ideas, Batch 5B generation pipeline design ([plan](../architecture/m10t-dataset.md)). No data, labels or training yet. |
 | M11 · P §5, G §2.3, §3, §9–10 | All six dimensions, three weight presets, four hard gates in order, score/confidence, thresholds/floors and deterministic code under ConfigMap. Then accepted challenges (score −0.5 per objection capped at −1.0, confidence −0.1), sensitivity and what-if plus tests and human tuning. | Partial overall · base rules, 14-scenario sensitivity/stability, accepted-objection adjustments and score-only what-if are implemented and tested. Human tuning, M12 integration and apply-and-rerun versioning are pending. |
-| M12 · P §3–4, G §3, §5, §7 | Validate claims against evidence, guard input/injection, discard unsupported claims, enforce expensive action approval. | Pending. |
+| M12 · P §3–4, G §3, §5, §7 | Validate claims against evidence, guard input/injection, discard unsupported claims, enforce expensive action approval. | Partial · separate M6-backed Critic service, deterministic claim and objection checks, and live workflow integration. Paid-action approval, semantic review, and container and cluster verification remain pending. |
 | M13 · P §4, G §2.3, §7–9 | Per-step redacted traces, replay, token/page/step/cost budgets, versioned prompts/rubrics, evaluation Job/nightly, post-ingestion drift, dashboard, metrics and behavior fixtures. | Partial · run-scoped redacted trace and progress persistence (run, transitions, evidence, scorers, M11, retries, timeouts, cache hits). Replay, drift, cost accounting, dashboard, evaluation jobs and metrics pending. |
 | M14 · P §1, §4, G §4, §8–9 | Protected main, PR/issues/reviews, conventional commits, intentional conflict resolved in PR, Actions, Jenkins, registry, one module per container, minimum six distinct images, probes/resources/security, rollout/rollback and full cluster. | Partial · four non-root app images, full Compose and Minikube Validate verification, PostgreSQL PVC and migration Job, live Calico allow/deny checks, and seven passing jobs on merged PR #4. Delivery to a release registry, intentional conflict evidence, Jenkins, full system deployment and release rollback are pending. |
 

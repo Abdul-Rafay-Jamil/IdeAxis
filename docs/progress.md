@@ -233,6 +233,13 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 - **Gap:** tier-1 knowledge-base requests cannot reach 300 (117 accepted + 177 remaining = 294 at most). Reaching 300 needs the tier-2 (DEV) decision or more requests built from the knowledge base.
 
 
+### 2026-12-06 - Batch 7: M12 and claim challenges
+
+- Added deterministic M6-backed claim and objection checks, a local-only selective rerun path,
+  and authenticated challenges with redacted progress and trace records.
+- M2 keeps raw evaluation context, revision history and challenge dispositions. M11 recalculates
+  from the baseline and the active objection ledger. [Batch 7 handoff](handoff/batch-7.md)
+
 ### 2026-12-05 - Batch 6B: Discover orchestration
 
 - M1 handles Discover and approvals. M3 wires the live M6 catalog, M7 analysis, cited M8 debate

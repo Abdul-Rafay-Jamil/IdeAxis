@@ -12,6 +12,19 @@ All modules exchange JSON. `shared/schemas/` is the canonical source. Top-level 
 | Verdict, Gates, Stability | Four decisions, six goal weights, thresholds, gate states, evidence-backed scores, reason, and versions. Later gates report `not_evaluated` after an earlier failure. Score and confidence are null until calculation is possible. The existing nullable fields report stability, a sensitivity summary and hypothetical GO suggestions when applicable. |
 | TraceRecord, RunStatus, ProgressEvent | Run-scoped IDs, trace parent/child linkage, model/tool/decision records, cache, spend, latency and retry counters. Successful Validate runs carry a verdict for the same run. Successful Discover runs carry a ranked list, which may be empty, with a matching verdict for each idea. Ranked entries may reference child runs. Other states have no result. Only failed runs carry an error, which is required. SSE event ordering uses the run's event sequence. Raw private material must be removed before tracing. |
 
+## Claim challenges (Batch 7)
+
+M12's authenticated `POST /check` maps bounded claims and objection citations to findings
+and the live M6 evidence used. M1 accepts a dimension challenge through
+`POST /ideas/{id}/challenge`. The response contains a run ID for status, SSE and trace reads.
+M2 retains the original verdict and publishes a new idea version on acceptance. The result
+in `GET /runs/{id}` carries dispositions and any M11 adjustment details.
+
+M3 passes pre-penalty inputs and deduplicated accepted objections to the existing M11
+`POST /challenge`. Selective M9 scoring adds an opt-in field to its internal request.
+The M10 JSON contract stays at v1. Migration 0004 adds nullable review context for M2
+with coordinated rollout of strict v1 consumers.
+
 ## Discover (Batch 6B)
 
 `POST /discover` accepts `DiscoverRequest` and returns a run ID and state. The authenticated
@@ -40,7 +53,7 @@ M2 records the final result through `POST /internal/runs/{id}/discover-result`.
 | M8 ideation (internal) | Probes plus `POST /internal/ideate` (`IdeationRequest`: profile, M7 gaps, M6 evidence items, trends, `max_rounds` ≤ 3 → `IdeationResponse`: survivors and dropped ideas with notes, objections, rebuttals, open objection ids, turns, `mode`). Contracts in `shared/schemas/ideation.py`. |
 | M11 verdict (internal) | Probes and OpenAPI. `POST /verdict` takes a `VerdictRequest` and returns the existing `Verdict` shape. The authenticated `?analysis=true` form adds scenario details. Token-protected `POST /whatif` accepts the same request and returns a score proposal or blocker. Token-protected `POST /challenge` accepts a baseline and critic-reviewed objections. [Examples and algorithms](verdict.md). |
 
-Not implemented yet: `/discover`, `/runs/{id}/answer`, `/runs/{id}/approve`, `/ideas/{id}/challenge`, `/ideas/{id}/whatif`, `/compare`, `/metrics`. The guide's endpoint names are used unchanged. The only mapping is that the guide's `GET /ideas/{id}/versions` also returns each version's latest verdict.
+Pending public endpoints include `/runs/{id}/answer`, `/ideas/{id}/whatif`, `/compare`, and `/metrics`. `GET /ideas/{id}/versions` returns each version's latest verdict and available review findings.
 
 ### Application API
 

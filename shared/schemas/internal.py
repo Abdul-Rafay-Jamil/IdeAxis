@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 from pydantic import AwareDatetime, Field, StringConstraints
 
 from shared.schemas.api import ValidateRequest
+from shared.schemas.challenge import ClaimChallenge
 from shared.schemas.common import (
     Contract,
     Identifier,
@@ -17,7 +18,8 @@ from shared.schemas.common import (
     Text,
     V1Contract,
 )
-from shared.schemas.discovery import DiscoverRequest
+from shared.schemas.critic import EvaluationContext
+from shared.schemas.discovery import DiscoverRequest, DiscoveryResult
 from shared.schemas.ideas import StudentProfile
 from shared.schemas.runs import ProgressEvent, ProgressKind, RunState, Workflow
 from shared.schemas.verdict import Verdict
@@ -34,6 +36,7 @@ class RunRecord(V1Contract):
     idea_version: PositiveInt | None
     workflow: Workflow
     discover_request: DiscoverRequest | None = None
+    challenge_request: ClaimChallenge | None = None
     status: RunState
     profile_version: PositiveInt
     profile: StudentProfile
@@ -79,6 +82,11 @@ class Transition(Contract):
 class FinishSucceeded(Contract):
     verdict: Verdict
     message: Text
+    evaluation: EvaluationContext | None = None
+
+
+class FinishDiscovery(DiscoveryResult):
+    evaluations: dict[Identifier, EvaluationContext] = {}
 
 
 class FinishFailed(Contract):

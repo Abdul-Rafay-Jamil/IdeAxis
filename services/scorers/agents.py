@@ -117,8 +117,14 @@ class ScoringAgents:
 
     async def score(self, request: ScoringRequest) -> ScoringResponse:
         spec = AGENTS.get(request.agent)
-        if spec is None or tuple(request.dimensions) != spec.dimensions:
-            raise RequestMismatch("unknown agent or dimensions")
+        if spec is None:
+            raise RequestMismatch("unknown agent")
+        dimensions = tuple(request.dimensions)
+        selected = tuple(dimension for dimension in spec.dimensions if dimension in dimensions)
+        if dimensions != (
+            selected if request.selective and request.local_only else spec.dimensions
+        ):
+            raise RequestMismatch("invalid dimensions for this agent")
         if request.rubrics_version != self._rubrics.set_version:
             raise RequestMismatch("rubric set version mismatch")
         evidence = [item for item in request.evidence if not instruction_like(item.quote)]
@@ -127,7 +133,7 @@ class ScoringAgents:
         outcomes = await asyncio.gather(
             *(
                 self._dimension(request, spec, dimension, evidence, features)
-                for dimension in spec.dimensions
+                for dimension in dimensions
             )
         )
         responses = [o.response for o in outcomes if o.response is not None]

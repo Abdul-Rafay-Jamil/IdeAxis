@@ -32,12 +32,11 @@ class M9ValidationAgent:
         self._headers = {HEADER: token, "Content-Type": "application/json"}
 
     async def score(self, request: ScoringRequest) -> Mapping[str, object]:
+        excluded = {name for name in ("local_only", "selective") if not getattr(request, name)}
         try:
             response = await self._client.post(
                 "/internal/score",
-                content=request.model_dump_json(
-                    exclude=None if request.local_only else {"local_only"}
-                ),
+                content=request.model_dump_json(exclude=excluded),
                 headers=self._headers,
             )
         except httpx2.HTTPError as exc:

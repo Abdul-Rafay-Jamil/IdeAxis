@@ -23,11 +23,14 @@ from services.profile.models import (
     UserRow,
     VerdictRow,
 )
+from shared.errors import ChallengeConflict, ChallengeUnavailable, NotFound
 from shared.run_states import sources_for
 from shared.schemas.api import ProfileInput
+from shared.schemas.challenge import ChallengeResult, ClaimChallenge, FinishChallenge
+from shared.schemas.critic import EvaluationContext, ReviewResponse
 from shared.schemas.discovery import DiscoverRequest, DiscoveryResult
 from shared.schemas.ideas import Compute, Goal, Idea, IdeaOrigin, IdeaVersion, StudentProfile
-from shared.schemas.internal import RunRecord
+from shared.schemas.internal import FinishDiscovery, RunRecord
 from shared.schemas.runs import ProgressEvent, ProgressKind, RunState, TraceRecord, Workflow
 from shared.schemas.verdict import Decision, Verdict
 
@@ -59,6 +62,7 @@ class VersionListing:
     version: IdeaVersion
     run_id: str | None
     verdict: Verdict | None
+    reviews: tuple[ReviewResponse, ...] = ()
 
 
 class DuplicateEmail(Exception):
@@ -100,12 +104,19 @@ class RunRepository(Protocol):
         notice: str,
         *,
         discover: DiscoverRequest | None = None,
+        challenge: ClaimChallenge | None = None,
     ) -> tuple[RunRecord, bool]: ...
     def get(self, run_id: str, user_id: str | None = None) -> RunRecord | None: ...
     def find_by_key(self, user_id: str, key: str) -> RunRecord | None: ...
     def stale(self, states: list[RunState], older_than: datetime) -> list[RunRecord]: ...
     def transition(self, run_id: str, target: RunState, message: str) -> bool: ...
-    def finish_succeeded(self, run_id: str, verdict: Verdict, message: str) -> bool: ...
+    def finish_succeeded(
+        self,
+        run_id: str,
+        verdict: Verdict,
+        message: str,
+        evaluation: EvaluationContext | None = None,
+    ) -> bool: ...
     def finish_failed(self, run_id: str, error: str, message: str) -> bool: ...
     def add_cost(self, run_id: str, cost_usd: float) -> None: ...
     def append_event(
@@ -123,6 +134,11 @@ class RunRepository(Protocol):
     def traces(self, run_id: str) -> list[TraceRecord]: ...
     def verdict(self, run_id: str) -> Verdict | None: ...
     def discovery(self, run_id: str) -> DiscoveryResult | None: ...
+    def challenge_result(self, run_id: str) -> ChallengeResult | None: ...
+    def evaluation(self, run_id: str, idea_id: str) -> EvaluationContext | None: ...
+    def challenge_base(
+        self, user_id: str, idea_id: str, request: ClaimChallenge
+    ) -> EvaluationContext: ...
 
 
 class SqlUserRepository:
@@ -282,11 +298,17 @@ class SqlIdeaRepository:
             listings = []
             for row in rows:
                 found = latest_verdicts.get(row.version)
+                context = (
+                    EvaluationContext.model_validate(found.evaluation)
+                    if found is not None and found.evaluation is not None
+                    else None
+                )
                 listings.append(
                     VersionListing(
                         _idea_version(row),
                         found.run_id if found else None,
                         Verdict.model_validate(found.payload) if found else None,
+                        tuple(context.reviews) if context else (),
                     )
                 )
             return _idea(idea), listings
@@ -315,6 +337,7 @@ class SqlRunRepository:
         notice: str,
         *,
         discover: DiscoverRequest | None = None,
+        challenge: ClaimChallenge | None = None,
     ) -> tuple[RunRecord, bool]:
         if idempotency_key is not None:
             existing = self.find_by_key(user_id, idempotency_key)
@@ -322,6 +345,11 @@ class SqlRunRepository:
                 return existing, False
         now = self._clock()
         waiting = discover is not None and discover.max_ideas > 2
+        workflow = (
+            Workflow.CHALLENGE
+            if challenge
+            else (Workflow.DISCOVER if discover else Workflow.VALIDATE)
+        )
         try:
             with self._sessions.begin() as session:
                 session.add(
@@ -330,7 +358,8 @@ class SqlRunRepository:
                         user_id=user_id,
                         idea_id=idea_id,
                         idea_version=idea_version,
-                        workflow=Workflow.DISCOVER if discover else Workflow.VALIDATE,
+                        workflow=workflow,
+                        challenge_request=challenge.model_dump(mode="json") if challenge else None,
                         status=RunState.WAITING_FOR_APPROVAL if waiting else RunState.QUEUED,
                         discover_request=discover.model_dump(mode="json") if discover else None,
                         profile_version=profile.version,
@@ -402,7 +431,13 @@ class SqlRunRepository:
             self._event(session, run_id, ProgressKind.STATUS, message)
             return True
 
-    def finish_succeeded(self, run_id: str, verdict: Verdict, message: str) -> bool:
+    def finish_succeeded(
+        self,
+        run_id: str,
+        verdict: Verdict,
+        message: str,
+        evaluation: EvaluationContext | None = None,
+    ) -> bool:
         """Persist the verdict and the terminal state atomically; a second call is a no-op."""
         with self._sessions.begin() as session:
             if not self._cas(session, run_id, RunState.SUCCEEDED):
@@ -414,6 +449,7 @@ class SqlRunRepository:
                     idea_version=verdict.version,
                     decision=verdict.verdict.value,
                     payload=verdict.model_dump(mode="json"),
+                    evaluation=evaluation.model_dump(mode="json") if evaluation else None,
                     created_at=self._clock(),
                 )
             )
@@ -520,7 +556,7 @@ class SqlRunRepository:
             self._event(session, run_id, ProgressKind.APPROVAL, message)
             return True
 
-    def finish_discovery(self, run_id: str, result: DiscoveryResult) -> bool:
+    def finish_discovery(self, run_id: str, result: FinishDiscovery) -> bool:
         with self._sessions.begin() as session:
             row = session.get(RunRow, run_id)
             if row is None or row.workflow != Workflow.DISCOVER:
@@ -534,6 +570,7 @@ class SqlRunRepository:
             )
             now = self._clock()
             for idea in result.ranked_ideas:
+                evaluation = result.evaluations.get(idea.idea_id)
                 assert idea.debate_idea_id is not None
                 draft = drafts[idea.debate_idea_id]
                 session.add(
@@ -562,14 +599,127 @@ class SqlRunRepository:
                         idea_version=1,
                         decision=idea.verdict.verdict,
                         payload=idea.verdict.model_dump(mode="json"),
+                        evaluation=evaluation.model_dump(mode="json") if evaluation else None,
                         created_at=now,
                     )
                 )
-            row.discover_result = result.model_dump(mode="json")
+            row.discover_result = result.model_dump(mode="json", exclude={"evaluations"})
             self._event(
                 session, run_id, ProgressKind.RESULT, f"Discovery finished: {result.outcome}."
             )
             return True
+
+    def evaluation(self, run_id: str, idea_id: str) -> EvaluationContext | None:
+        with self._sessions() as session:
+            result = session.get(VerdictRow, (run_id, idea_id))
+            if result is None or result.evaluation is None:
+                return None
+            return EvaluationContext.model_validate(result.evaluation)
+
+    def challenge_base(
+        self, user_id: str, idea_id: str, request: ClaimChallenge
+    ) -> EvaluationContext:
+        with self._sessions() as session:
+            idea = session.get(IdeaRow, idea_id)
+            if idea is None or idea.user_id != user_id:
+                raise NotFound
+            if idea.latest_version != request.version:
+                raise ChallengeConflict
+            base = session.get(VerdictRow, (request.base_run_id, idea_id))
+            if base is None or base.idea_version != request.version:
+                raise NotFound
+            source_run = session.get(RunRow, request.base_run_id)
+            if (
+                source_run is None
+                or source_run.user_id != user_id
+                or source_run.evidence_mode != "live"
+            ):
+                raise ChallengeUnavailable
+            if base.evaluation is None:
+                raise ChallengeUnavailable
+            context = EvaluationContext.model_validate(base.evaluation)
+            if not any(score.dimension == request.dimension for score in context.baseline.scores):
+                raise ChallengeUnavailable
+            # Pin the verdict that is currently displayed for this version.
+            latest = session.scalar(
+                select(VerdictRow.run_id)
+                .where(VerdictRow.idea_id == idea_id, VerdictRow.idea_version == request.version)
+                .order_by(VerdictRow.created_at.desc(), VerdictRow.run_id.desc())
+                .limit(1)
+            )
+            if latest != request.base_run_id:
+                raise ChallengeConflict
+            return context
+
+    def challenge_result(self, run_id: str) -> ChallengeResult | None:
+        with self._sessions() as session:
+            row = session.get(RunRow, run_id)
+            if row is None or row.challenge_result is None:
+                return None
+            return ChallengeResult.model_validate(row.challenge_result)
+
+    def finish_challenge(self, run_id: str, body: FinishChallenge) -> bool:
+        result = body.result
+        with self._sessions.begin() as session:
+            row = session.get(RunRow, run_id)
+            if row is None or row.workflow != Workflow.CHALLENGE or row.status != RunState.RUNNING:
+                return False
+            if not self._cas(session, run_id, RunState.SUCCEEDED):
+                return False
+            if result.verdict is not None:
+                self._publish_challenge(session, row, body)
+            row.challenge_result = result.model_dump(mode="json")
+            self._event(session, run_id, ProgressKind.RESULT, f"Challenge {result.disposition}.")
+            return True
+
+    def _publish_challenge(self, session: Session, row: RunRow, body: FinishChallenge) -> None:
+        verdict, evaluation = body.result.verdict, body.evaluation
+        assert verdict is not None and evaluation is not None and row.idea_version is not None
+        version = session.scalar(
+            update(IdeaRow)
+            .where(
+                IdeaRow.id == row.idea_id,
+                IdeaRow.user_id == row.user_id,
+                IdeaRow.latest_version == row.idea_version,
+            )
+            .values(latest_version=IdeaRow.latest_version + 1)
+            .returning(IdeaRow.latest_version)
+        )
+        if version is None:
+            raise ChallengeConflict
+        latest = session.scalar(
+            select(VerdictRow.run_id)
+            .where(VerdictRow.idea_id == row.idea_id, VerdictRow.idea_version == row.idea_version)
+            .order_by(VerdictRow.created_at.desc(), VerdictRow.run_id.desc())
+            .limit(1)
+        )
+        if latest != body.result.request.base_run_id:
+            raise ChallengeConflict
+        previous = session.get(IdeaVersionRow, (row.idea_id, row.idea_version))
+        if previous is None:
+            raise ChallengeConflict
+        now = self._clock()
+        session.add(
+            IdeaVersionRow(
+                idea_id=verdict.idea_id,
+                version=version,
+                text=previous.text,
+                created_at=now,
+            )
+        )
+        session.flush()
+        row.idea_version = version
+        session.add(
+            VerdictRow(
+                run_id=row.id,
+                idea_id=verdict.idea_id,
+                idea_version=version,
+                decision=verdict.verdict,
+                payload=verdict.model_dump(mode="json"),
+                evaluation=evaluation.model_dump(mode="json"),
+                created_at=now,
+            )
+        )
 
     def _cas(
         self, session: Session, run_id: str, target: RunState, *, error: str | None = None
@@ -673,6 +823,9 @@ def _run(row: RunRow) -> RunRecord:
         evidence_mode="mock" if row.evidence_mode == "mock" else "live",
         discover_request=(
             DiscoverRequest.model_validate(row.discover_request) if row.discover_request else None
+        ),
+        challenge_request=(
+            ClaimChallenge.model_validate(row.challenge_request) if row.challenge_request else None
         ),
         cost_usd=row.cost_usd,
         error=row.error,

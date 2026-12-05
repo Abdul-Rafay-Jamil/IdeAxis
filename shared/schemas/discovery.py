@@ -22,7 +22,7 @@ class DiscoverAccepted(V1Contract):
 
 
 DebateEvidence = Annotated[list[EvidenceItem], Field(max_length=60)]
-CandidateEvidence = Annotated[list[EvidenceItem], Field(max_length=12)]
+CandidateEvidence = Annotated[list[EvidenceItem], Field(max_length=60)]
 
 
 class DiscoveryResult(V1Contract):

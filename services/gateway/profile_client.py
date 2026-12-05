@@ -15,6 +15,7 @@ from shared.schemas.api import (
     TokenResponse,
     ValidateRequest,
 )
+from shared.schemas.challenge import ChallengeAccepted, ChallengeSubmission, ClaimChallenge
 from shared.schemas.discovery import (
     DiscoverAccepted,
     DiscoverRequest,
@@ -102,6 +103,21 @@ class ProfileClient:
                 "POST",
                 f"/internal/users/{user_id}/runs/{run_id}/approval",
                 body=body,
+            )
+        )
+
+    def challenge(
+        self,
+        user_id: str,
+        idea_id: str,
+        body: ClaimChallenge,
+        key: str | None,
+    ) -> ChallengeAccepted:
+        return ChallengeAccepted.model_validate(
+            self._client.call(
+                "POST",
+                f"/internal/users/{user_id}/ideas/{idea_id}/challenge",
+                body=ChallengeSubmission(request=body, idempotency_key=key),
             )
         )
 

@@ -5,6 +5,7 @@ from pydantic import ValidationError
 
 from services.orchestrator.ports import TransientError, VerdictRejected
 from shared.schemas.verdict import Verdict, VerdictRequest
+from shared.schemas.verdict_analysis import ChallengeRequest, ChallengeResult
 
 
 class HttpVerdictClient:
@@ -28,6 +29,24 @@ class HttpVerdictClient:
             return Verdict.model_validate_json(response.content)
         except ValidationError as exc:
             raise VerdictRejected("invalid verdict response") from exc
+
+    async def challenge(self, request: ChallengeRequest) -> ChallengeResult:
+        try:
+            response = await self._client.post(
+                "/challenge",
+                content=request.model_dump_json(),
+                headers={"Content-Type": "application/json"},
+            )
+        except httpx2.TransportError as exc:
+            raise TransientError("verdict service unreachable") from exc
+        if response.status_code >= 500 or response.status_code == 429:
+            raise TransientError("verdict service error")
+        if response.status_code != 200:
+            raise VerdictRejected("M11 rejected reviewed objections")
+        try:
+            return ChallengeResult.model_validate_json(response.content)
+        except ValidationError as exc:
+            raise VerdictRejected("invalid M11 challenge response") from exc
 
     async def ready(self) -> bool:
         try:

@@ -2,6 +2,7 @@
 
 | Date | Tool | Requested work and generated output | Human changes | Why |
 | --- | --- | --- | --- | --- |
+| 2026-12-06 | Codex | Implemented M12, M3 claim review and selective reruns, M2 challenge and version persistence, M1 challenge endpoints, fixture tests, native smoke and ADR 010. | Momin supplied the scope and offline constraints. Human code review pending. | Verify the evidence and preserve immutable verdict history when users challenge a score. |
 | 2026-12-05 | Codex | Took over Batch 6A locally, implemented the live M6–M7 boundary, Discover orchestration and persistence, approval and trace APIs, offline tests, fixture smoke, and fixed the two original mypy diagnostics. | Momin supplied scope and prohibited external providers, Docker and Kubernetes work, pushes and merges. Human code review pending. | Verify Discover end to end while Batch 5B is paused. |
 | 2026-11-29 | Codex | Read both local briefs, scaffold the monorepo, design module/API boundaries, implement the gateway and deterministic rules/contracts/tests, set up Compose/K8s/PR checks, and document requirements and handoff. | Review and edits pending. | Establish an offline-testable baseline and give both developers a shared architecture. |
 | 2026-11-29 | Codex | Correct the final review findings for evidence origins, response precision, OpenAPI, run status, credential ignores and traceability. Add regression tests and verify the revised images. | Human review pending. | Resolve the confirmed issues before the first public PR. |

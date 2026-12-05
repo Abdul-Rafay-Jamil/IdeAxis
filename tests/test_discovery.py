@@ -1,6 +1,7 @@
 """Discover HTTP contracts, orchestration, approval, failure and persistence."""
 
 import asyncio
+import json
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack
 from typing import Any
@@ -11,23 +12,41 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr, ValidationError
 
-from scripts.smoke_discover import fixture_kb
+from scripts.smoke_discover import COUNTER_EXCERPT, fixture_kb
 from services.analyst.main import create_app as analyst_app
 from services.analyst.settings import AnalystSettings
+from services.critic.main import CriticSettings
+from services.critic.main import create_app as critic_app
 from services.ideation.main import create_app as ideation_app
 from services.ideation.settings import IdeationSettings
 from services.model.main import create_app as model_app
 from services.model.settings import ModelSettings
 from services.orchestrator.discovery import rank_key
+from services.orchestrator.kb_provider import M6EvidenceProvider
 from services.orchestrator.scoring_client import m9_agents
+from services.orchestrator.verdict_client import HttpVerdictClient
 from services.scorers.main import HttpModelClient
 from services.scorers.main import create_app as scorers_app
 from services.scorers.settings import ScorerSettings
+from services.verdict.main import create_app as verdict_app
+from services.verdict.rules import VerdictSettings
 from shared.internal import HEADER
 from shared.schemas.discovery import DiscoveryResult
+from shared.schemas.inference import ModelScoreRequest, ModelScoreResponse
+from shared.schemas.scoring import ScoringRequest
+from shared.schemas.verdict import Dimension
 from tests.conftest import INTERNAL_TOKEN, Harness
 
 SECRET = SecretStr(INTERNAL_TOKEN)
+
+
+class SplitCitationModel(HttpModelClient):
+    """Give one dimension a distinct citation while retaining the real inference API."""
+
+    async def score(self, request: ModelScoreRequest) -> ModelScoreResponse:
+        start = 0 if request.dimension == Dimension.COMPETITION else 1
+        selected = request.evidence[start : start + 1] or request.evidence[:1]
+        return await super().score(request.model_copy(update={"evidence": selected}))
 
 
 @pytest.fixture
@@ -38,9 +57,12 @@ def setup_discovery(make_harness: Callable[..., Harness]) -> Iterator[Callable[.
             *,
             empty: bool = False,
             fault: str = "",
+            withdrawn: set[str] | None = None,
+            requests: list[ScoringRequest] | None = None,
+            with_critic: bool = False,
             **settings: Any,
         ) -> Harness:
-            kb = fixture_kb(INTERNAL_TOKEN, empty=empty)
+            kb = fixture_kb(INTERNAL_TOKEN, empty=empty, challenge=with_critic)
             kb_client = stack.enter_context(TestClient(kb))
             model = model_app(ModelSettings(internal_token=SECRET, provider="fixture"))
             model_http = httpx2.AsyncClient(
@@ -48,7 +70,9 @@ def setup_discovery(make_harness: Callable[..., Harness]) -> Iterator[Callable[.
             )
             m9 = scorers_app(
                 ScorerSettings(internal_token=SECRET),
-                model=HttpModelClient(model_http, INTERNAL_TOKEN),
+                model=SplitCitationModel(model_http, INTERNAL_TOKEN)
+                if withdrawn is not None
+                else HttpModelClient(model_http, INTERNAL_TOKEN),
             )
             hosts: dict[str, FastAPI] = {
                 "kb": kb,
@@ -60,6 +84,8 @@ def setup_discovery(make_harness: Callable[..., Harness]) -> Iterator[Callable[.
 
             async def send(request: httpx2.Request) -> httpx2.Response:
                 nonlocal attempts
+                if request.url.path == "/internal/score" and requests is not None:
+                    requests.append(ScoringRequest.model_validate_json(await request.aread()))
                 if request.url.path == "/internal/analyze":
                     attempts += 1
                     if fault == "retry" and attempts == 1:
@@ -72,9 +98,29 @@ def setup_discovery(make_harness: Callable[..., Harness]) -> Iterator[Callable[.
                     return httpx2.Response(200, json={"schema_version": 1, "items": []})
                 transport = httpx2.ASGITransport(app=hosts[request.url.host])
                 response = await transport.handle_async_request(request)
+                if withdrawn and request.url.path == "/internal/evidence-batch":
+                    batch = json.loads(await response.aread())
+                    batch["items"] = [
+                        entry for entry in batch["items"] if entry["evidence_id"] not in withdrawn
+                    ]
+                    return httpx2.Response(200, json=batch)
+                if fault == "open_objection" and request.url.path == "/internal/ideate":
+                    raw = json.loads(await response.aread())
+                    for item in raw["survivors"]:
+                        item["objections"].append(
+                            {
+                                "objection_id": "open",
+                                "idea_id": item["idea"]["idea_id"],
+                                "severity": "serious",
+                                "kind": "saturation",
+                                "round": 1,
+                                "text": "The entire niche is saturated.",
+                                "evidence_ids": item["idea"]["evidence_ids"],
+                            }
+                        )
+                        item["open_objection_ids"].append("open")
+                    return httpx2.Response(200, json=raw)
                 if fault == "defeated" and request.url.path == "/internal/ideate":
-                    import json
-
                     raw = json.loads(await response.aread())
                     for item in raw["survivors"]:
                         idea = item["idea"]
@@ -103,13 +149,35 @@ def setup_discovery(make_harness: Callable[..., Harness]) -> Iterator[Callable[.
                 return response
 
             client = httpx2.AsyncClient(transport=httpx2.MockTransport(send))
+            kb_http = httpx2.AsyncClient(transport=httpx2.MockTransport(send), base_url="http://kb")
+            stack.callback(lambda: asyncio.run(kb_http.aclose()))
             scorer = httpx2.AsyncClient(
-                transport=httpx2.ASGITransport(app=m9),
-                base_url="http://scorers",
+                transport=httpx2.MockTransport(send), base_url="http://scorers"
             )
             stack.callback(lambda: asyncio.run(client.aclose()))
             stack.callback(lambda: asyncio.run(scorer.aclose()))
             stack.callback(lambda: asyncio.run(model_http.aclose()))
+            if with_critic:
+                hosts["critic"] = critic_app(CriticSettings(internal_token=SECRET), kb=kb_http)
+                critic_http = httpx2.AsyncClient(
+                    transport=httpx2.MockTransport(send), base_url="http://critic"
+                )
+                verdict_http = httpx2.AsyncClient(
+                    transport=httpx2.ASGITransport(
+                        app=verdict_app(VerdictSettings(internal_token=SECRET))
+                    ),
+                    base_url="http://verdict",
+                    headers={HEADER: INTERNAL_TOKEN},
+                )
+                stack.callback(lambda: asyncio.run(critic_http.aclose()))
+                stack.callback(lambda: asyncio.run(verdict_http.aclose()))
+                settings.update(
+                    critic_http=critic_http,
+                    verdict_client=HttpVerdictClient(verdict_http),
+                    evidence=M6EvidenceProvider(client, INTERNAL_TOKEN, base_url="http://kb:8000"),
+                    evidence_mode="live",
+                    scoring_mode="model",
+                )
             return make_harness(
                 discovery_http=client,
                 agents=m9_agents(scorer, INTERNAL_TOKEN),
@@ -272,3 +340,140 @@ def test_discovery_result_rejects_unmatched_evidence() -> None:
                 "validation_evidence": {"orphan": []},
             }
         )
+
+
+STUDY_IDEA = "Study flashcard scheduling for education and revision"
+
+
+def test_challenge_adjusts_once_and_preserves_history(
+    setup_discovery: Callable[..., Harness],
+) -> None:
+    requests: list[ScoringRequest] = []
+    harness = setup_discovery(with_critic=True, requests=requests)
+    user = harness.with_profile()
+    base = harness.validate(user, STUDY_IDEA)
+    assert base["status"] == "succeeded", base["error"]
+    citations = list(
+        dict.fromkeys(
+            item["evidence_id"]
+            for report in base["reviews"]
+            for item in report["evidence"]
+            if COUNTER_EXCERPT in item["quote"]
+        )
+    )
+    assert len(citations) >= 2
+    path = f"/ideas/{base['idea_id']}/challenge"
+    action = {
+        "base_run_id": base["run_id"],
+        "version": 1,
+        "dimension": "competition",
+        "kind": "counterevidence",
+        "excerpt": COUNTER_EXCERPT,
+        "evidence_ids": citations[:1],
+    }
+    other = harness.with_profile("other@example.com")
+    assert harness.client.post(path, headers=other, json=action).status_code == 404
+    requests.clear()
+    keyed = {**user, "Idempotency-Key": "challenge-01"}
+    queued = harness.client.post(path, headers=keyed, json=action).raise_for_status().json()
+    result = harness.wait(user, queued["run_id"])
+    assert result["status"] == "succeeded", result["error"]
+    assert result["idea_version"] == 2 and result["challenge"]["disposition"] == "accepted"
+    adjustments = result["challenge"]["adjustments"]
+    assert len(adjustments) == 1
+    assert adjustments[0]["adjusted_score"] == pytest.approx(adjustments[0]["original_score"] - 0.5)
+    assert adjustments[0]["adjusted_confidence"] == pytest.approx(
+        adjustments[0]["original_confidence"] - 0.1
+    )
+    assert requests == []
+    retry = harness.client.post(path, headers=keyed, json=action).raise_for_status().json()
+    assert retry["run_id"] == queued["run_id"]
+    assert harness.client.post(path, headers=user, json=action).status_code == 409
+    action.update({"base_run_id": result["run_id"], "version": 2})
+    queued = harness.client.post(path, headers=user, json=action).raise_for_status().json()
+    duplicate = harness.wait(user, queued["run_id"])
+    assert duplicate["challenge"]["disposition"] == "rejected"
+    assert "reuses" in duplicate["challenge"]["review"]["findings"][0]["reason"]
+    action["evidence_ids"] = citations[1:2]
+    next_run = harness.client.post(path, headers=user, json=action).raise_for_status().json()
+    cumulative = harness.wait(user, next_run["run_id"])
+    assert cumulative["status"] == "succeeded", cumulative["error"]
+    final = cumulative["challenge"]["adjustments"][0]
+    assert len(final["accepted_objections"]) == 2
+    assert final["original_score"] == adjustments[0]["original_score"]
+    assert final["adjusted_score"] == pytest.approx(final["original_score"] - 1.0)
+    assert final["adjusted_confidence"] == pytest.approx(final["original_confidence"] - 0.2)
+    versions = (
+        harness.client.get(
+            f"/ideas/{base['idea_id']}/versions",
+            headers=user,
+        )
+        .raise_for_status()
+        .json()["versions"]
+    )
+    assert [entry["version"]["version"] for entry in versions] == [1, 2, 3]
+    assert versions[0]["verdict"] == base["verdict"]
+    assert versions[1]["verdict"] == result["verdict"]
+    events = harness.client.get(f"/runs/{result['run_id']}/events", headers=user).text
+    assert "Challenge accepted." in events
+    assert {trace.agent for trace in harness.runs.traces(result["run_id"])} == {
+        "critic",
+        "verdict_engine",
+    }
+
+
+def test_challenge_reruns_only_dimension_with_withdrawn_evidence(
+    setup_discovery: Callable[..., Harness],
+) -> None:
+    withdrawn: set[str] = set()
+    requests: list[ScoringRequest] = []
+    harness = setup_discovery(with_critic=True, withdrawn=withdrawn, requests=requests)
+    user = harness.with_profile()
+    base = harness.validate(user, STUDY_IDEA)
+    assert base["status"] == "succeeded", base["error"]
+    original = {row["dimension"]: row for row in base["verdict"]["scores"]}
+    withdrawn.update(original["competition"]["evidence_ids"])
+    assert all(
+        not withdrawn.intersection(row["evidence_ids"])
+        for name, row in original.items()
+        if name != "competition"
+    )
+    requests.clear()
+    queued = (
+        harness.client.post(
+            f"/ideas/{base['idea_id']}/challenge",
+            headers=user,
+            json={"base_run_id": base["run_id"], "version": 1, "dimension": "competition"},
+        )
+        .raise_for_status()
+        .json()
+    )
+    revised = harness.wait(user, queued["run_id"])
+    assert revised["status"] == "succeeded", revised["error"]
+    assert revised["challenge"]["disposition"] == "accepted"
+    assert revised["challenge"]["rerun_dimensions"] == ["competition"]
+    assert revised["challenge"]["adjustments"] == []
+    assert len(requests) == 1 and requests[0].dimensions == [Dimension.COMPETITION]
+    assert requests[0].selective and requests[0].local_only
+    current = {row["dimension"]: row for row in revised["verdict"]["scores"]}
+    assert all(current[key] == value for key, value in original.items() if key != "competition")
+
+
+def test_discover_records_open_m8_objection_review(setup_discovery: Callable[..., Harness]) -> None:
+    harness = setup_discovery(with_critic=True, fault="open_objection")
+    user = harness.with_profile()
+    run_id = (
+        harness.client.post("/discover", headers=user, json={}).raise_for_status().json()["run_id"]
+    )
+    run = harness.wait(user, run_id)
+    assert run["status"] == "succeeded", run["error"]
+    idea_id = run["ranked_ideas"][0]["idea_id"]
+    version = (
+        harness.client.get(f"/ideas/{idea_id}/versions", headers=user)
+        .raise_for_status()
+        .json()["versions"][0]
+    )
+    finding = next(
+        row for row in version["reviews"][0]["findings"] if row["item_id"] == "debate-open"
+    )
+    assert finding["disposition"] == "rejected"

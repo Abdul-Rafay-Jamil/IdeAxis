@@ -10,14 +10,14 @@ from uuid import NAMESPACE_URL, uuid5
 import httpx2
 from pydantic import BaseModel, ValidationError
 
-from services.orchestrator.ports import RunStore, TransientError
+from services.orchestrator.ports import RunStore, TransientError, WorkflowFailure
 from services.orchestrator.recorder import RunRecorder
 from services.orchestrator.retry import RetryPolicy, call_bounded
-from services.orchestrator.workflow import ValidateWorkflow, WorkflowFailure, sanitize_evidence
+from services.orchestrator.workflow import ValidateWorkflow, sanitize_evidence
 from shared.internal import HEADER
 from shared.schemas.analysis import AnalysisRequest, AnalysisResponse
+from shared.schemas.critic import EvaluationContext
 from shared.schemas.discovery import (
-    DiscoveryResult,
     EvidenceBatch,
     EvidenceBatchRequest,
 )
@@ -30,7 +30,7 @@ from shared.schemas.ideation import (
     Objection,
     Rebuttal,
 )
-from shared.schemas.internal import RunRecord
+from shared.schemas.internal import FinishDiscovery, RunRecord
 from shared.schemas.runs import ProgressKind, RankedIdea, RunState, TraceKind, Workflow
 from shared.schemas.verdict import Decision
 
@@ -49,7 +49,7 @@ DECISION_ORDER = {
 
 
 class DiscoveryStore(RunStore, Protocol):
-    def finish_discovery(self, run_id: str, result: DiscoveryResult) -> bool: ...
+    def finish_discovery(self, run_id: str, result: FinishDiscovery) -> bool: ...
 
 
 class DiscoveryServices:
@@ -188,7 +188,7 @@ class DiscoverWorkflow:
         )
         return result
 
-    async def discover(self, run: RunRecord) -> DiscoveryResult:
+    async def discover(self, run: RunRecord) -> FinishDiscovery:
         options = run.discover_request
         assert options is not None
         recorder = RunRecorder(self.store, run.id)
@@ -221,7 +221,7 @@ class DiscoverWorkflow:
             dict.fromkeys(citation for gap in gaps for citation in gap.evidence_ids[:5])
         )
         if not requested:
-            return DiscoveryResult(outcome="insufficient_evidence", analysis=analysis)
+            return FinishDiscovery(outcome="insufficient_evidence", analysis=analysis)
         batch = await self.stage(
             recorder,
             "m6_citations",
@@ -240,7 +240,7 @@ class DiscoverWorkflow:
         by_id = {item.evidence_id: item for item in evidence}
         gaps = [gap for gap in gaps if by_id.keys() & set(gap.evidence_ids)][: options.max_ideas]
         if not gaps:
-            return DiscoveryResult(outcome="insufficient_evidence", analysis=analysis)
+            return FinishDiscovery(outcome="insufficient_evidence", analysis=analysis)
         request = IdeationRequest(
             run_id=run.id,
             profile=run.profile,
@@ -267,7 +267,7 @@ class DiscoverWorkflow:
             agent="m8_debate",
         )
         if not debate.survivors:
-            return DiscoveryResult(
+            return FinishDiscovery(
                 outcome="all_defeated" if debate.dropped else "no_ideas",
                 analysis=analysis,
                 debate=debate,
@@ -275,15 +275,21 @@ class DiscoverWorkflow:
             )
         ranked: list[RankedIdea] = []
         validation_evidence: dict[str, list[EvidenceItem]] = {}
+        evaluations: dict[str, EvaluationContext] = {}
         for index, outcome in enumerate(debate.survivors, start=1):
             draft = outcome.idea
             idea_id = f"idea-{uuid5(NAMESPACE_URL, f'ideaxis:{run.id}:{draft.idea_id}').hex}"
             await recorder.event(ProgressKind.STATUS, f"Validating candidate {index}.")
             candidate = run.model_copy(update={"idea_id": idea_id, "idea_version": 1})
-            verdict, used = await self.validation.score_candidate(
+            verdict, evaluation = await self.validation.score_candidate(
                 candidate,
                 draft.pitch,
                 [by_id[key] for key in draft.evidence_ids],
+                [
+                    item
+                    for item in outcome.objections
+                    if item.objection_id in outcome.open_objection_ids
+                ],
             )
             ranked.append(
                 RankedIdea(
@@ -294,15 +300,17 @@ class DiscoverWorkflow:
                     verdict=verdict,
                 )
             )
-            validation_evidence[idea_id] = used
+            validation_evidence[idea_id] = evaluation.baseline.evidence
+            evaluations[idea_id] = evaluation
         ranked.sort(key=rank_key)
-        return DiscoveryResult(
+        return FinishDiscovery(
             outcome="ranked",
             analysis=analysis,
             debate=debate,
             evidence=evidence,
             ranked_ideas=ranked,
             validation_evidence=validation_evidence,
+            evaluations=evaluations,
         )
 
 
@@ -349,13 +357,22 @@ def check_debate(request: IdeationRequest, debate: IdeationResponse) -> None:
             raise WorkflowFailure("discovery_invalid_output", "M8 returned an invalid citation.")
 
 
+class ChallengeExecutor(Protocol):
+    async def execute(self, run: RunRecord) -> None: ...
+
+
 class WorkflowRouter:
     def __init__(
-        self, store: RunStore, validate: ValidateWorkflow, discover: DiscoverWorkflow | None
+        self,
+        store: RunStore,
+        validate: ValidateWorkflow,
+        discover: DiscoverWorkflow | None,
+        challenge: ChallengeExecutor | None = None,
     ) -> None:
         self.store = store
         self.validate = validate
         self.discover = discover
+        self.challenge = challenge
 
     async def execute(self, run_id: str) -> None:
         run = await asyncio.to_thread(self.store.get, run_id)
@@ -363,6 +380,16 @@ class WorkflowRouter:
             return
         if run.workflow == Workflow.VALIDATE:
             await self.validate.execute(run_id)
+        elif run.workflow == Workflow.CHALLENGE:
+            if self.challenge is not None:
+                await self.challenge.execute(run)
+            elif run.status == RunState.QUEUED:
+                await asyncio.to_thread(
+                    self.store.finish_failed,
+                    run_id,
+                    "critic_unavailable",
+                    "Claim review is not configured.",
+                )
         elif self.discover is not None:
             await self.discover.execute(run)
         elif run.status == RunState.QUEUED:

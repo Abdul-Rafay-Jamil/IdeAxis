@@ -77,6 +77,8 @@ class RunRow(Base):
     idea_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     discover_request: Mapped[dict[str, Any] | None] = mapped_column(JsonDocument, nullable=True)
     discover_result: Mapped[dict[str, Any] | None] = mapped_column(JsonDocument, nullable=True)
+    challenge_request: Mapped[dict[str, Any] | None] = mapped_column(JsonDocument, nullable=True)
+    challenge_result: Mapped[dict[str, Any] | None] = mapped_column(JsonDocument, nullable=True)
     workflow: Mapped[str] = mapped_column(String(32), nullable=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False)
     profile_version: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -128,5 +130,7 @@ class VerdictRow(Base):
     decision: Mapped[str] = mapped_column(String(32), nullable=False)
     payload: Mapped[dict[str, Any]] = mapped_column(JsonDocument, nullable=False)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+    evaluation: Mapped[dict[str, Any] | None] = mapped_column(JsonDocument, nullable=True)
 
     __table_args__ = (Index("ix_verdicts_idea", "idea_id", "idea_version"),)

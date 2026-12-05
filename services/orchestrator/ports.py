@@ -3,11 +3,21 @@
 from collections.abc import Mapping
 from typing import Protocol
 
+from shared.schemas.critic import EvaluationContext
 from shared.schemas.ideas import StudentProfile
 from shared.schemas.internal import RunRecord
 from shared.schemas.runs import ProgressKind, RunState, TraceRecord
 from shared.schemas.scoring import EvidenceMode, EvidenceQuery, EvidenceResult, ScoringRequest
 from shared.schemas.verdict import Dimension, Verdict, VerdictRequest
+
+
+class WorkflowFailure(Exception):
+    """A stable run failure with a redacted public explanation."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(code)
+        self.code = code
+        self.message = message
 
 
 class TransientError(Exception):
@@ -32,7 +42,13 @@ class RunStore(Protocol):
     def get(self, run_id: str) -> RunRecord | None: ...
     def idea_text(self, run_id: str) -> str | None: ...
     def transition(self, run_id: str, target: RunState, message: str) -> bool: ...
-    def finish_succeeded(self, run_id: str, verdict: Verdict, message: str) -> bool: ...
+    def finish_succeeded(
+        self,
+        run_id: str,
+        verdict: Verdict,
+        message: str,
+        evaluation: EvaluationContext | None = None,
+    ) -> bool: ...
     def finish_failed(self, run_id: str, error: str, message: str) -> bool: ...
     def append_event(
         self,

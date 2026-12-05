@@ -7,7 +7,7 @@ from sqlalchemy import Engine, select
 
 from services.profile.cache import Cache, InMemoryCache, ObservableCache, RateLimiter, RedisCache
 from services.profile.db import create_db_engine, create_session_factory
-from services.profile.models import RunRow
+from services.profile.models import RunRow, VerdictRow
 from services.profile.repositories import (
     SqlIdeaRepository,
     SqlProfileRepository,
@@ -40,7 +40,10 @@ class ProfileContainer:
 
         def probe() -> bool:
             with self.engine.connect() as connection:
-                connection.execute(select(RunRow.discover_request, RunRow.discover_result).limit(0))
+                connection.execute(
+                    select(RunRow.challenge_request, RunRow.challenge_result).limit(0)
+                )
+                connection.execute(select(VerdictRow.evaluation).limit(0))
             return True
 
         try:

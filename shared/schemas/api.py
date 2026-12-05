@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, Field, StringConstraints
 
+from shared.schemas.challenge import ChallengeResult
 from shared.schemas.common import (
     Contract,
     Identifier,
@@ -13,6 +14,7 @@ from shared.schemas.common import (
     Text,
     V1Contract,
 )
+from shared.schemas.critic import ReviewResponse
 from shared.schemas.discovery import DiscoveryResult
 from shared.schemas.ideas import Compute, Goal, Idea, IdeaVersion
 from shared.schemas.runs import RunState, RunStatus
@@ -86,6 +88,8 @@ class RunView(RunStatus):
     idea_id: Identifier | None
     idea_version: PositiveInt | None
     discovery: DiscoveryResult | None = None
+    challenge: ChallengeResult | None = None
+    reviews: list[ReviewResponse] = []
     profile_version: PositiveInt
     evidence_mode: Literal["mock", "live"]
     notice: Text | None = None
@@ -104,6 +108,7 @@ class IdeaList(V1Contract):
 
 class IdeaVersionView(Contract):
     version: IdeaVersion
+    reviews: list[ReviewResponse] = []
     run_id: Identifier | None = None
     verdict: Verdict | None = None
 

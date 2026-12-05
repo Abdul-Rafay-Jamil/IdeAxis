@@ -58,6 +58,7 @@ class Objection(Contract):
     objection_id: Identifier
     idea_id: Identifier
     severity: Severity
+    kind: Literal["competition", "saturation", "other"] = "other"
     text: ShortText
     evidence_ids: Citations
     round: Annotated[int, Field(strict=True, ge=1, le=MAX_ROUNDS)]

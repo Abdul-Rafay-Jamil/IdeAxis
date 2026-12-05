@@ -140,6 +140,7 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 
 - Human: decisions (provider, teacher, data location); dev labels; golden cases and labels; later 60 checked examples.
 - M5 change for a reasoning model, then one live compatibility call (needs approval); teacher pilot and generation (need approval).
+
 ## Batch 6A · Structured Validate traces · 2026-12-05
 
 - Extended the existing trace records with parent linkage, timings, outcomes, accurate retry counts, configuration and scoring versions, citation IDs and observed usage. The existing internal write route retains its default acknowledgement. Historical v1 records remain readable.

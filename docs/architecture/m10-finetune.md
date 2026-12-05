@@ -70,7 +70,13 @@ same-job product reported as discontinued, archived or no longer maintained (lis
 differentiation. That yields two ideas times three dimensions. Candidates that were only superseded by a newer version, or
 whose other items were a different job, were read and dropped. Nothing was injected or edited, and no contradiction was
 manufactured. Reaching 15 needs a new source of real opinion text (approved ingestion) or hand-chosen requests; see the
-runbook. Score bands, abstention share, blocker and duplicate positives and human-checked counts cannot be measured before
+runbook.
+
+**Accepted limitation (Momin, 2026-12-05; Rafay's agreement not recorded).** 6 of 15 stands. The 15 comes from our own plan
+([m10t-dataset.md](m10t-dataset.md), [batch-5b-decisions.md](../handoff/batch-5b-decisions.md) D2), not from a rule in
+the repository's requirement matrix, and no further batch is spent on it. These six requests are **mixed market evidence**, a
+discontinued product beside active ones, and not necessarily a direct factual contradiction between two sources. Do not
+describe them as contradictions in any report. The 592 requests and every validation guard are unchanged. Score bands, abstention share, blocker and duplicate positives and human-checked counts cannot be measured before
 the teacher has answered and are reported as such by `m10t_requests coverage`.
 
 **Dehydrated storage (D8).** `eval/m10t/ideas.json` (our AI-drafted ideas) and `eval/m10t/requests.dehydrated.jsonl` are

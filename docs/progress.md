@@ -198,6 +198,7 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 - D8 implemented: dehydrated requests and ideas committed, exact rehydration verified on all 592, private artifacts gitignored and guarded by tests. Review corrections now keep `basis`; unknown review rows fail loudly.
 - `compat` command and the runbook for provider verification, the pilot, the full run, resuming and Kaggle. Frozen golden and v2 benchmark artifacts pinned by hash tests.
 - Not ready for live generation until a person completes the provider steps (terms, ZDR, key, quotas) and approves the compatibility call.
+- Decision (Momin, 2026-12-05): the 6 of 15 conflicting-evidence shortfall is an **accepted, documented limitation**. The target is from our own plan, not the requirement matrix. Those six requests are mixed market evidence (discontinued versus active products), not necessarily direct contradictions. Nothing fabricated; 592 requests unchanged. Provider verification started step by step; no provider call made.
 
 ## Batch 5B · g02 override, D1 proposal and prompt v3 draft · 2026-12-05 (local only, not pushed)
 

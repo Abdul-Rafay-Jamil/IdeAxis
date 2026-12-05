@@ -96,6 +96,12 @@ compare tool will refuse to put them beside the v2 results (that is intended). S
 Decide together whether the teacher is good enough (valid share, real-id share, MAE against the reference and the
 constant-guess floor) **before** the full run. The reference is provisional and non-blind, so this is a sanity check, not proof.
 
+> **Free-tier pacing (verified quotas, 2026-12-05: 30 RPM, 1,000 RPD, 8,000 TPM, 200,000 TPD).** The runner enforces
+> requests per minute and a daily token budget, not tokens per minute. At about 2,100 tokens a request (estimate), use
+> `--rpm 3` so the 8,000 TPM limit is not hit, `--daily-tokens 190000` for headroom, and a smaller `--max-output-tokens`
+> (for example 1500) once the pilot shows real output sizes. Whether Groq counts the reserved output cap toward TPM is
+> **unverified**. The full set needs about 6 days of daily quota; resume by repeating the same `run`.
+
 ## 4. Full dataset generation (needs your go-ahead after the pilot)
 
 ```powershell

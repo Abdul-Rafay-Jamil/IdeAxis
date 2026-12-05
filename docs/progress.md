@@ -213,3 +213,9 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 - Final verification: 24 of 24 import, no overlap with the dev or probe ideas (max similarity 0.18) and highest golden pair 0.26 (threshold 0.5). Evidence gate: 22 pass, 2 fail as intended (g11 with 0 items, g23 with 1 item). Frozen: `cases.json`, `evidence.json`, both sheets, hashes in the private `golden-freeze.json`.
 - Known limits: g03 has only 4 sources and g18's evidence is partly relevant (about 3 of 8). The set favours topics the knowledge base covers.
 
+## Batch 5B · Groq compatibility check · 2026-12-05 (local only, not pushed)
+
+- **Completed:** one live synthetic compatibility call through M5 to Groq `openai/gpt-oss-20b` (reasoning effort low, ZDR on for inference, batch and fine-tuning off) passed all checks: valid JSON, no empty reply, 997 tokens in, 71 out, no cost on the free tier. Only invented text was sent. The account-side record is private and untracked.
+- **Fixes it needed (3 commits):** M5 now reports the provider's HTTP status and its `type`/`param`/`code` labels (never the message text); and in strict mode M5 sends Groq a schema limited to documented constructs (typed enums, `anyOf` null unions, no value-range keywords). The application schema and every post-reply check are unchanged. A 400 on `response_format` was fixed by the second change; which single construct Groq rejected is **unverified**.
+- **Not done:** no real evidence has been sent. The third-party input-permission question (Q1) is **open**, so the 47-request pilot and the full run are blocked. Quotas on record: 30 requests/min, 1,000/day, 8,000 tokens/min, 200,000 tokens/day.
+

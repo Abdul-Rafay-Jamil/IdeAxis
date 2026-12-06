@@ -2,8 +2,10 @@
 
 import hashlib
 import uuid
+from base64 import urlsafe_b64decode
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal
 
 from services.profile.repositories import (
@@ -11,8 +13,10 @@ from services.profile.repositories import (
     IdeaRepository,
     ProfileRepository,
     RunRepository,
+    TokenRevocations,
     UserRecord,
     UserRepository,
+    utc_now,
 )
 from services.profile.security import PasswordHasher, TokenService
 from shared.errors import (
@@ -24,6 +28,7 @@ from shared.errors import (
     Unauthenticated,
 )
 from shared.schemas.api import (
+    BrowserSession,
     IdeaList,
     IdeaSummary,
     IdeaVersionList,
@@ -88,11 +93,14 @@ class AccountService:
         hasher: PasswordHasher,
         tokens: TokenService,
         id_factory: IdFactory = new_id,
+        *,
+        revocations: TokenRevocations | None = None,
     ) -> None:
         self._users = users
         self._hasher = hasher
         self._tokens = tokens
         self._new_id = id_factory
+        self._revocations = revocations
 
     def register(self, email: str, password: str) -> UserRecord:
         if self._users.get_by_email(email) is not None:
@@ -112,10 +120,37 @@ class AccountService:
         return self._tokens.issue(user.id), self._tokens.ttl_seconds
 
     def authenticate(self, token: str) -> str:
-        user_id = self._tokens.verify(token)
-        if user_id is None or self._users.get(user_id) is None:
+        user, _ = self._identity(token)
+        return user.id
+
+    def browser_session(self, token: str) -> BrowserSession:
+        user, expiry = self._identity(token)
+        return BrowserSession(
+            email=user.email, expires_in=max(1, int((expiry - utc_now()).total_seconds()))
+        )
+
+    def revoke(self, token: str) -> None:
+        identity = self._tokens.identity(token)
+        if identity is not None and self._revocations is not None:
+            self._revocations.add(self._digest(token), identity[1])
+
+    def _identity(self, token: str) -> tuple[UserRecord, datetime]:
+        identity = self._tokens.identity(token)
+        if identity is None:
             raise Unauthenticated
-        return user_id
+        user = self._users.get(identity[0])
+        if user is None or (
+            self._revocations is not None and self._revocations.contains(self._digest(token))
+        ):
+            raise Unauthenticated
+        return user, identity[1]
+
+    @staticmethod
+    def _digest(token: str) -> str:
+        # Use the verified signature bytes so equivalent base64 encodings share revocation.
+        signature = token.rsplit(".", 1)[1]
+        padded_signature = signature + "=" * (-len(signature) % 4)
+        return hashlib.sha256(urlsafe_b64decode(padded_signature)).hexdigest()
 
 
 class ProfileService:

@@ -7,11 +7,19 @@ from sqlalchemy import Engine, select
 
 from services.profile.cache import Cache, InMemoryCache, ObservableCache, RateLimiter, RedisCache
 from services.profile.db import create_db_engine, create_session_factory
-from services.profile.models import ReplayRow, RunControlRow, RunRow, VerdictRow
+from services.profile.models import (
+    ReplayRow,
+    RevokedTokenRow,
+    RunControlRow,
+    RunRow,
+    UserRow,
+    VerdictRow,
+)
 from services.profile.repositories import (
     SqlIdeaRepository,
     SqlProfileRepository,
     SqlRunRepository,
+    SqlTokenRevocations,
     SqlUserRepository,
 )
 from services.profile.security import PasswordHasher, TokenService
@@ -25,6 +33,7 @@ class ProfileContainer:
     engine: Engine
     accounts: AccountService
     profiles: ProfileService
+    drafts: SqlProfileRepository
     validation: ValidationService
     reads: ReadService
     runs: SqlRunRepository
@@ -47,6 +56,8 @@ class ProfileContainer:
                     select(RunRow.challenge_request, RunRow.challenge_result).limit(0)
                 )
                 connection.execute(select(VerdictRow.evaluation).limit(0))
+                connection.execute(select(UserRow.onboarding_draft).limit(0))
+                connection.execute(select(RevokedTokenRow.digest).limit(0))
             return True
 
         try:
@@ -77,8 +88,11 @@ def build_profile_container(
     return ProfileContainer(
         settings=settings,
         engine=engine,
-        accounts=AccountService(SqlUserRepository(sessions), hasher, tokens),
+        accounts=AccountService(
+            SqlUserRepository(sessions), hasher, tokens, revocations=SqlTokenRevocations(sessions)
+        ),
         profiles=ProfileService(profiles),
+        drafts=profiles,
         validation=ValidationService(
             profiles, ideas, runs, settings.evidence_mode, scoring_mode=settings.scoring_mode
         ),

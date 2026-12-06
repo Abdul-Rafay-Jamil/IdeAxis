@@ -14,5 +14,5 @@ export default [
     rules: hooks.configs.recommended.rules,
   },
   { files: ["**/*.{js,mjs}"], languageOptions: { globals: globals.node } },
-  { files: ["tests/browser.mjs"], languageOptions: { globals: globals.browser } },
+  { files: ["tests/*browser.mjs"], languageOptions: { globals: globals.browser } },
 ];

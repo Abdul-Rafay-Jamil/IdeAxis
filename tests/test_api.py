@@ -16,6 +16,55 @@ from tests.conftest import AUTH_SECRET, PASSWORD, PROFILE, Harness
 
 Make = Callable[..., Harness]
 CREDENTIALS = {"email": "Student@Example.com ", "password": PASSWORD}
+BROWSER_HEADER = {"X-IdeAxis-Client": "browser"}
+HTTPS = "https://testserver"
+
+
+def test_cookie_auth_onboarding_and_logout(harness: Harness) -> None:
+    client = harness.client
+    session = HTTPS + "/auth/session"
+    draft = {"interests": ["Education"], "skills": ["Python"]}
+    assert client.get(HTTPS + "/onboarding").status_code == 401
+    assert client.post(session + "/register", json=CREDENTIALS).status_code == 403
+    registered = client.post(session + "/register", json=CREDENTIALS, headers=BROWSER_HEADER)
+    assert registered.status_code == 201
+    assert registered.json()["email"] == "student@example.com"
+    assert "access_token" not in registered.json()
+    cookie = registered.headers["set-cookie"]
+    assert all(flag in cookie for flag in ("HttpOnly", "Secure", "SameSite=strict", "Path=/"))
+    assert client.get(session).json()["email"] == "student@example.com"
+    assert client.get(HTTPS + "/onboarding").json()["profile_complete"] is False
+    assert client.put(HTTPS + "/onboarding", json=draft).status_code == 403
+    assert (
+        client.put(
+            HTTPS + "/profile",
+            json=PROFILE,
+            headers={
+                **BROWSER_HEADER,
+                "Sec-Fetch-Site": "cross-site",
+            },
+        ).status_code
+        == 403
+    )
+    assert client.put(HTTPS + "/onboarding", json=draft, headers=BROWSER_HEADER).json() == draft
+    assert client.get(HTTPS + "/onboarding").json()["draft"] == draft
+    assert client.put(HTTPS + "/profile", json=PROFILE, headers=BROWSER_HEADER).status_code == 200
+    assert client.get(HTTPS + "/onboarding").json() == {
+        "schema_version": 1,
+        "profile_complete": True,
+        "draft": None,
+    }
+    issued = client.cookies.get("__Host-ideaxis-session")
+    assert issued
+    assert client.delete(session, headers=BROWSER_HEADER).status_code == 204
+    assert client.get(session).json() is None
+    assert (
+        client.get(HTTPS + "/profile", headers={"Authorization": f"Bearer {issued}"}).status_code
+        == 401
+    )
+    assert client.get(HTTPS + "/profile").status_code == 401
+    assert client.post(session, json=CREDENTIALS, headers=BROWSER_HEADER).status_code == 200
+    assert client.get(HTTPS + "/profile").status_code == 200
 
 
 def code(response: object) -> str:

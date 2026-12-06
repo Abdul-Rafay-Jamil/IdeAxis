@@ -42,4 +42,6 @@
 
 | 2026-12-06 | Codex | Batch 8 added the Dashboard and Discover UI, public gateway client, local fixture serving, and UI and Edge checks. | The developer set the page scope, visual direction and isolation constraints. Human review is pending. | Establish the workspace design system and verify the real gateway flow locally. |
 
+| 2026-12-06 | Codex | Added browser authentication, guided onboarding, durable session revocation, and PostgreSQL/Redis and Edge verification scripts. | The developer specified the visual references, persistent account requirements and isolation constraints. Human review is pending. | Finish the U1 browser flow using the existing account and profile stack. |
+
 For each subsequent change, record the issue or PR, what the tool generated, what the developer verified or changed, and why. Keep private prompts and secrets out of the log.

@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, delete, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -18,6 +18,7 @@ from services.profile.models import (
     IdeaVersionRow,
     ProfileRow,
     ReplayRow,
+    RevokedTokenRow,
     RunControlRow,
     RunEventRow,
     RunRow,
@@ -28,7 +29,7 @@ from services.profile.models import (
 from services.profile.replays import record_replay
 from shared.errors import ApprovalConflict, ChallengeConflict, ChallengeUnavailable, NotFound
 from shared.run_states import sources_for
-from shared.schemas.api import ProfileInput
+from shared.schemas.api import OnboardingDraft, ProfileInput
 from shared.schemas.approvals import (
     ApprovalDecision,
     ApprovalView,
@@ -98,6 +99,11 @@ class UserRepository(Protocol):
     def create(self, user_id: str, email: str, password_hash: str) -> UserRecord: ...
     def get_by_email(self, email: str) -> UserRecord | None: ...
     def get(self, user_id: str) -> UserRecord | None: ...
+
+
+class TokenRevocations(Protocol):
+    def contains(self, digest: str) -> bool: ...
+    def add(self, digest: str, expires_at: datetime) -> None: ...
 
 
 class ProfileRepository(Protocol):
@@ -199,6 +205,27 @@ class SqlUserRepository:
             return _user(row) if row else None
 
 
+class SqlTokenRevocations:
+    def __init__(self, sessions: sessionmaker[Session]) -> None:
+        self._sessions = sessions
+
+    def contains(self, digest: str) -> bool:
+        with self._sessions() as session:
+            return session.get(RevokedTokenRow, digest) is not None
+
+    def add(self, digest: str, expires_at: datetime) -> None:
+        try:
+            with self._sessions.begin() as session:
+                session.execute(
+                    delete(RevokedTokenRow).where(RevokedTokenRow.expires_at <= utc_now())
+                )
+                if session.get(RevokedTokenRow, digest) is None:
+                    session.add(RevokedTokenRow(digest=digest, expires_at=expires_at))
+        except IntegrityError:
+            if not self.contains(digest):
+                raise
+
+
 class SqlProfileRepository:
     def __init__(self, sessions: sessionmaker[Session], clock: Clock = utc_now) -> None:
         self._sessions = sessions
@@ -209,11 +236,32 @@ class SqlProfileRepository:
             row = session.get(ProfileRow, user_id)
             return _profile(row) if row else None
 
+    def draft(self, user_id: str) -> OnboardingDraft | None:
+        with self._sessions() as session:
+            user = session.get(UserRow, user_id)
+            if user is None:
+                raise NotFound
+            return (
+                OnboardingDraft.model_validate(user.onboarding_draft)
+                if user.onboarding_draft is not None
+                else None
+            )
+
+    def save_draft(self, user_id: str, draft: OnboardingDraft) -> OnboardingDraft:
+        with self._sessions.begin() as session:
+            user = session.get(UserRow, user_id, with_for_update=True)
+            if user is None:
+                raise NotFound
+            if session.get(ProfileRow, user_id) is None:
+                user.onboarding_draft = draft.model_dump(mode="json")
+        return draft
+
     def upsert(self, user_id: str, data: ProfileInput) -> StudentProfile:
         """Create the profile, or bump its version only when the content actually changed."""
         for attempt in range(2):
             try:
                 with self._sessions.begin() as session:
+                    user = session.get(UserRow, user_id, with_for_update=True)
                     row = session.get(ProfileRow, user_id, with_for_update=True)
                     values = data.model_dump(mode="json")
                     if row is None:
@@ -226,6 +274,8 @@ class SqlProfileRepository:
                             setattr(row, key, value)
                         row.version += 1
                         row.updated_at = self._clock()
+                    if user is not None:
+                        user.onboarding_draft = None
                     session.flush()
                     return _profile(row)
             except IntegrityError:

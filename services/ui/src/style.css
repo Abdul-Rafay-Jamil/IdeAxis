@@ -27,6 +27,56 @@ a { color: inherit; text-decoration: none; }
 p, h1, h2, h3 { margin: 0; }
 p { line-height: 1.65; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.entry-layout { min-height: 100svh; display: grid; grid-template-columns: minmax(290px, .94fr) minmax(0, 1.06fr); }
+.entry-visual { display: flex; flex-direction: column; justify-content: space-between; padding: clamp(28px, 5vw, 76px); background: radial-gradient(ellipse at 46% 47%, #21163c, transparent 66%), #10121b; border-right: 1px solid #24283a; overflow: hidden; }
+.neural-sphere { width: min(100%, 465px); height: auto; align-self: center; filter: drop-shadow(0 0 12px #8b5cf655); }
+.sphere-mesh, .sphere-orbits { transform-origin: 220px 190px; animation: neural-spin 78s linear infinite; }
+.sphere-orbits { animation-duration: 108s; animation-direction: reverse; }
+.sphere-orbits circle { animation: neural-pulse 7s ease-in-out infinite alternate; }
+.sphere-orbits circle:last-child { animation-delay: -3.5s; }
+@keyframes neural-spin { to { transform: rotate(360deg); } }
+@keyframes neural-pulse { from { opacity: .38; } to { opacity: .88; } }
+.entry-message h2 { font-size: clamp(28px, 4vw, 56px); line-height: 1.04; letter-spacing: -.06em; }
+.entry-message p { margin: 13px 0 0; color: var(--muted); }
+.entry-stage { display: grid; align-content: center; justify-items: center; padding: 36px clamp(20px, 5vw, 72px); }
+.entry-card { width: min(100%, 470px); padding: clamp(20px, 3vw, 38px); background: linear-gradient(140deg, #191d2b, var(--surface) 64%); animation: entry-in .26s ease-out; }
+.entry-onboarding { width: min(100%, 610px); }
+.entry-fields { animation: entry-in .22s ease-out; }
+@keyframes entry-in { from { opacity: .75; transform: translateY(5px); } }
+.entry-card h1 { margin: 0; font-size: clamp(25px, 3.5vw, 39px); line-height: 1.1; letter-spacing: -.045em; }
+.entry-card h1:focus { outline: none; }
+.entry-description { margin: 10px 0 25px; color: var(--muted); line-height: 1.5; }
+.entry-mobile-brand { display: none; }
+.password-field { display: grid; gap: 7px; }
+.password-input { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.password-input > * { grid-row: 1; }
+.password-input input { grid-column: 1 / -1; padding-right: 47px; }
+.password-input button { grid-column: 2; margin-right: 4px; }
+.entry-feedback { min-height: 51px; margin-block: -5px; }
+.entry-feedback .alert { margin: 0; padding: 7px 9px; }
+.entry-footer { color: var(--muted); margin: 23px 0 0; font-size: 14px; }
+.entry-footer a, .entry-signout { color: var(--accent-label); text-decoration: underline; text-underline-offset: 3px; }
+.entry-steps { padding: 0 0 18px; margin: 0 0 25px; display: flex; flex-wrap: wrap; gap: 8px 15px; border-bottom: 1px solid var(--line); list-style: none; }
+.entry-steps li { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 12px; }
+.entry-steps li[aria-current] { color: var(--accent-label); font-weight: 700; }
+.entry-step-mark { display: grid; place-items: center; min-width: 22px; height: 22px; border-radius: 50%; background: var(--surface-raised); }
+.entry-steps li[aria-current] .entry-step-mark { background: var(--accent-fill); color: white; }
+.entry-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.entry-chips button { border: 1px solid var(--line); border-radius: 99px; background: var(--surface-raised); color: var(--text); padding: 6px 11px; font-size: 12px; }
+.entry-chips button[aria-pressed="true"] { border-color: var(--accent-label); color: var(--accent-label); background: #29223e; }
+.entry-actions { display: flex; gap: 10px; }
+.entry-actions .primary { flex: 1; }
+.entry-signout { display: block; margin-top: 20px; }
+@media (max-width: 760px) {
+  .entry-layout { grid-template-columns: minmax(0, 1fr); }
+  .entry-visual { display: none; }
+  .entry-mobile-brand { display: block; justify-self: start; margin: 0 0 25px; }
+  .entry-stage { width: min(100%, 610px); margin: 0 auto; padding: 25px 16px; align-content: start; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sphere-mesh, .sphere-orbits, .sphere-orbits circle, .entry-card, .entry-fields { animation: none; }
+}
 :focus:not(:focus-visible) { outline: none; }
 svg { flex-shrink: 0; }
 .muted { color: var(--muted); }

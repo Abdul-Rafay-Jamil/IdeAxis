@@ -54,6 +54,21 @@ class TokenResponse(V1Contract):
     expires_in: PositiveInt
 
 
+class BrowserSession(V1Contract):
+    email: Email
+    expires_in: PositiveInt
+
+
+class OnboardingDraft(Contract):
+    skills: Annotated[list[ShortText], Field(max_length=50)]
+    interests: Annotated[list[ShortText], Field(max_length=50)]
+
+
+class OnboardingState(V1Contract):
+    profile_complete: bool
+    draft: OnboardingDraft | None
+
+
 class ProfileInput(Contract):
     """Student-editable profile fields; identity and version are assigned by M2."""
 

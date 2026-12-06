@@ -1,5 +1,12 @@
 # Progress
 
+## Batch 8 · Browser authentication and guided onboarding · 2026-12-06
+
+- Added dedicated Login and Sign-up screens and a profile setup flow. The existing M2 account and versioned profile are authoritative. A saved setup draft resumes after refresh.
+- Added a same-origin browser session transport in M1 and durable token revocation in M2. The bearer API remains compatible. Apply migration `0007` before rolling out the updated services.
+- Added browser, API and PostgreSQL/Redis tests and a process-restart smoke command. See the [UI guide](../services/ui/README.md).
+- Verified 49 native API and migration tests, 4 PostgreSQL 16.9 / Redis 7.4 integration tests, and 6 UI tests. Edge verified sign-up, refresh recovery, login validation, profile edits and logout against the local PostgreSQL/Redis stack. The native smoke also verified persistence and revocation across two M1/M2 process restarts. Hosted HTTPS rollout remains unverified.
+
 ## Batch 8 · Dashboard and Discover · 2026-12-06
 
 - Added the React workspace, responsive navigation and shared UI components. Dashboard reads owned evaluations. Discover uses saved profile preferences and connects to M1 submission, approval and run status.

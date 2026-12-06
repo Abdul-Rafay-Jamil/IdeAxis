@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Clock3, Compass, FlaskConical, LayoutDashboard, LogOut, Settings2, ChevronRight } from "lucide-react";
-import { ApiError, client, errorMessage, parseRoute, signIn, type Client, type Profile, type Session } from "./api";
+import { ApiError, client, errorMessage, onboarding, parseRoute, restoreSession, signOut, type Client, type OnboardingState, type Profile, type Session } from "./api";
+import { Auth, Onboarding } from "./auth";
 import { Alert, Brand, Busy, Dialog } from "./components";
 import { Dashboard } from "./dashboard";
 import { Discover } from "./discover";
@@ -8,56 +9,68 @@ import { ProfileEditor } from "./preferences";
 import { RunPanel } from "./run";
 
 export function App() {
-  const [session, setSession] = useState<Session | null>(null);
+  const [session, setSession] = useState<Session | null | undefined>();
+  const [setup, setSetup] = useState<OnboardingState>();
+  const [error, setError] = useState("");
   const [expired, setExpired] = useState(false);
-  const expire = useCallback(() => { setExpired(true); setSession(null); }, []);
+  const [attempt, setAttempt] = useState(0);
+  const expire = useCallback(() => {
+    if (window.location.hash === "#/sign-up") window.location.hash = "/login";
+    setExpired(true);
+    setSession(null);
+    setSetup(undefined);
+  }, []);
+  const api = useMemo(() => client(expire), [expire]);
+
+  useEffect(() => {
+    const abort = new AbortController();
+    restoreSession(abort.signal).then((value) => {
+      if (!abort.signal.aborted) setSession(value);
+    }).catch((cause: unknown) => {
+      if (!abort.signal.aborted) setError(errorMessage(cause));
+    });
+    return () => abort.abort();
+  }, [attempt]);
   useEffect(() => {
     if (!session) return;
+    const abort = new AbortController();
+    onboarding(abort.signal).then((value) => {
+      if (abort.signal.aborted) return;
+      if (!value.profile_complete) {
+        window.history.replaceState(null, "", "#/onboarding");
+      } else if (["#/sign-up", "#/login", "#/onboarding"].includes(window.location.hash)) {
+        window.history.replaceState(null, "", "#/dashboard");
+      }
+      setSetup(value);
+    }).catch((cause: unknown) => {
+      if (abort.signal.aborted) return;
+      if (cause instanceof ApiError && cause.status === 401) expire();
+      else setError(errorMessage(cause));
+    });
     const timer = setTimeout(expire, Math.max(0, session.expiresAt - Date.now()));
-    return () => clearTimeout(timer);
-  }, [session, expire]);
+    return () => { abort.abort(); clearTimeout(timer); };
+  }, [session, attempt, expire]);
 
-  return session
-    ? <Workspace session={session} onExpired={expire} onSignOut={() => { setExpired(false); setSession(null); }} />
-    : <Auth expired={expired} onSession={(value) => { setExpired(false); setSession(value); }} />;
-}
-
-function Auth({ expired, onSession }: { expired: boolean; onSession: (value: Session) => void }) {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [register, setRegister] = useState(false);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      const session = await signIn(email.trim().toLowerCase(), password, register);
-      setPassword("");
-      onSession(session);
-    } catch (cause) { setError(errorMessage(cause)); }
-    finally { setBusy(false); }
+  async function leave() {
+    await signOut();
+    window.location.hash = "/login";
+    setExpired(false);
+    setSession(null);
+    setSetup(undefined);
   }
 
-  return <main className="auth-screen">
-    <div className="auth-box card">
-      <Brand />
-      <h1>{register ? "Create your account" : "Sign in to IdeAxis"}</h1>
-      <p>{expired ? "Your session ended. Sign in to continue." : "Discover and evaluate your next project idea."}</p>
-      <form className="stack" onSubmit={(event) => void submit(event)}>
-        <label>Email<input type="email" required maxLength={254} autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} /></label>
-        <label>Password<input type="password" required minLength={register ? 12 : 1} maxLength={128}
-          autoComplete={register ? "new-password" : "current-password"} value={password} onChange={(event) => setPassword(event.target.value)} />
-          {register && <span className="field-hint">Use at least 12 characters.</span>}</label>
-        {error && <Alert>{error}</Alert>}
-        <button className="button primary" disabled={busy}>{busy ? <Busy>Please wait…</Busy> : register ? "Create account" : "Sign in"}</button>
-      </form>
-      <button type="button" className="text-button" disabled={busy} onClick={() => { setRegister(!register); setPassword(""); setError(""); }}>
-        {register ? "Already have an account? Sign in" : "New to IdeAxis? Create an account"}
-      </button>
-    </div>
-  </main>;
+  if (error) return <main className="auth-screen"><div className="auth-box card">
+    <Alert>{error}</Alert><button className="button secondary" onClick={() => {
+      setError(""); setAttempt((value) => value + 1);
+    }}>Try again</button>
+  </div></main>;
+  if (session === undefined || (session && !setup)) return <main className="auth-screen" role="status"><Busy>Opening your workspace…</Busy></main>;
+  if (!session) return <Auth expired={expired} onSession={(value) => { setExpired(false); setSession(value); }} />;
+  if (setup && !setup.profile_complete) return <Onboarding draft={setup.draft} api={api} onSignOut={leave} onComplete={() => {
+    window.location.hash = "/dashboard";
+    setSetup({ profile_complete: true, draft: null });
+  }} />;
+  return <Workspace api={api} session={session} onSignOut={leave} />;
 }
 
 function firstName(email: string) {
@@ -65,8 +78,14 @@ function firstName(email: string) {
   return /^[a-z]{2,28}$/i.test(first) ? first.charAt(0).toUpperCase() + first.slice(1).toLowerCase() : "";
 }
 
-function Workspace({ session, onExpired, onSignOut }: { session: Session; onExpired: () => void; onSignOut: () => void }) {
-  const api = useMemo(() => client(session, onExpired), [session, onExpired]);
+function Workspace({ api, session, onSignOut }: { api: Client; session: Session; onSignOut: () => Promise<void> }) {
+  const [leaving, setLeaving] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
+  function leave() {
+    setLeaving(true);
+    setLogoutError("");
+    void onSignOut().catch((cause: unknown) => setLogoutError(errorMessage(cause))).finally(() => setLeaving(false));
+  }
   const [hash, setHash] = useState(window.location.hash);
   const route = parseRoute(hash);
   const history = hash === "#/history";
@@ -125,16 +144,17 @@ function Workspace({ session, onExpired, onSignOut }: { session: Session; onExpi
       <div className="account">
         <span className="avatar" aria-hidden="true">{session.email[0].toUpperCase()}</span>
         <span className="account-copy"><strong>{name || "Account"}</strong><small>{session.email}</small></span>
-        <button className="icon-button signout" type="button" aria-label="Sign out" title="Sign out" onClick={onSignOut}><LogOut size={17} /></button>
+        <button className="icon-button signout" type="button" aria-label="Sign out" title="Sign out" disabled={leaving} onClick={leave}><LogOut size={17} /></button>
       </div>
     </aside>
     <div className="stage">
       <div className="topbar">
         <a className="mobile-brand" href="#/dashboard"><Brand /></a>
         <span className="breadcrumb"><span>Workspace</span><ChevronRight size={14} aria-hidden="true" /><strong>{page}</strong></span>
-        <button className="icon-button mobile-signout" type="button" aria-label="Sign out" onClick={onSignOut}><LogOut size={18} /></button>
+        <button className="icon-button mobile-signout" type="button" aria-label="Sign out" disabled={leaving} onClick={leave}><LogOut size={18} /></button>
       </div>
       <main className="content" id="main-content" ref={main} tabIndex={-1}>
+        {logoutError && <Alert>{logoutError}</Alert>}
         {route.runId ? <RunPanel api={api} key={route.runId} runId={route.runId} back={`#/${route.page}`} />
           : route.page === "dashboard" ? <Dashboard api={api} firstName={name} onValidate={() => setModal("validate")} />
           : profile !== undefined ? <Discover api={api} profile={profile} key={profileEdit}

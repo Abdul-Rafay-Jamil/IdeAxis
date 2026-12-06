@@ -6,10 +6,13 @@ from shared.errors import DomainError
 from shared.internal_client import InternalClient
 from shared.schemas.agenticops import OperationalMetrics, RunMetrics, RunPage, TracePage
 from shared.schemas.api import (
+    BrowserSession,
     Credentials,
     IdeaList,
     IdeaVersionList,
     LoginRequest,
+    OnboardingDraft,
+    OnboardingState,
     ProfileInput,
     RegisterResponse,
     RunView,
@@ -63,6 +66,26 @@ class ProfileClient:
             "POST", "/internal/auth/authenticate", body=TokenCheck(token=token)
         )
         return UserRef.model_validate(data).user_id
+
+    def browser_session(self, token: str) -> BrowserSession:
+        return BrowserSession.model_validate(
+            self._client.call("POST", "/internal/auth/session", body=TokenCheck(token=token))
+        )
+
+    def revoke(self, token: str) -> None:
+        Ack.model_validate(
+            self._client.call("POST", "/internal/auth/revoke", body=TokenCheck(token=token))
+        )
+
+    def onboarding(self, user_id: str) -> OnboardingState:
+        return OnboardingState.model_validate(
+            self._client.call("GET", f"/internal/users/{user_id}/onboarding")
+        )
+
+    def save_onboarding(self, user_id: str, body: OnboardingDraft) -> OnboardingDraft:
+        return OnboardingDraft.model_validate(
+            self._client.call("PUT", f"/internal/users/{user_id}/onboarding", body=body)
+        )
 
     def get_profile(self, user_id: str) -> StudentProfile:
         return StudentProfile.model_validate(

@@ -4,19 +4,23 @@ import asyncio
 from collections.abc import AsyncIterator
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Header, Query, Request
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from services.gateway.container import Container
+from shared.errors import Unauthenticated
 from shared.http import ApiError, ErrorEnvelope
 from shared.run_states import is_terminal
 from shared.schemas.agenticops import OperationalMetrics, RunMetrics, RunPage, TracePage
 from shared.schemas.api import (
+    BrowserSession,
     Credentials,
     IdeaList,
     IdeaVersionList,
     LoginRequest,
+    OnboardingDraft,
+    OnboardingState,
     ProfileInput,
     RegisterResponse,
     RunView,
@@ -34,6 +38,7 @@ from shared.schemas.replay import ReplayAvailability
 from shared.schemas.runs import RunState, TraceList
 
 KEEPALIVE_SECONDS = 15.0
+SESSION_COOKIE = "__Host-ideaxis-session"
 IdempotencyKey = Annotated[
     str | None,
     Header(alias="Idempotency-Key", pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$"),
@@ -59,12 +64,27 @@ def build_router(container: Container) -> APIRouter:
         host = request.client.host if request.client else "unknown"
         limit("auth", host, settings.auth_rate_limit_per_minute)
 
+    def require_browser_request(request: Request) -> None:
+        if (
+            request.headers.get("X-IdeAxis-Client") != "browser"
+            or request.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin"
+        ):
+            raise ApiError(403, "forbidden")
+
     def current_user(
+        request: Request,
+        response: Response,
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
     ) -> str:
-        if credentials is None:
-            raise ApiError(401, "unauthenticated", {"WWW-Authenticate": "Bearer"})
-        return profile.authenticate(credentials.credentials)
+        response.headers["Cache-Control"] = "no-store"
+        if credentials is not None:
+            return profile.authenticate(credentials.credentials)
+        token = request.cookies.get(SESSION_COOKIE)
+        if token:
+            if request.method not in {"GET", "HEAD"}:
+                require_browser_request(request)
+            return profile.authenticate(token)
+        raise ApiError(401, "unauthenticated", {"WWW-Authenticate": "Bearer"})
 
     User = Annotated[str, Depends(current_user)]
 
@@ -84,6 +104,78 @@ def build_router(container: Container) -> APIRouter:
         # A second, per-account limit slows credential guessing from many addresses.
         limit("login_account", body.email, settings.login_rate_limit_per_minute)
         return profile.login(body)
+
+    def start_session(
+        request: Request, response: Response, email: str, token: TokenResponse
+    ) -> BrowserSession:
+        previous = request.cookies.get(SESSION_COOKIE)
+        if previous:
+            profile.revoke(previous)
+        response.headers["Cache-Control"] = "no-store"
+        response.set_cookie(
+            SESSION_COOKIE,
+            token.access_token,
+            max_age=token.expires_in,
+            secure=True,
+            httponly=True,
+            samesite="strict",
+        )
+        return BrowserSession(email=email, expires_in=token.expires_in)
+
+    @router.post(
+        "/auth/session",
+        response_model=BrowserSession,
+        dependencies=[Depends(require_browser_request), Depends(limit_by_client)],
+    )
+    def sign_in(request: Request, response: Response, body: LoginRequest) -> BrowserSession:
+        return start_session(request, response, body.email, login(body))
+
+    @router.post(
+        "/auth/session/register",
+        status_code=201,
+        response_model=BrowserSession,
+        dependencies=[Depends(require_browser_request), Depends(limit_by_client)],
+    )
+    def sign_up(request: Request, response: Response, body: Credentials) -> BrowserSession:
+        created = profile.register(body)
+        return start_session(
+            request,
+            response,
+            created.email,
+            profile.login(LoginRequest(email=created.email, password=body.password)),
+        )
+
+    @router.get("/auth/session", response_model=BrowserSession | None)
+    def session_info(request: Request, response: Response) -> BrowserSession | None:
+        response.headers["Cache-Control"] = "no-store"
+        token = request.cookies.get(SESSION_COOKIE)
+        if token is None:
+            return None
+        try:
+            return profile.browser_session(token)
+        except Unauthenticated:
+            response.delete_cookie(SESSION_COOKIE, secure=True, httponly=True, samesite="strict")
+            return None
+
+    @router.delete(
+        "/auth/session", status_code=204, dependencies=[Depends(require_browser_request)]
+    )
+    def sign_out(request: Request) -> Response:
+        token = request.cookies.get(SESSION_COOKIE)
+        if token:
+            profile.revoke(token)
+        response = Response(status_code=204, headers={"Cache-Control": "no-store"})
+        response.delete_cookie(SESSION_COOKIE, secure=True, httponly=True, samesite="strict")
+        return response
+
+    @router.get("/onboarding", response_model=OnboardingState)
+    def onboarding(response: Response, user_id: User) -> OnboardingState:
+        response.headers["Cache-Control"] = "no-store"
+        return profile.onboarding(user_id)
+
+    @router.put("/onboarding", response_model=OnboardingDraft)
+    def save_onboarding(body: OnboardingDraft, user_id: User) -> OnboardingDraft:
+        return profile.save_onboarding(user_id, body)
 
     @router.get("/profile", response_model=StudentProfile)
     def get_profile(user_id: User) -> StudentProfile:

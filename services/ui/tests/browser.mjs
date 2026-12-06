@@ -22,10 +22,15 @@ page.on("console", (message) => {
 
 try {
   await page.goto(process.env.IDEAXIS_UI_URL || "http://127.0.0.1:18730");
-  await page.getByRole("button", { name: "New to IdeAxis? Create an account" }).click();
+  await page.getByRole("link", { name: "Create an account" }).click();
   await page.getByLabel("Email").fill(`maya.${randomUUID().slice(0, 8)}@example.test`);
-  await page.getByLabel(/^Password/).fill(`Fixture-pass-${randomUUID()}`);
+  const password = `Fixture-pass-${randomUUID()}`;
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByLabel("Confirm password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Create account", exact: true }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "Save profile" }).click();
+  await page.getByRole("button", { name: "Go to Dashboard" }).click();
   await page.getByRole("heading", { name: "Welcome back, Maya." }).waitFor();
   await page.getByRole("heading", { name: "No evaluations yet" }).waitFor();
 
@@ -87,7 +92,7 @@ try {
   assert.equal(await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches), true);
   assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
   await page.getByRole("button", { name: "Sign out" }).click();
-  await page.getByRole("heading", { name: "Sign in to IdeAxis" }).waitFor();
+  await page.getByRole("heading", { name: "Welcome back", exact: true }).waitFor();
   assert.deepEqual(errors, []);
   console.log("Browser checks passed: account setup, history, keyboard focus, real Discover approval and completion, four viewport widths, and no unexpected console errors.");
 } finally {

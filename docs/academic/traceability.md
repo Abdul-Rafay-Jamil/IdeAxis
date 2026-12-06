@@ -79,6 +79,8 @@
 
 ## Batch 8 frontend coverage
 
+U1 browser registration, sign-in, logout and profile setup use the existing M1 and M2 stack. PostgreSQL stores the account, completed setup draft, profile and token revocations. Redis still backs shared rate limits. Discover consumes the completed profile. See the [UI guide](../../services/ui/README.md) for verification and deployment prerequisites.
+
 | Requirement | Coverage |
 | --- | --- |
 | M1 account, profile and evaluation access | Public gateway account endpoints, memory-only session, editable saved profile and owned recent evaluations. |

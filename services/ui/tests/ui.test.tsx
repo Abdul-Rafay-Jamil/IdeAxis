@@ -88,13 +88,13 @@ it("uses a same-origin API and discards the session on unauthorized requests", a
   const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { code: "unauthenticated" } }), { status: 401 }));
   vi.stubGlobal("fetch", fetch);
   const expire = vi.fn();
-  const service = client({ email: "maya@example.test", token: "fixture-token", expiresAt: 1000 }, expire);
+  const service = client(expire);
   await expect(service.profile()).rejects.toThrow("session has expired");
   const [url, options] = fetch.mock.calls[0];
   expect(url).toBe("/api/profile");
-  expect(options.headers.get("Authorization")).toBe("Bearer fixture-token");
+  expect(options.headers.has("Authorization")).toBe(false);
   expect(options.redirect).toBe("error");
-  expect(options.credentials).toBe("omit");
+  expect(options.credentials).toBe("same-origin");
   expect(expire).toHaveBeenCalledOnce();
 });
 

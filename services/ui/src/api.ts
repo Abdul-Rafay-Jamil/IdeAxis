@@ -33,7 +33,9 @@ export interface Run {
   discovery?: { outcome: "ranked" | "insufficient_evidence" | "all_defeated" | "no_ideas" } | null;
 }
 export type Accepted = { run_id: string; status: Status };
-export interface Session { token: string; email: string; expiresAt: number }
+export interface Session { email: string; expiresAt: number }
+export type Draft = Pick<Preferences, "skills" | "interests">;
+export interface OnboardingState { profile_complete: boolean; draft: Draft | null }
 
 export const goalLabels: Record<Goal, string> = {
   startup: "Startup", portfolio: "Portfolio", course_project: "Course project",
@@ -81,18 +83,18 @@ export function errorMessage(error: unknown): string {
   return error instanceof ApiError ? error.message : "Unable to reach IdeAxis. Check your connection and try again.";
 }
 
-type Options = { method?: "GET" | "POST" | "PUT"; data?: unknown; signal?: AbortSignal; key?: string };
+type Options = { method?: "GET" | "POST" | "PUT" | "DELETE"; data?: unknown; signal?: AbortSignal; key?: string };
 
-function requestFactory(token?: string, onExpired?: () => void) {
+function requestFactory(onExpired?: () => void) {
   return async function request<T>(path: string, options: Options = {}): Promise<T> {
     const headers = new Headers({ Accept: "application/json" });
-    if (token) headers.set("Authorization", `Bearer ${token}`);
+    if (options.method && options.method !== "GET") headers.set("X-IdeAxis-Client", "browser");
     if (options.data !== undefined) headers.set("Content-Type", "application/json");
     if (options.key) headers.set("Idempotency-Key", options.key);
     const response = await fetch(`/api${path}`, {
       method: options.method ?? "GET", headers,
       body: options.data === undefined ? undefined : JSON.stringify(options.data),
-      signal: options.signal, cache: "no-store", redirect: "error", credentials: "omit",
+      signal: options.signal, cache: "no-store", redirect: "error", credentials: "same-origin",
     });
     if (!response.ok) {
       if (response.status === 401) onExpired?.();
@@ -100,21 +102,42 @@ function requestFactory(token?: string, onExpired?: () => void) {
       const code: unknown = body?.error?.code;
       throw new ApiError(response.status, typeof code === "string" ? code : "request_failed");
     }
-    return await response.json() as T;
+    return (response.status === 204 ? undefined : await response.json()) as T;
   };
+}
+
+type SessionResponse = { email: string; expires_in: number };
+function readSession(result: SessionResponse): Session {
+  return { email: result.email, expiresAt: Date.now() + result.expires_in * 1000 };
+}
+
+export async function restoreSession(signal: AbortSignal): Promise<Session | null> {
+  const result = await requestFactory()<SessionResponse | null>("/auth/session", { signal });
+  return result ? readSession(result) : null;
 }
 
 export async function signIn(email: string, password: string, register: boolean): Promise<Session> {
   if (!window.isSecureContext) throw new ApiError(0, "insecure_origin");
   const request = requestFactory();
   const data = { email, password };
-  if (register) await request("/auth/register", { method: "POST", data });
-  const result = await request<{ access_token: string; expires_in: number }>("/auth/login", { method: "POST", data });
-  return { email, token: result.access_token, expiresAt: Date.now() + result.expires_in * 1000 };
+  const path = register ? "/auth/session/register" : "/auth/session";
+  return readSession(await request<SessionResponse>(path, { method: "POST", data }));
 }
 
-export function client(session: Session, onExpired: () => void) {
-  const request = requestFactory(session.token, onExpired);
+export function signOut(): Promise<void> {
+  return requestFactory()<void>("/auth/session", { method: "DELETE" });
+}
+
+export function onboarding(signal: AbortSignal): Promise<OnboardingState> {
+  return requestFactory()<OnboardingState>("/onboarding", { signal });
+}
+
+export function saveDraft(data: Draft): Promise<Draft> {
+  return requestFactory()<Draft>("/onboarding", { method: "PUT", data });
+}
+
+export function client(onExpired: () => void) {
+  const request = requestFactory(onExpired);
   return {
     profile: (signal?: AbortSignal) => request<Profile>("/profile", { signal }),
     saveProfile: (data: Preferences) => request<Profile>("/profile", { method: "PUT", data }),

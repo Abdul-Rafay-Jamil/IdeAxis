@@ -15,10 +15,13 @@ from shared.internal import require_internal_token
 from shared.run_states import TERMINAL_STATES
 from shared.schemas.agenticops import OperationalMetrics, RunMetrics, RunPage, TracePage
 from shared.schemas.api import (
+    BrowserSession,
     Credentials,
     IdeaList,
     IdeaVersionList,
     LoginRequest,
+    OnboardingDraft,
+    OnboardingState,
     ProfileInput,
     RegisterResponse,
     RunView,
@@ -100,6 +103,26 @@ def build_router(container: ProfileContainer) -> APIRouter:
     @router.post("/auth/authenticate", response_model=UserRef)
     def authenticate(body: TokenCheck) -> UserRef:
         return UserRef(user_id=container.accounts.authenticate(body.token))
+
+    @router.post("/auth/session", response_model=BrowserSession)
+    def browser_session(body: TokenCheck) -> BrowserSession:
+        return container.accounts.browser_session(body.token)
+
+    @router.post("/auth/revoke", response_model=Ack)
+    def revoke(body: TokenCheck) -> Ack:
+        container.accounts.revoke(body.token)
+        return Ack(ok=True)
+
+    @router.get("/users/{user_id}/onboarding", response_model=OnboardingState)
+    def onboarding(user_id: Identifier) -> OnboardingState:
+        draft = container.drafts.draft(user_id)
+        return OnboardingState(
+            profile_complete=container.drafts.get(user_id) is not None, draft=draft
+        )
+
+    @router.put("/users/{user_id}/onboarding", response_model=OnboardingDraft)
+    def save_onboarding(user_id: Identifier, body: OnboardingDraft) -> OnboardingDraft:
+        return container.drafts.save_draft(user_id, body)
 
     # --- user-scoped resources (the user id comes from M1's authenticated session) ---
     @router.get("/users/{user_id}/profile", response_model=StudentProfile)

@@ -1,5 +1,47 @@
 # Progress
 
+## Batch 8 · History, Compare, Settings and AgenticOps · 2026-12-06
+
+- Added the last four workspace pages with owned, persisted evaluation history, versioned comparison, authenticated profile editing and operational data from the merged AgenticOps APIs.
+- History filters apply to the current run page. Replay execution stays offline. Hosted-only fallback and injection counters have no supported projection. Operator reports remain gated by M2.
+- Passed 19 Vitest tests, ESLint, strict TypeScript, production build, 60 focused Python fixture tests and local Edge checks for the workspace, auth, What-if and claim challenge. Hosted deployment remains unverified.
+- See the [final frontend handoff](handoff/batch-8-final-ui.md) for verification and integration.
+
+## Batch 8 · Live Analysis and Results & Verdict · 2026-12-06
+
+- Added an animated, workflow-specific agent view backed by authorized progress events and trace outcomes. Reconnect resumes after the last received event. One bounded telemetry endpoint returns trace pages, measured usage and budget reservations.
+- Added ranked Discover results and a versioned verdict view with the stored M11 scores, gates, evidence and M12 findings. Source titles are retained on new KB evidence.
+- Exposed owner-checked What-if through M3 and M11. Projection remains read-only. Editing and evaluating an improved version uses the existing Validate endpoint. The Challenge form uses M12 and links the revised and original verdicts.
+- Real-time verification uses native fixture services. Missing event, usage, historical source title or reservation data is shown as unavailable. In-run clarification answers still lack a backend route.
+- Edge verified all four verdict states, sequence reconnection and refresh, an M11 projection saved as a separately evaluated version, and Discover and M12 approval/review paths. The PostgreSQL/Redis suite passed four tests. Native tests confirmed selective rescoring and retained history after an evidence withdrawal.
+
+## Batch 8 · Discover and Validate workspaces · 2026-12-06
+
+- Rebuilt Discover around saved preferences, selectable interest categories, an exact niche filter, and the supported idea count. Niche IDs from completed runs are available in the existing result view.
+- Replaced the quick Validate dialog with a dedicated page. It submits title and idea text, shows the six fixed dimensions, and asks brief pre-submission questions for sparse descriptions.
+- Connected the existing run view to the owner-scoped Validate budget approval and Discover approval contracts. It can approve, decline or resume persisted runs. Answering a paused run requires a future gateway contract.
+- Verified 11 UI tests, 7 focused backend tests, lint, types, and the production build. Edge exercised general and niche Discover, Validate clarification and approval, persisted History, guest rejection, and responsive layouts through the native fixture gateway. Live models and hosted deployment remain unverified.
+
+## Batch 8 · Orbital Dashboard · 2026-12-06
+
+- Replaced Dashboard cards with a responsive orbital workspace. The three open sections use owned ideas, M1 progress events and saved profile data.
+- Connected History, idea details and a read-only comparison of stored dimension scores. The browser uses the existing session and M1 ownership checks. The Dashboard displays workflow states and event messages without estimating progress.
+- Added an optional idea update timestamp to the versioned list contract. Older responses can fall back to the recorded creation date. No database migration is needed.
+- Verified 8 UI tests, 4 focused backend tests, lint and type checks, and an Edge run through the native fixture gateway. Edge exercised history, comparison, a Discover approval, fault recovery and responsive layouts. Hosted deployment remains unverified.
+
+## Batch 8 · Browser authentication and guided onboarding · 2026-12-06
+
+- Added dedicated Login and Sign-up screens and a profile setup flow. The existing M2 account and versioned profile are authoritative. A saved setup draft resumes after refresh.
+- Added a same-origin browser session transport in M1 and durable token revocation in M2. The bearer API remains compatible. Apply migration `0007` before rolling out the updated services.
+- Added browser, API and PostgreSQL/Redis tests and a process-restart smoke command. See the [UI guide](../services/ui/README.md).
+- Verified 49 native API and migration tests, 4 PostgreSQL 16.9 / Redis 7.4 integration tests, and 6 UI tests. Edge verified sign-up, refresh recovery, login validation, profile edits and logout against the local PostgreSQL/Redis stack. The native smoke also verified persistence and revocation across two M1/M2 process restarts. Hosted HTTPS rollout remains unverified.
+
+## Batch 8 · Dashboard and Discover · 2026-12-06
+
+- Added the React workspace, responsive navigation and shared UI components. Dashboard reads owned evaluations. Discover uses saved profile preferences and connects to M1 submission, approval and run status.
+- Added component tests, a native fixture serving mode and a real-browser check. See the [local startup and verification guide](../services/ui/README.md).
+- Hosted UI integration and the remaining frontend pages are pending.
+
 ## Batch 1 · Foundation · 2026-11-29
 
 - Reviewed all 14 pages of the local briefs, including diagrams. Mapped all user capabilities, modules, evaluation minimums and submission items in the [traceability matrix](academic/traceability.md).

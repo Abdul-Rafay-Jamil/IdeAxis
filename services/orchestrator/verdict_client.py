@@ -5,7 +5,7 @@ from pydantic import ValidationError
 
 from services.orchestrator.ports import TransientError, VerdictRejected
 from shared.schemas.verdict import Verdict, VerdictRequest
-from shared.schemas.verdict_analysis import ChallengeRequest, ChallengeResult
+from shared.schemas.verdict_analysis import ChallengeRequest, ChallengeResult, WhatIfResult
 
 
 class HttpVerdictClient:
@@ -53,3 +53,11 @@ class HttpVerdictClient:
             return (await self._client.get("/ready")).status_code == 200
         except httpx2.HTTPError:
             return False
+
+    async def what_if(self, request: VerdictRequest) -> WhatIfResult:
+        try:
+            response = await self._client.post("/whatif", json=request.model_dump(mode="json"))
+            response.raise_for_status()
+            return WhatIfResult.model_validate_json(response.content)
+        except (httpx2.HTTPError, ValidationError) as exc:
+            raise TransientError("what-if service unavailable") from exc

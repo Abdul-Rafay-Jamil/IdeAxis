@@ -16,7 +16,7 @@ from shared.schemas.common import (
 )
 from shared.schemas.critic import ReviewResponse
 from shared.schemas.discovery import DiscoveryResult
-from shared.schemas.ideas import Compute, Goal, Idea, IdeaVersion
+from shared.schemas.ideas import Compute, EvidenceItem, Goal, Idea, IdeaVersion
 from shared.schemas.runs import RunState, RunStatus
 from shared.schemas.verdict import Decision, Verdict
 
@@ -52,6 +52,21 @@ class TokenResponse(V1Contract):
     access_token: str
     token_type: Literal["bearer"] = "bearer"
     expires_in: PositiveInt
+
+
+class BrowserSession(V1Contract):
+    email: Email
+    expires_in: PositiveInt
+
+
+class OnboardingDraft(Contract):
+    skills: Annotated[list[ShortText], Field(max_length=50)]
+    interests: Annotated[list[ShortText], Field(max_length=50)]
+
+
+class OnboardingState(V1Contract):
+    profile_complete: bool
+    draft: OnboardingDraft | None
 
 
 class ProfileInput(Contract):
@@ -99,6 +114,7 @@ class IdeaSummary(Contract):
     idea: Idea
     latest_version: PositiveInt
     created_at: AwareDatetime
+    updated_at: AwareDatetime | None = None
     latest_decision: Decision | None = None
 
 
@@ -116,3 +132,13 @@ class IdeaVersionView(Contract):
 class IdeaVersionList(V1Contract):
     idea: Idea
     versions: list[IdeaVersionView]
+
+
+class EvaluationDetail(V1Contract):
+    idea: Idea
+    version: IdeaVersion
+    verdict: Verdict
+    evidence: list[EvidenceItem] = []
+    withdrawn_evidence: list[EvidenceItem] = []
+    reviews: list[ReviewResponse] = []
+    challenge_available: bool = False

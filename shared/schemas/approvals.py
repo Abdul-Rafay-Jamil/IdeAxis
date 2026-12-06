@@ -67,6 +67,11 @@ class ApprovalRead(V1Contract):
     approval: ApprovalView | None = None
 
 
+class BudgetRead(V1Contract):
+    limits: UnitsBudget
+    reserved: UnitsBudget
+
+
 class ApprovalDecision(Contract):
     decision: Literal["approve", "decline"]
 

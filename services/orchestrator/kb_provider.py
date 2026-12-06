@@ -85,6 +85,7 @@ class M6EvidenceProvider:
                 evidence_id=hit.evidence_id,
                 card_id=hit.card_id,
                 quote=hit.quote,
+                source_title=hit.title,
                 source=hit.source,
                 url=hit.url,
                 retrieved_at=response.retrieved_at,

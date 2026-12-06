@@ -93,6 +93,7 @@ class EvidenceItem(V1Contract):
     evidence_id: CitationId
     card_id: Identifier
     quote: Text
+    source_title: Text | None = None
     source: Identifier
     url: HttpUrl
     retrieved_at: AwareDatetime

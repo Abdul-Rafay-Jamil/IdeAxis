@@ -177,6 +177,52 @@ def test_observable_cache_counts_hits_misses_and_survives_failures() -> None:
     assert broken.stats.errors == 2
 
 
+class StubPipeline:
+    """A transactional pipeline over ``StubRedis``: queued ops, one failure point at execute."""
+
+    def __init__(self, stub: "StubRedis") -> None:
+        self._stub = stub
+        self._incrs: list[str] = []
+        self._expires: list[tuple[str, int, bool]] = []
+        self._order: list[str] = []  # "incr" or "expire", in call order, for execute's results
+
+    def __enter__(self) -> "StubPipeline":
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        return None
+
+    def incr(self, key: str) -> "StubPipeline":
+        self._incrs.append(key)
+        self._order.append("incr")
+        return self
+
+    def expire(self, key: str, seconds: int, nx: bool = False) -> "StubPipeline":
+        self._expires.append((key, seconds, nx))
+        self._order.append("expire")
+        return self
+
+    def execute(self) -> list[int]:
+        self._stub._check()  # a failed connection fails the whole transaction, nothing applied
+        incrs = iter(self._incrs)
+        expires = iter(self._expires)
+        results: list[int] = []
+        for kind in self._order:
+            if kind == "incr":
+                key = next(incrs)
+                self._stub.data[key] = str(int(self._stub.data.get(key, "0")) + 1)
+                results.append(int(self._stub.data[key]))
+            else:
+                key, seconds, nx = next(expires)
+                if nx and key in self._stub.ttl:
+                    results.append(0)  # NX: a key with a TTL already set keeps its window
+                else:
+                    self._stub.ttl[key] = seconds
+                    results.append(1)
+        self._incrs, self._expires, self._order = [], [], []
+        return results
+
+
 class StubRedis:
     """Implements the redis-py calls used by the adapter."""
 
@@ -206,6 +252,9 @@ class StubRedis:
 
     def expire(self, key: str, seconds: int) -> None:
         self.ttl[key] = seconds
+
+    def pipeline(self, transaction: bool = True) -> StubPipeline:
+        return StubPipeline(self)
 
     def ping(self) -> bool:
         self._check()
@@ -445,6 +494,7 @@ def test_schema_has_the_expected_tables(sessions: sessionmaker[Session]) -> None
     engine = sessions.kw["bind"]
     assert set(inspect(engine).get_table_names()) == {
         "users",
+        "revoked_tokens",
         "profiles",
         "ideas",
         "idea_versions",

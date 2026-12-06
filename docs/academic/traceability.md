@@ -77,6 +77,14 @@
 | G §8.1 | Every PR runs lint/types, unit, UI component and retrieval gate plus Docker build/scan and Kubernetes validation. Required on main. | Partial · all seven current jobs passed on merged PR #4, including datastore integration. Batch 3A preserves the job names and makes the integration step propagate pytest failures. Batch 3C (pending hosted run): pgvector integration service, three more image build/scan/offline-smoke jobs, overlay validation. Batch 4B.1 adds a fail-closed llama.cpp scan job (syntax validated locally; hosted run pending). UI and final retrieval gates are pending. |
 | G §8.2, §9 | Jenkins checkout/build/tag/push/deploy/smoke and nightly baseline eval, failures block promotion. Namespace, ingress, HPA, deployments/services, Postgres/vector PVC and Redis, CronJobs, eval/import Jobs, ConfigMaps/Secrets, probes, non-root, measured resources, traces/dashboard, rollout undo, allow M5-only egress with DNS/service rules. | Partial · namespace, four app Deployments, datastore readiness, PostgreSQL PVC, migration Job, private Secrets, probes, resources and scoped Calico traffic verified for the mock Validate stack. External app egress denied on the tested path. Batch 4A verified Jenkins fixture paths. Batch 4B.1 validates three overlays offline and adds real-profile migration sequencing, checksum-verified private inputs, M5-only egress policy checks and rollback tests. Live Calico enforcement for the real profiles, ingress/HPA, final evaluation jobs and live delivery/recovery remain pending. |
 
+## Batch 8 frontend coverage
+
+| Requirement | Coverage |
+| --- | --- |
+| M1 account, profile and evaluation access | Public gateway account endpoints, memory-only session, editable saved profile and owned recent evaluations. |
+| Discover request and workflow feedback | Saved interests, objective and resources through M1 profile. Supported niche and idea count through Discover. Run polling covers approval, completion, insufficient evidence and failures. |
+| Responsive UI and evaluation evidence | Dashboard and Discover have local component and browser checks. Hosted UI checks, deployment and the remaining evaluation views are pending. |
+
 ## Submission through GCR
 
 | P §6 item | Required evidence | Batch 1 |

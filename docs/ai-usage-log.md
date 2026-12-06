@@ -40,4 +40,6 @@
 
 | 2026-12-05 | Codex | Batch 6A.5 added an M2 reservation ledger, bounded owner approvals, checkpoint recovery, M10 local token admission and behavior cases. | Rafay defined scope and safety constraints. Live PostgreSQL and native inference await review. | Preserve budget decisions across restarts and fail closed after ambiguous dispatch. |
 
+| 2026-12-06 | Codex | Batch 8 added the Dashboard and Discover UI, public gateway client, local fixture serving, and UI and Edge checks. | The developer set the page scope, visual direction and isolation constraints. Human review is pending. | Establish the workspace design system and verify the real gateway flow locally. |
+
 For each subsequent change, record the issue or PR, what the tool generated, what the developer verified or changed, and why. Keep private prompts and secrets out of the log.

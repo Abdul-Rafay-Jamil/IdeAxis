@@ -1,5 +1,11 @@
 # Progress
 
+## Batch 8 · Dashboard and Discover · 2026-12-06
+
+- Added the React workspace, responsive navigation and shared UI components. Dashboard reads owned evaluations. Discover uses saved profile preferences and connects to M1 submission, approval and run status.
+- Added component tests, a native fixture serving mode and a real-browser check. See the [local startup and verification guide](../services/ui/README.md).
+- Hosted UI integration and the remaining frontend pages are pending.
+
 ## Batch 1 · Foundation · 2026-11-29
 
 - Reviewed all 14 pages of the local briefs, including diagrams. Mapped all user capabilities, modules, evaluation minimums and submission items in the [traceability matrix](academic/traceability.md).

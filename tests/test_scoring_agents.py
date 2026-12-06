@@ -341,6 +341,13 @@ def test_validate_run_uses_m9_agents_and_is_labelled_by_the_scorer_that_ran(
     traces = harness.runs.traces(run["run_id"])
     calls = [t for t in traces if t.kind.value == "llm_call"]
     assert len(calls) == 4 and all("model call(s)" in (t.output or "") for t in calls)
+    scored = [t for t in calls if t.model_calls]
+    assert scored and all(t.module == "m9" and t.prompt_version == "m10-prompt@v2" for t in scored)
+    assert all(t.models and t.rubrics_version == "rubrics@v2" for t in scored)
+    assert all(t.fallback_count == 0 for t in scored)
+    assert any(t.evidence_ids and t.rubric_versions for t in scored)
+    retrieval = next(t for t in traces if t.module == "m6")
+    assert retrieval.model and retrieval.evidence_ids and retrieval.pages == 0
 
 
 def test_a_failing_model_fails_the_run_instead_of_substituting_mock_scores(
@@ -364,6 +371,15 @@ def test_a_failing_model_fails_the_run_instead_of_substituting_mock_scores(
     assert run["status"] == "failed" and run["error"] == "scorer_unavailable"
     assert run["verdict"] is None
     assert isinstance(ProviderError("x"), Exception)
+    trace = harness.client.get(f"/runs/{run['run_id']}/trace", headers=headers).json()["items"]
+    model_attempts = [step for step in trace if step["module"] == "m10"]
+    assert model_attempts and all(step["outcome"] == "failed" for step in model_attempts)
+    assert all(step["tokens_in"] is None for step in model_attempts)
+    metrics = harness.client.get(f"/runs/{run['run_id']}/metrics", headers=headers).json()[
+        "metrics"
+    ]
+    assert metrics["usage"]["model_calls"]["total"] == len(model_attempts)
+    assert metrics["usage"]["tokens_in"]["total"] is None
 
 
 class _AlwaysDown:

@@ -43,5 +43,9 @@
 !migrations/versions/
 !migrations/versions/*.py
 !alembic.ini
+!eval/
+!eval/retrieval/
+!eval/retrieval/queries.human.yaml
+!eval/retrieval/FREEZE.md
 docs/requirements/Project.pdf
 docs/requirements/Project_Guide.pdf

@@ -53,6 +53,8 @@ build/
 *.sqlite
 *.sqlite-journal
 
+*.replay.json
+
 # M10t private training artifacts (third-party excerpts, raw teacher output, weights)
 attempts.jsonl
 results.jsonl

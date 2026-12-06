@@ -2,7 +2,6 @@
 
 import asyncio
 import logging
-import time
 from collections.abc import Awaitable, Callable
 from typing import Protocol
 from uuid import NAMESPACE_URL, uuid5
@@ -31,7 +30,14 @@ from shared.schemas.ideation import (
     Rebuttal,
 )
 from shared.schemas.internal import FinishDiscovery, RunRecord
-from shared.schemas.runs import ProgressKind, RankedIdea, RunState, TraceKind, Workflow
+from shared.schemas.runs import (
+    ProgressKind,
+    RankedIdea,
+    RunState,
+    TraceKind,
+    TraceOutcome,
+    Workflow,
+)
 from shared.schemas.verdict import Decision
 
 logger = logging.getLogger(__name__)
@@ -105,9 +111,7 @@ class DiscoverWorkflow:
     async def execute(self, run: RunRecord) -> None:
         if run.status != RunState.QUEUED:
             return
-        if not await asyncio.to_thread(
-            self.store.transition, run.id, RunState.RUNNING, "Discovery started."
-        ):
+        if not (await self.validation.claim(run.id)).started:
             return
         try:
             async with asyncio.timeout(self.deadline):
@@ -149,32 +153,33 @@ class DiscoverWorkflow:
         self, recorder: RunRecorder, name: str, action: Callable[[], Awaitable[T]]
     ) -> T:
         await recorder.event(ProgressKind.TOOL, f"{name} started.", tool=name)
-        started = time.perf_counter()
-        retries = 0
+        timing = recorder.start()
 
         async def retry(attempt: int, _: Exception) -> None:
-            nonlocal retries
-            retries = attempt
             await recorder.event(
                 ProgressKind.STATUS, f"{name} retry after attempt {attempt}.", tool=name
             )
 
         try:
-            result, retries = await call_bounded(
+            result, _ = await call_bounded(
                 action,
                 self.retry,
                 retry_on=(TransientError,),
                 on_retry=retry,
+                on_attempt=timing.attempts.append,
             )
         except (TransientError, TimeoutError, WorkflowFailure) as exc:
             code = exc.code if isinstance(exc, WorkflowFailure) else f"{name}_unavailable"
             await recorder.trace(
                 name,
                 TraceKind.TOOL_CALL,
+                name,
                 tool=name,
-                latency_ms=round((time.perf_counter() - started) * 1000),
+                timing=timing,
+                outcome=TraceOutcome.TIMED_OUT
+                if isinstance(exc, TimeoutError)
+                else TraceOutcome.FAILED,
                 error=code,
-                retries=retries,
             )
             if isinstance(exc, WorkflowFailure):
                 raise
@@ -182,9 +187,9 @@ class DiscoverWorkflow:
         await recorder.trace(
             name,
             TraceKind.TOOL_CALL,
+            name,
             tool=name,
-            retries=retries,
-            latency_ms=round((time.perf_counter() - started) * 1000),
+            timing=timing,
         )
         return result
 

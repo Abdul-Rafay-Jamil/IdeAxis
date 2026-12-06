@@ -10,9 +10,10 @@ import asyncio
 import logging
 import time
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from services.model.prompt import PROMPT_VERSION, PROMPT_VERSION_V3, json_schema, render
-from services.model.providers import Generation, Provider, ProviderError
+from services.model.providers import Generation, LlamaCppProvider, Provider, ProviderError
 from shared.inference_checks import check_judgment, parse_output, strip_unrequested
 from shared.schemas.inference import (
     Attempt,
@@ -21,6 +22,7 @@ from shared.schemas.inference import (
     ModelScoreResponse,
     Usage,
 )
+from shared.schemas.runs import DownstreamAttempt, TraceModule, TraceOutcome
 
 logger = logging.getLogger("ideaxis.model")
 
@@ -33,11 +35,17 @@ class Busy(Exception):
     """The bounded queue is full or the wait for a slot timed out. Safe to retry later."""
 
 
-class Unavailable(Exception):
+class ModelFailure(Exception):
+    def __init__(self, message: str, attempts: list[Attempt] | None = None) -> None:
+        super().__init__(message)
+        self.attempts = [a.telemetry for a in attempts or [] if a.telemetry is not None]
+
+
+class Unavailable(ModelFailure):
     """No provider produced output (runtime down or timing out), and no fallback applied."""
 
 
-class OutputInvalid(Exception):
+class OutputInvalid(ModelFailure):
     """Every permitted attempt produced output that failed the deterministic checks."""
 
 
@@ -76,6 +84,16 @@ class ScoringService:
 
     async def score(self, request: ModelScoreRequest) -> ModelScoreResponse:
         self.stats["requests"] += 1
+        if (
+            request.completion_tokens_per_attempt is not None
+            or request.input_tokens_per_attempt is not None
+        ) and self._primary.identity.kind == "hosted":
+            raise Unavailable("unbounded_hosted_cost")
+        if request.input_tokens_per_attempt is not None and (
+            self._primary.identity.kind != "fixture"
+            and not isinstance(self._primary, LlamaCppProvider)
+        ):
+            raise Unavailable("unbounded_input_tokens")
         messages = render(request, self._prompt_version)
         if sum(len(m["content"]) for m in messages) > self._limits.max_input_chars:
             raise InputTooLarge
@@ -120,19 +138,24 @@ class ScoringService:
                     self._fallback, request, messages, schema, attempts
                 )
             except ProviderError as exc:
-                raise Unavailable(exc.code) from exc
+                raise Unavailable(exc.code, attempts) from exc
             usage = _add(usage, generation)
             if judgment is not None:
                 return self._response(
                     judgment, self._fallback, usage, started, attempts, fallback_reason=reason
                 )
         if unavailable is not None and not any(a.valid is False and not a.error for a in attempts):
-            raise Unavailable(unavailable.code)
+            raise Unavailable(unavailable.code, attempts)
         self.stats["invalid"] += 1
-        raise OutputInvalid(reason)
+        raise OutputInvalid(reason, attempts)
 
     def _may_fall_back(self, request: ModelScoreRequest, unavailable: ProviderError | None) -> bool:
-        if self._fallback is None or not request.allow_fallback:
+        if (
+            self._fallback is None
+            or not request.allow_fallback
+            or request.completion_tokens_per_attempt is not None
+            or request.input_tokens_per_attempt is not None
+        ):
             return False
         return unavailable is None or self._fallback_on_unavailable
 
@@ -145,18 +168,67 @@ class ScoringService:
         attempts: list[Attempt],
     ) -> tuple[ModelJudgment | None, Generation]:
         started = time.perf_counter()
+        began = datetime.now(UTC)
         identity = provider.identity
+        fallback_used = provider is self._fallback
+
+        def telemetry(
+            outcome: TraceOutcome, generation: Generation | None = None
+        ) -> DownstreamAttempt:
+            known_tokens = generation is not None and generation.tokens_reported
+            return DownstreamAttempt(
+                module=TraceModule.MODEL,
+                operation="generate_score",
+                started_at=began,
+                finished_at=max(began, datetime.now(UTC)),
+                latency_ms=_ms(started),
+                outcome=outcome,
+                model=provider.identity.tag,
+                fallback_used=fallback_used,
+                tokens_in=generation.tokens_in if generation and known_tokens else None,
+                tokens_out=generation.tokens_out if generation and known_tokens else None,
+                cost_usd=generation.cost_usd
+                if generation
+                else (None if identity.kind == "hosted" else 0.0),
+            )
+
         try:
             async with asyncio.timeout(self._limits.generation_timeout_seconds):
                 generation = await provider.generate(
-                    request, messages, dict(schema), self._limits.max_output_tokens
+                    request,
+                    messages,
+                    dict(schema),
+                    min(
+                        self._limits.max_output_tokens,
+                        request.completion_tokens_per_attempt or self._limits.max_output_tokens,
+                    ),
                 )
         except TimeoutError as exc:
-            attempts.append(_failed(provider, started, "generation_timeout"))
+            attempts.append(
+                _failed(provider, "generation_timeout", telemetry(TraceOutcome.TIMED_OUT))
+            )
             raise ProviderError("generation_timeout") from exc
         except ProviderError as exc:
-            attempts.append(_failed(provider, started, exc.code))
+            outcome = (
+                TraceOutcome.TIMED_OUT
+                if exc.code in {"runtime_timeout", "hosted_timeout"}
+                else TraceOutcome.FAILED
+            )
+            attempts.append(_failed(provider, exc.code, telemetry(outcome)))
             raise
+        if request.input_tokens_per_attempt is not None and (
+            not generation.tokens_reported
+            or generation.tokens_in > request.input_tokens_per_attempt
+            or generation.tokens_out
+            > min(
+                self._limits.max_output_tokens,
+                request.completion_tokens_per_attempt or self._limits.max_output_tokens,
+            )
+            or generation.cost_usd != 0
+        ):
+            code = "runtime_budget_accounting_invalid"
+            attempts.append(_failed(provider, code, telemetry(TraceOutcome.FAILED, generation)))
+            raise ProviderError(code)
         parsed = parse_output(generation.text)
         problems = list(parsed.problems)
         judgment = parsed.judgment
@@ -172,6 +244,9 @@ class ScoringService:
                 valid=valid,
                 problems=[p[:256] for p in problems[:20]],
                 latency_ms=_ms(started),
+                telemetry=telemetry(
+                    TraceOutcome.SUCCEEDED if valid else TraceOutcome.FAILED, generation
+                ),
             )
         )
         if not valid or judgment is None:
@@ -231,13 +306,14 @@ class _Slot:
         self._service._waiting -= 1
 
 
-def _failed(provider: Provider, started: float, code: str) -> Attempt:
+def _failed(provider: Provider, code: str, telemetry: DownstreamAttempt) -> Attempt:
     return Attempt(
         kind=provider.identity.kind,
         model=provider.identity.tag,
         valid=False,
-        latency_ms=_ms(started),
+        latency_ms=telemetry.latency_ms,
         error=code,
+        telemetry=telemetry,
     )
 
 

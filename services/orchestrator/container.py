@@ -20,6 +20,7 @@ from services.orchestrator.fixtures import FixtureEvidenceProvider, fixture_agen
 from services.orchestrator.http_store import HttpRunStore, HttpScoringCache
 from services.orchestrator.kb_provider import M6EvidenceProvider
 from services.orchestrator.ports import (
+    ConfiguredApproval,
     EvidenceProvider,
     RunStore,
     ScorerIdentity,
@@ -93,6 +94,8 @@ class OrchestratorContainer:
         queued = await asyncio.to_thread(
             self.store.stale, [RunState.QUEUED], settings.stale_queued_seconds
         )
+        for run_id in await asyncio.to_thread(self.store.recover_approvals):
+            self.dispatcher.submit(run_id)
         for run in queued:
             self.dispatcher.submit(run.id)
         running = await asyncio.to_thread(
@@ -232,6 +235,20 @@ def build_orchestrator_container(
                 backoff_seconds=settings.retry_backoff_seconds,
             ),
             cache_ttl_seconds=settings.cache_ttl_seconds,
+            completion_tokens_per_attempt=settings.completion_tokens_per_attempt,
+            input_tokens_per_attempt=settings.input_tokens_per_attempt,
+            approval_max_extra_pages=settings.approval_max_extra_pages,
+            approval_ttl_seconds=settings.approval_ttl_seconds,
+        ),
+        approvals=ConfiguredApproval(settings.approval_actions),
+        budget=StepBudget(
+            max_steps=settings.max_run_steps,
+            max_calls=settings.max_run_calls,
+            max_pages=settings.max_run_pages,
+            max_tokens=settings.max_run_completion_tokens,
+            max_input_tokens=settings.max_run_input_tokens,
+            max_model_calls=settings.max_run_model_calls,
+            max_cost_usd=settings.max_run_cost_usd,
         ),
         scorer_identity=scorer_identity,
         critic=critic,
@@ -260,7 +277,15 @@ def build_orchestrator_container(
                     settings.retry_backoff_seconds,
                 ),
             ),
-            budget=StepBudget(max_steps=40, max_cost_usd=0),
+            budget=StepBudget(
+                max_steps=40,
+                max_calls=settings.max_run_calls * 4,
+                max_pages=0,
+                max_tokens=settings.max_run_completion_tokens * 4,
+                max_input_tokens=settings.max_run_input_tokens * 4,
+                max_model_calls=settings.max_run_model_calls * 4,
+                max_cost_usd=0,
+            ),
             critic=critic,
         )
         discover = DiscoverWorkflow(

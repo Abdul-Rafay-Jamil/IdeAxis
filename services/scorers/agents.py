@@ -28,6 +28,7 @@ from shared.schemas.inference import (
     ModelScoreResponse,
     ScoringUsage,
 )
+from shared.schemas.runs import DownstreamAttempt
 from shared.schemas.scoring import Abstention, ScoringRequest, ScoringResponse
 from shared.schemas.verdict import Dimension, DimensionScore
 
@@ -68,11 +69,17 @@ class RequestMismatch(Exception):
     """The request names an unknown agent, wrong dimensions or another rubric set."""
 
 
-class ModelUnavailable(Exception):
+class ModelFailure(Exception):
+    def __init__(self, message: str, attempts: list[DownstreamAttempt] | None = None) -> None:
+        super().__init__(message)
+        self.attempts = attempts or []
+
+
+class ModelUnavailable(ModelFailure):
     """M10 is busy or down. M3 may retry within its bounds."""
 
 
-class ModelOutputInvalid(Exception):
+class ModelOutputInvalid(ModelFailure):
     """M10 returned no usable judgment, or one that fails M9's own checks."""
 
 
@@ -130,13 +137,31 @@ class ScoringAgents:
         evidence = [item for item in request.evidence if not instruction_like(item.quote)]
         evidence = evidence[: self._max_evidence]
         features = compute_features(request.idea_text, request.profile, evidence)
-        outcomes = await asyncio.gather(
+        settled = await asyncio.gather(
             *(
                 self._dimension(request, spec, dimension, evidence, features)
                 for dimension in dimensions
-            )
+            ),
+            return_exceptions=True,
         )
+        outcomes = [o for o in settled if isinstance(o, _Outcome)]
         responses = [o.response for o in outcomes if o.response is not None]
+        reports = [
+            a.telemetry
+            for response in responses
+            for a in response.attempts
+            if a.telemetry is not None
+        ]
+        failures = [o for o in settled if isinstance(o, BaseException)]
+        if failures:
+            for err in failures:
+                if not isinstance(err, ModelFailure):
+                    raise err
+                reports.extend(err.attempts)
+            first = failures[0]
+            assert isinstance(first, ModelFailure)
+            raise type(first)(str(first), reports)
+        prompts = {r.prompt_version for r in responses}
         return ScoringResponse(
             agent=request.agent,
             scores=[o.score for o in outcomes if o.score is not None],
@@ -151,6 +176,9 @@ class ScoringAgents:
                 tokens_out=sum(r.usage.tokens_out for r in responses),
                 cost_usd=round(sum(r.usage.cost_usd for r in responses), 6),
                 models=sorted({r.model.tag for r in responses}),
+                attempt_reports=reports,
+                incomplete=any(a.tokens_in is None or a.cost_usd is None for a in reports),
+                prompt_version=next(iter(prompts)) if len(prompts) == 1 else None,
             ),
         )
 
@@ -188,7 +216,14 @@ class ScoringAgents:
                 for item in evidence
             ],
             extras=list(extras),
-            allow_fallback=self._allow_fallback and not request.local_only,
+            allow_fallback=(
+                self._allow_fallback
+                and not request.local_only
+                and request.completion_tokens_per_attempt is None
+                and request.input_tokens_per_attempt is None
+            ),
+            completion_tokens_per_attempt=request.completion_tokens_per_attempt,
+            input_tokens_per_attempt=request.input_tokens_per_attempt,
         )
         model = self._local_model if request.local_only else self._model
         response = await model.score(model_request)
@@ -197,7 +232,10 @@ class ScoringAgents:
         if self._v3 and response.prompt_version != self._prompt_version:
             raise ModelOutputInvalid("M10 answered under a different prompt version than M9")
         if check_judgment(judgment, model_request, allow_profile_basis=self._v3):
-            raise ModelOutputInvalid("model output failed M9's checks")
+            raise ModelOutputInvalid(
+                "model output failed M9's checks",
+                [a.telemetry for a in response.attempts if a.telemetry is not None],
+            )
         outcome = _Outcome(
             response=response,
             hours=judgment.estimated_build_hours if Extra.BUILD_HOURS in extras else None,

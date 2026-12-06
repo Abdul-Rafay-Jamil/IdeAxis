@@ -27,13 +27,12 @@ from services.kb.evaluation import (
     load_benchmark,
     queries_fingerprint,
 )
-from services.kb.local import open_knowledge_base
+from services.kb.local import DEFAULT_SNAPSHOT, open_knowledge_base
 from services.kb.model import MANIFEST
 
 ROOT = Path(__file__).resolve().parents[1]
 GATED = ("recall@5", "mrr")
 METRICS = ("recall@5", "mrr", "ndcg@5")
-DATASET_MANIFEST = ROOT / "docs/data/dataset-manifest.json"
 LIMITATIONS = [
     "First-pass grades were AI-assisted and then corrected by the developers; independent human "
     "grading is limited to a 10-row cross-review (8/10 exact, 9/10 relevant-or-not agreement).",
@@ -48,8 +47,8 @@ LIMITATIONS = [
 ]
 
 
-def dataset_identity() -> dict[str, Any]:
-    manifest = json.loads(DATASET_MANIFEST.read_text(encoding="utf-8"))
+def dataset_identity(snapshot: Path = DEFAULT_SNAPSHOT) -> dict[str, Any]:
+    manifest = json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))
     return {
         "snapshot_sha256": manifest["snapshot_sha256"],
         "cards": manifest["cards"],
@@ -133,7 +132,11 @@ def main() -> int:
         return 2
     retriever, _, backend = open_knowledge_base()
     results = evaluate(queries, retriever.search, k=5)
+    snapshot = dataset_identity() if backend.startswith("memory") else None
     results["backend"] = backend
+    results["dataset"] = snapshot
+    results["query_fingerprint"] = queries_fingerprint(queries)
+    results["evaluation_version"] = 1
     results["measured_at"] = datetime.now(UTC).isoformat()
     results["authors"] = sorted({q.author for q in queries})
     queries_by_id = {q.id: q for q in queries}
@@ -161,7 +164,11 @@ def main() -> int:
     if args.write_baseline:
         from services.kb.retrieval import RetrievalConfig
 
+        if snapshot is None:
+            print("A pinned snapshot is required to write this baseline.", file=sys.stderr)
+            return 2
         baseline = {
+            "evaluation_version": 1,
             "baseline_kind": "development_regression_baseline",
             "final_human_evaluation_complete": False,
             "why_not_final": "First-pass grades were AI-assisted; independent human grading is a "
@@ -175,7 +182,7 @@ def main() -> int:
                 "rule": "fail if a gated metric is below baseline minus tolerance",
             },  # fmt: skip
             "query_fingerprint": fingerprint,
-            "dataset": dataset_identity(),
+            "dataset": snapshot,
             "embedding_model": {
                 "version": MANIFEST.version,
                 "revision": MANIFEST.revision,
@@ -198,14 +205,22 @@ def main() -> int:
         drift = []
         if baseline["query_fingerprint"] != fingerprint:
             drift.append("query fingerprint")
-        if baseline["dataset"]["snapshot_sha256"] != dataset_identity()["snapshot_sha256"]:
+        if snapshot is None or baseline["dataset"] != snapshot:
             drift.append("dataset snapshot")
+        if baseline.get("backend") != backend or baseline.get("evaluation_version", 1) != 1:
+            drift.append("backend or evaluation version")
         if baseline["embedding_model"]["version"] != MANIFEST.version:
             drift.append("embedding model")
         if drift:
             print(f"GATE INVALID: baseline was recorded for a different {', '.join(drift)}")
             return 1
-        failed = [k for k in GATED if (current[k] or 0) < baseline[k] - args.tolerance]
+        failed = [
+            k
+            for k in GATED
+            if current[k] is None
+            or baseline[k] is None
+            or current[k] < baseline[k] - args.tolerance
+        ]
         if failed:
             print(f"REGRESSION in {', '.join(failed)}: {current} vs baseline {baseline}")
             return 1

@@ -77,6 +77,7 @@ def create_app(
             cursor=Cursor(query=request.query),
             max_records=min(request.max_records, settings.on_demand_max_records),
             trigger="on_demand",
+            page_limit=request.page_limit,
         )
 
     return app

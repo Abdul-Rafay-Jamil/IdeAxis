@@ -34,6 +34,11 @@ class IdempotencyConflict(DomainError):
     code = "idempotency_conflict"
 
 
+class ApprovalConflict(DomainError):
+    status = 409
+    code = "approval_conflict"
+
+
 class ChallengeConflict(DomainError):
     status = 409
     code = "challenge_conflict"
@@ -67,6 +72,7 @@ ERRORS_BY_CODE: dict[str, type[DomainError]] = {
         Unauthenticated,
         NotFound,
         IdempotencyConflict,
+        ApprovalConflict,
         ProfileRequired,
         ApprovalNotPending,
         ChallengeConflict,

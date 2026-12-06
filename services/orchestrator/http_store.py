@@ -4,6 +4,13 @@ from pydantic import BaseModel
 
 from shared.errors import NotFound
 from shared.internal_client import InternalClient
+from shared.schemas.approvals import (
+    ApprovalRecovery,
+    PauseApproval,
+    RunClaim,
+    StartRun,
+    UnitsBudget,
+)
 from shared.schemas.challenge import FinishChallenge
 from shared.schemas.critic import EvaluationContext
 from shared.schemas.internal import (
@@ -17,8 +24,10 @@ from shared.schemas.internal import (
     IdeaText,
     RunRecord,
     StaleRuns,
+    TraceAppend,
     Transition,
 )
+from shared.schemas.replay import ReplayInputs
 from shared.schemas.runs import ProgressKind, RunState, TraceRecord
 from shared.schemas.verdict import Verdict
 
@@ -26,6 +35,26 @@ from shared.schemas.verdict import Verdict
 class HttpRunStore:
     def __init__(self, client: InternalClient) -> None:
         self._client = client
+
+    def claim_run(self, run_id: str, body: StartRun) -> RunClaim:
+        return RunClaim.model_validate(
+            self._client.call(
+                "POST",
+                f"/internal/runs/{run_id}/claim",
+                body=body,
+            )
+        )
+
+    def reserve_budget(self, run_id: str, units: UnitsBudget) -> bool:
+        return self._ack("POST", f"/internal/runs/{run_id}/reserve", units)
+
+    def request_approval(self, run_id: str, body: PauseApproval) -> bool:
+        return self._ack("POST", f"/internal/runs/{run_id}/approval", body)
+
+    def recover_approvals(self) -> list[str]:
+        return ApprovalRecovery.model_validate(
+            self._client.call("POST", "/internal/approvals/recover")
+        ).run_ids
 
     def get(self, run_id: str) -> RunRecord | None:
         try:
@@ -50,9 +79,13 @@ class HttpRunStore:
         run_id: str,
         verdict: Verdict,
         message: str,
+        replay: ReplayInputs | None = None,
+        *,
         evaluation: EvaluationContext | None = None,
     ) -> bool:
-        body = FinishSucceeded(verdict=verdict, message=message, evaluation=evaluation)
+        body = FinishSucceeded(
+            verdict=verdict, message=message, replay=replay, evaluation=evaluation
+        )
         return self._ack("POST", f"/internal/runs/{run_id}/succeed", body)
 
     def finish_discovery(self, run_id: str, result: FinishDiscovery) -> bool:
@@ -86,8 +119,14 @@ class HttpRunStore:
         body = EventAppend(kind=kind, message=message[:500], agent=agent, tool=tool)
         return self._ack("POST", f"/internal/runs/{run_id}/events", body)
 
-    def append_trace(self, record: TraceRecord) -> bool:
-        return self._ack("POST", f"/internal/runs/{record.run_id}/traces", record)
+    def append_trace(self, record: TraceRecord) -> int | None:
+        data = self._client.call(
+            "POST",
+            f"/internal/runs/{record.run_id}/traces",
+            body=record,
+            params={"return_step": True},
+        )
+        return TraceAppend.model_validate(data).step_id
 
     def stale(self, states: list[RunState], older_than_seconds: int) -> list[RunRecord]:
         data = self._client.call(

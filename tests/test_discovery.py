@@ -238,6 +238,10 @@ def test_discover_approval_history_and_retry(setup_discovery: Callable[..., Harn
     traces = harness.client.get(path + "/traces", headers=user).json()["items"]
     assert next(item for item in traces if item["agent"] == "m7_analysis")["retries"] == 1
     assert all(trace["cost_usd"] == 0 for trace in traces)
+    ops_trace = harness.client.get(path + "/trace", headers=user).raise_for_status().json()
+    assert ops_trace["run"]["workflow"] == "discover"
+    assert ops_trace["run"]["idea_id"] is None
+    assert any(step["operation"] == "m7_analysis" for step in ops_trace["items"])
     stream = harness.client.get(path + "/events", headers=user).text
     assert "Discovery approved" in stream and "Discovery finished" in stream
     assert (
@@ -353,6 +357,8 @@ def test_challenge_adjusts_once_and_preserves_history(
     user = harness.with_profile()
     base = harness.validate(user, STUDY_IDEA)
     assert base["status"] == "succeeded", base["error"]
+    replay = harness.client.get(f"/runs/{base['run_id']}/replay", headers=user).raise_for_status()
+    assert replay.json()["state"] == "ready"
     citations = list(
         dict.fromkeys(
             item["evidence_id"]

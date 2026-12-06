@@ -79,6 +79,8 @@
 
 ## Batch 8 frontend coverage
 
+Live Analysis and Results cover U3–U8 on the implemented gateway paths. The UI follows authorized progress and trace events, handles persisted approvals, and presents ranked Discover ideas and stored M11 verdicts. M11 projections and M12 challenges preserve previous versions. Full live-model and hosted verification remain pending, as does answering an already-paused clarification.
+
 Discover and Validate now have dedicated forms and share the existing run view. Discover uses saved interests for personalization and supports an exact niche. Validate adds optional audience, problem and context to idea text and displays all six scoring dimensions. An owner can approve or decline through existing contracts. Resuming a run that is waiting for an answer remains pending at the gateway.
 
 The orbital Dashboard uses owned idea history and verdicts, saved profile values and authorized progress events. History opens stored idea versions. Compare presents the available dimension scores from each idea's latest scored version, without rerunning evaluation.

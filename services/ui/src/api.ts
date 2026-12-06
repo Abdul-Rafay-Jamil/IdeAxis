@@ -1,3 +1,5 @@
+import type { BudgetUnits, ChallengeInput, ChallengeResult, EvaluationDetail, RunBudget, TraceStep, Usage, Verdict, WhatIfResult } from "./analysis-contracts";
+
 export type Goal = "startup" | "portfolio" | "course_project";
 export type Compute = "laptop" | "free_gpu" | "paid";
 export type Status =
@@ -43,23 +45,30 @@ export interface Run {
   workflow: Workflow;
   status: Status;
   error: string | null;
-  verdict: { verdict: Decision; reason?: string } | null;
-  ranked_ideas: Array<{ idea_id: string; title: string; verdict: { verdict: Decision } }> | null;
+  idea_id?: string | null;
+  profile_version?: number;
+  evidence_mode?: "mock" | "live";
+  notice?: string | null;
+  challenge?: ChallengeResult | null;
+  verdict: Verdict | null;
+  ranked_ideas: Array<{ idea_id: string; title: string; reason: string; debate_idea_id: string | null; verdict: Verdict }> | null;
   discovery?: {
     outcome: "ranked" | "insufficient_evidence" | "all_defeated" | "no_ideas";
     analysis?: { niches: Array<{ niche_id: string; name: string }> };
+    debate?: { survivors: { idea: { idea_id: string; pitch: string } }[] } | null;
   } | null;
 }
 export type Accepted = { run_id: string; status: Status };
-export type ValidateInput = { title: string; idea_text: string };
+export type ValidateInput = { title: string; idea_text: string; idea_id?: string };
 export interface BudgetApproval {
   id: string;
   status: "pending" | "approved" | "declined" | "expired" | "consumed" | "invalidated";
   expires_at: string;
   plan: {
     operation: "evidence_retrieval" | "model_scoring";
-    estimate: { pages: number; calls: number; model_calls: number };
-    increase: { pages: number };
+    estimate: BudgetUnits;
+    current: BudgetUnits;
+    increase: BudgetUnits;
   };
 }
 export interface Session { email: string; expiresAt: number }
@@ -177,6 +186,11 @@ export function client(onExpired: () => void) {
     ideas: (signal?: AbortSignal) => request<{ items: IdeaSummary[] }>("/ideas", { signal }),
     idea: (id: string, signal?: AbortSignal) => request<IdeaDetails>(`/ideas/${encodeURIComponent(id)}/versions`, { signal }),
     run: (id: string, signal?: AbortSignal) => request<Run>(`/runs/${encodeURIComponent(id)}`, { signal }),
+    telemetry: (id: string, after: number, signal?: AbortSignal) =>
+      request<{ trace: { items: TraceStep[]; next_after: number | null }; usage: Usage; budget: RunBudget | null }>(`/runs/${encodeURIComponent(id)}/telemetry?after=${after}`, { signal }),
+    evaluation: (runId: string, ideaId: string, signal?: AbortSignal) => request<EvaluationDetail>(`/runs/${encodeURIComponent(runId)}/evaluations/${encodeURIComponent(ideaId)}`, { signal }),
+    whatIf: (runId: string, ideaId: string, signal?: AbortSignal) => request<WhatIfResult>(`/runs/${encodeURIComponent(runId)}/evaluations/${encodeURIComponent(ideaId)}/what-if`, { signal }),
+    challenge: (ideaId: string, data: ChallengeInput, key: string) => request<Accepted>(`/ideas/${encodeURIComponent(ideaId)}/challenge`, { method: "POST", data, key }),
     discover: (data: { max_ideas: number; niche?: string }, key: string) => request<Accepted>("/discover", { method: "POST", data, key }),
     validate: (data: ValidateInput, key: string) => request<Accepted>("/validate", { method: "POST", data, key }),
     approve: (id: string, approve: boolean) => request<Accepted>(`/runs/${encodeURIComponent(id)}/approve`, { method: "POST", data: { approve } }),
@@ -188,11 +202,15 @@ export function client(onExpired: () => void) {
 export type Client = ReturnType<typeof client>;
 
 export const identifier = /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/;
-export function parseRoute(hash: string): { page: "dashboard" | "discover" | "validate"; runId?: string } {
+export function parseRoute(hash: string): { page: "dashboard" | "discover" | "validate"; runId?: string; result?: true; ideaId?: string } {
   const parts = hash.replace(/^#\/?/, "").split("/");
   const page = parts[0] === "discover" || parts[0] === "validate" ? parts[0] : "dashboard";
-  return parts.length === 3 && parts[1] === "run" && identifier.test(parts[2])
-    ? { page, runId: parts[2] } : { page };
+  if (parts[1] !== "run" || !identifier.test(parts[2] ?? "")) return { page };
+  if (parts.length === 3) return { page, runId: parts[2] };
+  if (parts[3] === "result" && (parts.length === 4 || (parts.length === 5 && identifier.test(parts[4])))) {
+    return { page, runId: parts[2], result: true, ...(parts[4] ? { ideaId: parts[4] } : {}) };
+  }
+  return { page };
 }
 
 export function tags(text: string): string[] {

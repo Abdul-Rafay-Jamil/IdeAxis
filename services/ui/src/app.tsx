@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Clock3, Compass, FlaskConical, LayoutDashboard, LogOut, Settings2, ChevronRight, Columns2 } from "lucide-react";
+import { Activity, Clock3, Compass, FlaskConical, LayoutDashboard, LogOut, Settings2, ChevronRight, Columns2, Trophy } from "lucide-react";
 import { ApiError, client, errorMessage, onboarding, parseRoute, restoreSession, signOut, type Client, type OnboardingState, type Profile, type Session } from "./api";
 import { Auth, Onboarding } from "./auth";
 import { Alert, Brand, Busy, Dialog } from "./components";
@@ -8,6 +8,7 @@ import { Discover } from "./discover";
 import { CompareIdeas, IdeaView } from "./idea-views";
 import { ProfileEditor } from "./preferences";
 import { RunPanel } from "./run";
+import { Results } from "./results";
 import { Validate } from "./validate";
 
 export function App() {
@@ -98,9 +99,10 @@ function Workspace({ api, session, onSignOut }: { api: Client; session: Session;
   const [modal, setModal] = useState<"settings" | "compare" | null>(null);
   const [ideaId, setIdeaId] = useState("");
   const main = useRef<HTMLElement>(null);
-  const page = history ? "History" : route.page === "discover" ? "Discover" : route.page === "validate" ? "Validate" : "Dashboard";
+  const page = route.result ? "Results & Verdict" : route.runId ? "Live Analysis" : history ? "History" : route.page === "discover" ? "Discover" : route.page === "validate" ? "Validate" : "Dashboard";
   const orbital = page === "Dashboard" && !route.runId;
-  const evaluation = route.page !== "dashboard" && !route.runId;
+  const evaluation = route.page !== "dashboard" || !!route.runId;
+  const runPath = route.runId ? `#/${route.page}/run/${route.runId}` : "";
 
   useEffect(() => {
     const move = () => setHash(window.location.hash);
@@ -140,9 +142,11 @@ function Workspace({ api, session, onSignOut }: { api: Client; session: Session;
     <aside className="sidebar">
       <a className="brand-link" href="#/dashboard" aria-label="IdeAxis Dashboard"><Brand /></a>
       <nav className="navigation" aria-label="Workspace">
-        <a className="nav-item" href="#/dashboard" aria-current={route.page === "dashboard" && !history ? "page" : undefined}><LayoutDashboard size={19} /><span>Dashboard</span></a>
-        <a className="nav-item" href="#/discover" aria-current={route.page === "discover" ? "page" : undefined}><Compass size={19} /><span>Discover</span></a>
-        <a className="nav-item" href="#/validate" aria-current={route.page === "validate" ? "page" : undefined}><FlaskConical size={19} /><span>Validate</span></a>
+        <a className="nav-item" href="#/dashboard" aria-current={route.page === "dashboard" && !history && !runPath ? "page" : undefined}><LayoutDashboard size={19} /><span>Dashboard</span></a>
+        <a className="nav-item" href="#/discover" aria-current={route.page === "discover" && !runPath ? "page" : undefined}><Compass size={19} /><span>Discover</span></a>
+        <a className="nav-item" href="#/validate" aria-current={route.page === "validate" && !runPath ? "page" : undefined}><FlaskConical size={19} /><span>Validate</span></a>
+        {runPath && <a className="nav-item run-nav" href={runPath} aria-current={!route.result ? "page" : undefined}><Activity size={19} /><span>Live Analysis</span></a>}
+        {route.result && <a className="nav-item run-nav" href={hash} aria-current="page"><Trophy size={19} /><span>Results &amp; Verdict</span></a>}
         <a className="nav-item" href="#/history" aria-current={history ? "location" : undefined}><Clock3 size={19} /><span>History</span></a>
         <button className="nav-item" type="button" onClick={() => setModal("compare")}><Columns2 size={19} /><span>Compare</span></button>
         <button className="nav-item" type="button" aria-label="Profile & Settings" onClick={() => setModal("settings")}><Settings2 size={19} /><span><span className="settings-prefix">Profile &amp; </span>Settings</span></button>
@@ -161,7 +165,9 @@ function Workspace({ api, session, onSignOut }: { api: Client; session: Session;
       </div>
       <main className={orbital ? "content orbital-content" : evaluation ? "content evaluation-content" : "content"} id="main-content" ref={main} tabIndex={-1}>
         {logoutError && <Alert>{logoutError}</Alert>}
-        {route.runId ? <RunPanel api={api} key={route.runId} runId={route.runId} back={`#/${route.page}`} />
+        {route.runId ? route.result
+          ? <Results api={api} key={hash} runId={route.runId} ideaId={route.ideaId} back={runPath} />
+          : <RunPanel api={api} key={route.runId} runId={route.runId} back={`#/${route.page}`} />
           : route.page === "dashboard" ? <Dashboard api={api} firstName={name} email={session.email} profile={profile}
             profileStatus={profileStatus} history={history} onIdea={setIdeaId}
             onValidate={() => { window.location.hash = "/validate"; }} onSettings={() => setModal("settings")} />

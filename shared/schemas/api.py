@@ -16,7 +16,7 @@ from shared.schemas.common import (
 )
 from shared.schemas.critic import ReviewResponse
 from shared.schemas.discovery import DiscoveryResult
-from shared.schemas.ideas import Compute, Goal, Idea, IdeaVersion
+from shared.schemas.ideas import Compute, EvidenceItem, Goal, Idea, IdeaVersion
 from shared.schemas.runs import RunState, RunStatus
 from shared.schemas.verdict import Decision, Verdict
 
@@ -132,3 +132,13 @@ class IdeaVersionView(Contract):
 class IdeaVersionList(V1Contract):
     idea: Idea
     versions: list[IdeaVersionView]
+
+
+class EvaluationDetail(V1Contract):
+    idea: Idea
+    version: IdeaVersion
+    verdict: Verdict
+    evidence: list[EvidenceItem] = []
+    withdrawn_evidence: list[EvidenceItem] = []
+    reviews: list[ReviewResponse] = []
+    challenge_available: bool = False

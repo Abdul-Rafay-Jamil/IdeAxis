@@ -355,7 +355,8 @@ def test_challenge_adjusts_once_and_preserves_history(
     requests: list[ScoringRequest] = []
     harness = setup_discovery(with_critic=True, requests=requests)
     user = harness.with_profile()
-    base = harness.validate(user, STUDY_IDEA)
+    baseline = harness.submit(user, STUDY_IDEA)
+    base = harness.wait(user, baseline["run_id"], timeout=45)
     assert base["status"] == "succeeded", base["error"]
     replay = harness.client.get(f"/runs/{base['run_id']}/replay", headers=user).raise_for_status()
     assert replay.json()["state"] == "ready"
@@ -382,9 +383,23 @@ def test_challenge_adjusts_once_and_preserves_history(
     requests.clear()
     keyed = {**user, "Idempotency-Key": "challenge-01"}
     queued = harness.client.post(path, headers=keyed, json=action).raise_for_status().json()
-    result = harness.wait(user, queued["run_id"])
+    result = harness.wait(user, queued["run_id"], timeout=45)
     assert result["status"] == "succeeded", result["error"]
     assert result["idea_version"] == 2 and result["challenge"]["disposition"] == "accepted"
+    original_detail = (
+        harness.client.get(f"/runs/{base['run_id']}/evaluations/{base['idea_id']}", headers=user)
+        .raise_for_status()
+        .json()
+    )
+    assert original_detail["version"]["version"] == 1
+    assert original_detail["verdict"] == base["verdict"]
+    revised_detail = (
+        harness.client.get(f"/runs/{result['run_id']}/evaluations/{base['idea_id']}", headers=user)
+        .raise_for_status()
+        .json()
+    )
+    assert revised_detail["version"]["version"] == 2
+    assert revised_detail["verdict"] == result["verdict"]
     adjustments = result["challenge"]["adjustments"]
     assert len(adjustments) == 1
     assert adjustments[0]["adjusted_score"] == pytest.approx(adjustments[0]["original_score"] - 0.5)
@@ -397,12 +412,12 @@ def test_challenge_adjusts_once_and_preserves_history(
     assert harness.client.post(path, headers=user, json=action).status_code == 409
     action.update({"base_run_id": result["run_id"], "version": 2})
     queued = harness.client.post(path, headers=user, json=action).raise_for_status().json()
-    duplicate = harness.wait(user, queued["run_id"])
+    duplicate = harness.wait(user, queued["run_id"], timeout=45)
     assert duplicate["challenge"]["disposition"] == "rejected"
     assert "reuses" in duplicate["challenge"]["review"]["findings"][0]["reason"]
     action["evidence_ids"] = citations[1:2]
     next_run = harness.client.post(path, headers=user, json=action).raise_for_status().json()
-    cumulative = harness.wait(user, next_run["run_id"])
+    cumulative = harness.wait(user, next_run["run_id"], timeout=45)
     assert cumulative["status"] == "succeeded", cumulative["error"]
     final = cumulative["challenge"]["adjustments"][0]
     assert len(final["accepted_objections"]) == 2
@@ -435,7 +450,8 @@ def test_challenge_reruns_only_dimension_with_withdrawn_evidence(
     requests: list[ScoringRequest] = []
     harness = setup_discovery(with_critic=True, withdrawn=withdrawn, requests=requests)
     user = harness.with_profile()
-    base = harness.validate(user, STUDY_IDEA)
+    baseline = harness.submit(user, STUDY_IDEA)
+    base = harness.wait(user, baseline["run_id"], timeout=45)
     assert base["status"] == "succeeded", base["error"]
     original = {row["dimension"]: row for row in base["verdict"]["scores"]}
     withdrawn.update(original["competition"]["evidence_ids"])
@@ -454,13 +470,19 @@ def test_challenge_reruns_only_dimension_with_withdrawn_evidence(
         .raise_for_status()
         .json()
     )
-    revised = harness.wait(user, queued["run_id"])
+    revised = harness.wait(user, queued["run_id"], timeout=45)
     assert revised["status"] == "succeeded", revised["error"]
     assert revised["challenge"]["disposition"] == "accepted"
     assert revised["challenge"]["rerun_dimensions"] == ["competition"]
     assert revised["challenge"]["adjustments"] == []
     assert len(requests) == 1 and requests[0].dimensions == [Dimension.COMPETITION]
     assert requests[0].selective and requests[0].local_only
+    detail = (
+        harness.client.get(f"/runs/{revised['run_id']}/evaluations/{base['idea_id']}", headers=user)
+        .raise_for_status()
+        .json()
+    )
+    assert {item["evidence_id"] for item in detail["withdrawn_evidence"]} == withdrawn
     current = {row["dimension"]: row for row in revised["verdict"]["scores"]}
     assert all(current[key] == value for key, value in original.items() if key != "competition")
 

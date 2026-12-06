@@ -52,4 +52,14 @@ With that stack running, start Vite with `IDEAXIS_UI_GATEWAY=http://127.0.0.1:18
 
 Serve the built UI and `/api` on the same HTTPS origin in deployment. Apply M2 migration `0007` before starting the new services, retain the signing secret across restarts, configure Redis and restrict forwarded-address trust to the ingress peers. The browser session expires at the configured access-token lifetime. Password recovery and SSO are outside this slice.
 
-Deployment routing and hosted CI wiring, a full Settings page, paginated History, live agent visualization and the verdict workspace are future work.
+## Live Analysis and verdict verification
+
+- Live Analysis uses `GET /runs/{id}/events` with a sequence cursor and `GET /runs/{id}/telemetry` for redacted traces, measured usage and held budget reservations. A grouped debate node represents M8 because individual role events are not streamed. The completed run stores the debate result.
+- `GET /runs/{id}/evaluations/{idea_id}` returns the exact stored verdict, version and retained evidence to its owner. `GET /runs/{id}/evaluations/{idea_id}/what-if` forwards the saved inputs and adjusted scores through M3 to M11. An improvement is a separate Validate run submitted with the same idea ID. Claim challenge calls `POST /ideas/{id}/challenge` and keeps the original run and version.
+- Apply the gateway, M2 and M3 changes together. No database migration is needed. M6 now supplies optional source titles in new evidence snapshots. Legacy snapshots keep their existing source metadata.
+
+From the worktree root, start `python -m scripts.dev_stack --port 19060` for the four fixture verdict states and What-if. Set `IDEAXIS_ORCHESTRATOR_SCORER_TIMEOUT_SECONDS=5` to exercise the timeout fixture. Set the UI gateway to `http://127.0.0.1:19060` and start Vite on port 19070. Run `npm run browser:analysis` with `IDEAXIS_UI_URL=http://localhost:19070`.
+
+For ranked Discover and M12, start `python -m scripts.smoke_discover --serve --challenge --validate-approval --port 19080`, use gateway port 19088 with Vite on 19090, and run the browser check with `IDEAXIS_UI_URL=http://localhost:19090`, `IDEAXIS_UI_ANALYSIS_MODE=discovery` and `IDEAXIS_UI_VALIDATE_APPROVAL=1`. Set `IDEAXIS_UI_SCREENSHOTS` to capture the runs and verdicts.
+
+Deployment routing and hosted CI wiring, a full Settings page, paginated History and in-run clarification answers are future work.

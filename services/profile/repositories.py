@@ -33,6 +33,7 @@ from shared.schemas.api import OnboardingDraft, ProfileInput
 from shared.schemas.approvals import (
     ApprovalDecision,
     ApprovalView,
+    BudgetRead,
     PauseApproval,
     RunClaim,
     StartRun,
@@ -174,6 +175,7 @@ class RunRepository(Protocol):
     def discovery(self, run_id: str) -> DiscoveryResult | None: ...
     def challenge_result(self, run_id: str) -> ChallengeResult | None: ...
     def evaluation(self, run_id: str, idea_id: str) -> EvaluationContext | None: ...
+    def idea_verdict(self, run_id: str, idea_id: str) -> Verdict | None: ...
     def challenge_base(
         self, user_id: str, idea_id: str, request: ClaimChallenge
     ) -> EvaluationContext: ...
@@ -1046,6 +1048,26 @@ class SqlRunRepository:
             if result is None or result.evaluation is None:
                 return None
             return EvaluationContext.model_validate(result.evaluation)
+
+    def idea_verdict(self, run_id: str, idea_id: str) -> Verdict | None:
+        with self._sessions() as session:
+            row = session.get(VerdictRow, (run_id, idea_id))
+            return Verdict.model_validate(row.payload) if row is not None else None
+
+    def budget(self, user_id: str, run_id: str) -> BudgetRead | None:
+        with self._sessions() as session:
+            run = session.get(RunRow, run_id)
+            if run is None or run.user_id != user_id:
+                raise NotFound
+            control = session.get(RunControlRow, run_id)
+            return (
+                BudgetRead(
+                    limits=UnitsBudget.model_validate(control.limits),
+                    reserved=UnitsBudget.model_validate(control.reserved),
+                )
+                if control
+                else None
+            )
 
     def challenge_base(
         self, user_id: str, idea_id: str, request: ClaimChallenge

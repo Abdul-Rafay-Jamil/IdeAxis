@@ -48,4 +48,6 @@
 
 | 2026-12-06 | Codex | Implemented the approved Discover and Validate layouts, profile-driven submission, pre-submission clarification and owner approval UI. | The developer provided the design references, actual dimension list and verification scope. Human review is pending. | Connect both entry points to the existing workflows and preserve the current run and verdict views. |
 
+| 2026-12-06 | Codex | Added event-driven Live Analysis, saved verdicts, supporting evidence, What-if and Challenge. Extended M1–M3 read paths and added browser and database checks. | The developer supplied the approved designs and required live-data and isolation boundaries. Human review is pending. | Expose actual evaluation and review state while preserving the originating idea and verdict. |
+
 For each subsequent change, record the issue or PR, what the tool generated, what the developer verified or changed, and why. Keep private prompts and secrets out of the log.

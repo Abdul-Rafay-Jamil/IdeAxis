@@ -12,10 +12,17 @@ from services.gateway.container import Container
 from shared.errors import Unauthenticated
 from shared.http import ApiError, ErrorEnvelope
 from shared.run_states import is_terminal
-from shared.schemas.agenticops import OperationalMetrics, RunMetrics, RunPage, TracePage
+from shared.schemas.agenticops import (
+    OperationalMetrics,
+    RunMetrics,
+    RunPage,
+    RunTelemetry,
+    TracePage,
+)
 from shared.schemas.api import (
     BrowserSession,
     Credentials,
+    EvaluationDetail,
     IdeaList,
     IdeaVersionList,
     LoginRequest,
@@ -36,6 +43,7 @@ from shared.schemas.drift import OperatorReports
 from shared.schemas.ideas import StudentProfile
 from shared.schemas.replay import ReplayAvailability
 from shared.schemas.runs import RunState, TraceList
+from shared.schemas.verdict_analysis import WhatIfResult
 
 KEEPALIVE_SECONDS = 15.0
 SESSION_COOKIE = "__Host-ideaxis-session"
@@ -291,6 +299,25 @@ def build_router(container: Container) -> APIRouter:
     @router.get("/runs/{run_id}", response_model=RunView)
     def get_run(run_id: Identifier, user_id: User) -> RunView:
         return profile.run_view(user_id, run_id)
+
+    @router.get("/runs/{run_id}/telemetry", response_model=RunTelemetry)
+    def run_telemetry(
+        run_id: Identifier, user_id: User, after: Annotated[int, Query(ge=0)] = 0
+    ) -> RunTelemetry:
+        limit("live_telemetry", user_id, settings.events_rate_limit_per_minute)
+        return profile.telemetry(user_id, run_id, after)
+
+    @router.get("/runs/{run_id}/evaluations/{idea_id}", response_model=EvaluationDetail)
+    def evaluation_detail(
+        run_id: Identifier, idea_id: Identifier, user_id: User
+    ) -> EvaluationDetail:
+        return profile.evaluation_detail(user_id, run_id, idea_id)
+
+    @router.get("/runs/{run_id}/evaluations/{idea_id}/what-if", response_model=WhatIfResult)
+    def what_if(run_id: Identifier, idea_id: Identifier, user_id: User) -> WhatIfResult:
+        limit("what_if", user_id, settings.validate_rate_limit_per_minute)
+        owned = profile.evaluation_detail(user_id, run_id, idea_id)
+        return container.orchestrator.what_if(owned.verdict)
 
     @router.get(
         "/runs/{run_id}/events",

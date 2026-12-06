@@ -1,5 +1,13 @@
 # Progress
 
+## Batch 8 · Live Analysis and Results & Verdict · 2026-12-06
+
+- Added an animated, workflow-specific agent view backed by authorized progress events and trace outcomes. Reconnect resumes after the last received event. One bounded telemetry endpoint returns trace pages, measured usage and budget reservations.
+- Added ranked Discover results and a versioned verdict view with the stored M11 scores, gates, evidence and M12 findings. Source titles are retained on new KB evidence.
+- Exposed owner-checked What-if through M3 and M11. Projection remains read-only. Editing and evaluating an improved version uses the existing Validate endpoint. The Challenge form uses M12 and links the revised and original verdicts.
+- Real-time verification uses native fixture services. Missing event, usage, historical source title or reservation data is shown as unavailable. In-run clarification answers still lack a backend route.
+- Edge verified all four verdict states, sequence reconnection and refresh, an M11 projection saved as a separately evaluated version, and Discover and M12 approval/review paths. The PostgreSQL/Redis suite passed four tests. Native tests confirmed selective rescoring and retained history after an evidence withdrawal.
+
 ## Batch 8 · Discover and Validate workspaces · 2026-12-06
 
 - Rebuilt Discover around saved preferences, selectable interest categories, an exact niche filter, and the supported idea count. Niche IDs from completed runs are available in the existing result view.

@@ -5,6 +5,9 @@ import { Dashboard } from "../src/dashboard";
 import { Discover } from "../src/discover";
 import { RunPanel } from "../src/run";
 import { Validate } from "../src/validate";
+import { graphState } from "../src/live-network";
+import { VerdictCard } from "../src/results";
+import type { Verdict } from "../src/analysis-contracts";
 
 const profile: Profile = {
   user_id: "user-1", version: 1, skills: ["Python"], interests: ["Education"],
@@ -23,6 +26,8 @@ function api(): Client {
     ideas: vi.fn().mockResolvedValue({ items: [] }),
     idea: vi.fn(),
     run: vi.fn().mockResolvedValue(waiting),
+    telemetry: vi.fn().mockRejectedValue(new ApiError(503, "upstream_unavailable")),
+    evaluation: vi.fn(), whatIf: vi.fn(), challenge: vi.fn(),
     discover: vi.fn().mockResolvedValue({ run_id: waiting.run_id, status: waiting.status }),
     validate: vi.fn(),
     approve: vi.fn().mockResolvedValue({ run_id: waiting.run_id, status: "queued" }),
@@ -151,9 +156,10 @@ it("clarifies a brief Validate submission, includes context in the idea text and
 it("uses the owner-scoped Validate budget endpoint to decline the actual approval", async () => {
   const service = api();
   const run: Run = { ...waiting, workflow: "validate" };
+  const units = { pages: 0, calls: 0, model_calls: 0, cost_microusd: 0, steps: 0, input_tokens: 0, completion_tokens: 0 };
   const approval = {
     id: "budget-1", status: "pending", expires_at: "2026-12-06T12:00:00Z",
-    plan: { operation: "evidence_retrieval", estimate: { pages: 10, calls: 2, model_calls: 0 }, increase: { pages: 3 } },
+    plan: { operation: "evidence_retrieval", estimate: { ...units, pages: 10, calls: 2 }, current: { ...units, pages: 7 }, increase: { ...units, pages: 3 } },
   } as const;
   vi.mocked(service.run).mockResolvedValueOnce(run).mockResolvedValueOnce({ ...run, status: "cancelled" });
   vi.mocked(service.approval).mockResolvedValue({ approval });
@@ -199,5 +205,35 @@ it("uses a same-origin API and discards the session on unauthorized requests", a
 it("keeps run navigation inside the workspace and normalizes tags", () => {
   expect(parseRoute("#/discover/run/run-42")).toEqual({ page: "discover", runId: "run-42" });
   expect(parseRoute("#/discover/run/..")).toEqual({ page: "discover" });
+  expect(parseRoute("#/discover/run/run-42/result/idea-2")).toEqual({ page: "discover", runId: "run-42", result: true, ideaId: "idea-2" });
   expect(tags(" Education, , Python, Education ")).toEqual(["Education", "Python"]);
 });
+
+it("marks only observed running or completed operations and omits Discover roles on Validate", () => {
+  const run = { ...waiting, workflow: "validate", status: "running" } as const;
+  const nodes = graphState(run, [{ sequence: 1, status: "running", kind: "agent", agent: "demand_pain",
+    ts: "2026-12-06T12:00:02Z", message: "Scoring started." }], [{ step_id: 2, agent: "evidence",
+    operation: "retrieve_evidence", outcome: "succeeded", retries: 0, fallback_count: null,
+    error_category: null, finished_at: "2026-12-06T12:00:01Z", kind: "tool_call" }]);
+  expect(nodes.find((node) => node.key === "demand_pain")?.phase).toBe("running");
+  expect(nodes.find((node) => node.key === "evidence")?.phase).toBe("completed");
+  expect(nodes.find((node) => node.key === "risk")?.phase).toBe("pending");
+  expect(nodes.some((node) => node.key === "m8_debate")).toBe(false);
+});
+
+const verdictBase: Verdict = {
+  idea_id: "idea-1", version: 1, run_id: "run-1", verdict: "GO", reason: "Stored rationale",
+  score: 72, confidence: .76, stability: "BORDERLINE", weakest_dimension: null, scores: [],
+  weights: { demand_pain: 20, competition: 15, differentiation: 15, feasibility: 20, risk: 15, learning: 15 },
+  gates: { evidence: "pass", feasibility: "pass", risk: "pass", duplicate: "pass" },
+  versions: { engine: "rules", rubrics: "v1", profile_weights: "v1" },
+};
+
+it.each([["GO", "Go"], ["PIVOT", "Pivot"], ["NO-GO", "No-go"], ["INSUFFICIENT_EVIDENCE", "Insufficient evidence"]] as const)(
+  "shows the stored %s outcome and only renders a ring value when evidence permits", (verdict, label) => {
+    const { container } = render(<VerdictCard verdict={{ ...verdictBase, verdict }} evidence={[]} />);
+    expect(screen.getByText(label)).toBeTruthy();
+    expect(screen.getByText("Learning and portfolio value")).toBeTruthy();
+    expect(!!container.querySelector(".ring-value")).toBe(verdict !== "INSUFFICIENT_EVIDENCE");
+  },
+);

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, CheckCircle2, Hourglass, Radar, XCircle } from "lucide-react";
-import { ApiError, decisionLabel, errorMessage, terminal, workflowLabels, type BudgetApproval, type Client, type Run } from "./api";
-import { Alert, Badge, Busy, IconTile } from "./components";
+import { Activity, ArrowLeft, ArrowRight, Hourglass } from "lucide-react";
+import { ApiError, errorMessage, terminal, workflowLabels, type BudgetApproval, type Client, type Run } from "./api";
+import { Alert, Badge, Busy } from "./components";
+import { EvaluationBackground } from "./evaluation-design";
+import { LiveNetwork } from "./live-network";
 
 const outcomes = {
   ranked: "Your opportunities are ready.",
@@ -67,20 +69,18 @@ export function RunPanel({ api, runId, back }: { api: Client; runId: string; bac
     catch (cause) { setActionError(errorMessage(cause)); }
     finally { deciding.current = false; setBusy(false); }
   }
-  const title = run ? `${workflowLabels[run.workflow]} run` : "Evaluation progress";
+  const result = `${back}/run/${runId}/result`;
 
-  return <>
+  return <div className="evaluation-page analysis-page">
+    <EvaluationBackground />
     <a href={back} className="back-link"><ArrowLeft size={16} />{back === "#/discover" ? "Back to Discover" : back === "#/validate" ? "Back to Validate" : "Back to Dashboard"}</a>
-    <header className="page-heading"><h1>{title}</h1><p>Track the status of your evaluation.</p></header>
-    <section className="card run-panel" aria-labelledby="status-title">
-      <div className="form-intro">
-        <IconTile icon={run?.status === "succeeded" ? CheckCircle2 : run?.status === "failed" ? XCircle : Radar} tone="violet" />
-        <div><h2 id="status-title">Run status</h2>{run && <Badge status={run.status} />}</div>
-      </div>
+    <header className="analysis-heading"><Activity aria-hidden="true" /><h1>Live Analysis</h1>{run && <Badge status={run.status} />}</header>
+    {run && <p className="analysis-meta">{workflowLabels[run.workflow]} evaluation{run.profile_version ? ` · Profile version ${run.profile_version}` : ""}</p>}
+    <section className="run-panel analysis-controls" aria-label="Run status">
       {error && <><Alert>{error}</Alert><button className="button secondary" onClick={() => { setError(""); setReload((version) => version + 1); }}>Refresh status</button></>}
       {!run && !error && <p role="status"><Busy>Loading run…</Busy></p>}
       {actionError && <><Alert>{actionError}</Alert><button className="text-button" onClick={() => { setActionError(""); setReload((version) => version + 1); }}>Refresh status</button></>}
-      {run && <div aria-live="polite" className="run-message">
+      {run && <div className="run-message">
         {(run.status === "running" || run.status === "queued") && <p><Busy>{run.status === "queued" ? "Waiting for an available worker…" : "Your evaluation is in progress…"}</Busy></p>}
         {run.status === "waiting_for_approval" && run.workflow === "discover" && <>
           <p><Hourglass size={17} aria-hidden="true" /> Approve this larger search to continue.</p>
@@ -95,7 +95,9 @@ export function RunPanel({ api, runId, back }: { api: Client; runId: string; bac
             <div><dt>Estimated requests</dt><dd>{approval.plan.estimate.calls}</dd></div>
             {approval.plan.estimate.pages > 0 && <div><dt>Estimated pages</dt><dd>{approval.plan.estimate.pages}</dd></div>}
             {approval.plan.increase.pages > 0 && <div><dt>Additional pages requested</dt><dd>{approval.plan.increase.pages}</dd></div>}
+            {approval.plan.current.pages > 0 && <div><dt>Current page limit</dt><dd>{approval.plan.current.pages}</dd></div>}
             {approval.plan.estimate.model_calls > 0 && <div><dt>Estimated model calls</dt><dd>{approval.plan.estimate.model_calls}</dd></div>}
+            {approval.plan.estimate.cost_microusd != null && <div><dt>Estimated cost</dt><dd>${(approval.plan.estimate.cost_microusd / 1_000_000).toFixed(4)}</dd></div>}
             <div><dt>Expires</dt><dd><time dateTime={approval.expires_at}>{new Date(approval.expires_at).toLocaleString()}</time></dd></div>
           </dl>
           <div className="inline-actions">
@@ -111,10 +113,7 @@ export function RunPanel({ api, runId, back }: { api: Client; runId: string; bac
         {run.status === "cancelled" && <p>The evaluation was cancelled.</p>}
         {run.status === "succeeded" && <>
           {run.discovery && <p>{outcomes[run.discovery.outcome]}</p>}
-          {run.verdict && <p><strong>{decisionLabel(run.verdict.verdict)}</strong>{run.verdict.reason ? ` — ${run.verdict.reason}` : ""}</p>}
-          {run.ranked_ideas && run.ranked_ideas.length > 0 && <ol className="result-list">
-            {run.ranked_ideas.map((idea) => <li key={idea.idea_id}><span>{idea.title}</span><strong>{decisionLabel(idea.verdict.verdict)}</strong></li>)}
-          </ol>}
+          <a className="button evaluation-primary" href={result}>Open results <ArrowRight size={17} /></a>
           {!!run.discovery?.analysis?.niches.length && <details className="validate-context">
             <summary>Niche IDs from this run</summary>
             <ul>{run.discovery.analysis.niches.map((niche) => <li key={niche.niche_id}>{niche.name} · <code>{niche.niche_id}</code></li>)}</ul>
@@ -122,5 +121,6 @@ export function RunPanel({ api, runId, back }: { api: Client; runId: string; bac
         </>}
       </div>}
     </section>
-  </>;
+    {run && <LiveNetwork key={runId} api={api} run={run} approval={approval} />}
+  </div>;
 }

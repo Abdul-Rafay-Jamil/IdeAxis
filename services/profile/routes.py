@@ -13,10 +13,17 @@ from shared.errors import ApprovalNotPending, NotFound
 from shared.http import ApiError, ErrorEnvelope
 from shared.internal import require_internal_token
 from shared.run_states import TERMINAL_STATES
-from shared.schemas.agenticops import OperationalMetrics, RunMetrics, RunPage, TracePage
+from shared.schemas.agenticops import (
+    OperationalMetrics,
+    RunMetrics,
+    RunPage,
+    RunTelemetry,
+    TracePage,
+)
 from shared.schemas.api import (
     BrowserSession,
     Credentials,
+    EvaluationDetail,
     IdeaList,
     IdeaVersionList,
     LoginRequest,
@@ -246,6 +253,24 @@ def build_router(container: ProfileContainer) -> APIRouter:
     @router.get("/users/{user_id}/ideas/{idea_id}/versions", response_model=IdeaVersionList)
     def versions(user_id: Identifier, idea_id: Identifier) -> IdeaVersionList:
         return container.reads.versions(user_id, idea_id)
+
+    @router.get(
+        "/users/{user_id}/runs/{run_id}/evaluations/{idea_id}", response_model=EvaluationDetail
+    )
+    def owned_evaluation(
+        user_id: Identifier, run_id: Identifier, idea_id: Identifier
+    ) -> EvaluationDetail:
+        return container.reads.evaluation_detail(user_id, run_id, idea_id)
+
+    @router.get("/users/{user_id}/runs/{run_id}/telemetry", response_model=RunTelemetry)
+    def telemetry(
+        user_id: Identifier, run_id: Identifier, after: Annotated[int, Query(ge=0)] = 0
+    ) -> RunTelemetry:
+        return RunTelemetry(
+            trace=ops.trace(user_id, run_id, after, 100),
+            usage=ops.metrics(user_id, run_id).metrics.usage,
+            budget=runs.budget(user_id, run_id),
+        )
 
     @router.get("/users/{user_id}/runs/{run_id}/approval", response_model=ApprovalRead)
     def run_approval(user_id: Identifier, run_id: Identifier) -> ApprovalRead:

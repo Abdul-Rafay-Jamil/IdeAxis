@@ -29,6 +29,7 @@ from shared.errors import (
 )
 from shared.schemas.api import (
     BrowserSession,
+    EvaluationDetail,
     IdeaList,
     IdeaSummary,
     IdeaVersionList,
@@ -388,4 +389,46 @@ class ReadService:
                 )
                 for item in listings
             ],
+        )
+
+    def evaluation_detail(self, user_id: str, run_id: str, idea_id: str) -> EvaluationDetail:
+        run = self._runs.get(run_id, user_id)
+        if run is None or run.status != RunState.SUCCEEDED:
+            raise NotFound
+        verdict = self._runs.idea_verdict(run_id, idea_id)
+        owned = self._ideas.versions(user_id, idea_id)
+        if verdict is None or owned is None:
+            raise NotFound
+        idea, versions = owned
+        version = next((item for item in versions if item.version.version == verdict.version), None)
+        if version is None:
+            raise NotFound
+        context = self._runs.evaluation(run_id, idea_id)
+        evidence = context.baseline.evidence if context else []
+        challenge = (
+            self._runs.challenge_result(run_id) if run.workflow == Workflow.CHALLENGE else None
+        )
+        prior = (
+            self._runs.evaluation(challenge.request.base_run_id, idea_id)
+            if challenge and challenge.rerun_dimensions
+            else None
+        )
+        retained = {item.evidence_id for item in evidence}
+        return EvaluationDetail(
+            idea=idea,
+            version=version.version,
+            verdict=verdict,
+            evidence=evidence,
+            withdrawn_evidence=(
+                [item for item in prior.baseline.evidence if item.evidence_id not in retained]
+                if prior
+                else []
+            ),
+            reviews=context.reviews if context else [],
+            challenge_available=(
+                context is not None
+                and run.evidence_mode == "live"
+                and versions[-1] is version
+                and version.run_id == run_id
+            ),
         )

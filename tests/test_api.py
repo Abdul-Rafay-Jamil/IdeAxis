@@ -4,6 +4,7 @@ import json
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
@@ -11,8 +12,12 @@ from sqlalchemy import Engine, create_engine
 
 from services.gateway.main import create_app
 from services.gateway.settings import GatewaySettings
+from services.orchestrator.verdict_client import HttpVerdictClient
 from services.profile.security import TokenService
-from tests.conftest import AUTH_SECRET, PASSWORD, PROFILE, Harness
+from services.verdict.main import create_app as verdict_app
+from services.verdict.rules import VerdictSettings
+from shared.internal import HEADER
+from tests.conftest import AUTH_SECRET, INTERNAL_TOKEN, PASSWORD, PROFILE, Harness
 
 Make = Callable[..., Harness]
 CREDENTIALS = {"email": "Student@Example.com ", "password": PASSWORD}
@@ -340,3 +345,44 @@ def test_without_a_profile_url_the_gateway_serves_only_probes() -> None:
     with TestClient(create_app(GatewaySettings())) as client:
         assert client.get("/ready").status_code == 200
         assert client.post("/auth/login", json={}).status_code == 404
+
+
+def test_owned_verdict_projection_and_revised_version(make_harness: Make) -> None:
+    service = verdict_app(VerdictSettings(internal_token=SecretStr(INTERNAL_TOKEN)))
+    m11 = HttpVerdictClient(
+        httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=service),
+            base_url="http://verdict",
+            headers={HEADER: INTERNAL_TOKEN},
+        )
+    )
+    harness = make_harness(verdict_client=m11)
+    owner = harness.with_profile("projection@example.com")
+    other = harness.with_profile("other-projection@example.com")
+    original = harness.submit(owner, "[mock:pivot] A revision planner for students.")
+    run_id, idea_id = original["run_id"], original["idea_id"]
+    result = harness.wait(owner, run_id, timeout=30)
+    assert result["status"] == "succeeded"
+    path = f"/runs/{run_id}/evaluations/{idea_id}"
+    assert harness.client.get(path).status_code == 401
+    assert harness.client.get(path, headers=other).status_code == 404
+    assert harness.client.get(path + "/what-if", headers=other).status_code == 404
+    assert harness.client.get(f"/runs/{run_id}/telemetry", headers=other).status_code == 404
+    detail = harness.client.get(path, headers=owner).raise_for_status().json()
+    assert detail["verdict"] == result["verdict"]
+    assert detail["evidence"] and not detail["challenge_available"]
+    projection = harness.client.get(path + "/what-if", headers=owner).raise_for_status().json()
+    assert projection["current"] == detail["verdict"]
+    assert projection["projected"]["verdict"] == "GO"
+    telemetry = (
+        harness.client.get(f"/runs/{run_id}/telemetry", headers=owner).raise_for_status().json()
+    )
+    assert telemetry["trace"]["items"]
+    budget = telemetry["budget"]
+    assert budget["reserved"]["steps"] > 0
+    revised = harness.submit(owner, "[mock:go] A focused revision planner.", idea_id=idea_id)
+    assert revised["idea_version"] == 2
+    assert harness.wait(owner, revised["run_id"], timeout=30)["status"] == "succeeded"
+    assert harness.client.get(path, headers=owner).json()["version"]["version"] == 1
+    versions = harness.client.get(f"/ideas/{idea_id}/versions", headers=owner).json()["versions"]
+    assert len(versions) == 2

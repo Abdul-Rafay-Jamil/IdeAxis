@@ -107,6 +107,17 @@ def test_validate_end_to_end_on_postgres_and_redis(
     first = harness.submit(headers, f"PostgreSQL idea {uuid.uuid4().hex}")
     run = harness.wait(headers, first["run_id"], timeout=30)
     assert run["status"] == "succeeded" and run["verdict"]["verdict"] == "GO"
+    detail = (
+        harness.client.get(
+            f"/runs/{first['run_id']}/evaluations/{first['idea_id']}", headers=headers
+        )
+        .raise_for_status()
+        .json()
+    )
+    assert detail["verdict"] == run["verdict"]
+    assert detail["version"]["version"] == 1 and detail["evidence"]
+    telemetry = harness.client.get(f"/runs/{first['run_id']}/telemetry", headers=headers)
+    assert telemetry.raise_for_status().json()["budget"]["reserved"]["steps"] > 0
     second = harness.submit(headers, "PostgreSQL idea again", idea_id=first["idea_id"])
     harness.wait(headers, second["run_id"], timeout=30)
     third = harness.submit(headers, "PostgreSQL idea again", idea_id=first["idea_id"])

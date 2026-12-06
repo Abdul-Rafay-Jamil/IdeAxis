@@ -27,6 +27,7 @@ export function IdeaView({ api, id, close }: { api: Client; id: string; close: (
       <p>{version.text}</p>
       {verdict && <p><strong>{decisionLabel(verdict.verdict)}</strong> · {verdict.reason}</p>}
       {run_id && <a href={`#/dashboard/run/${run_id}`} className="action-link" onClick={close}>Open evaluation</a>}
+      {run_id && verdict && <> · <a href={`#/dashboard/run/${run_id}/result/${id}`} className="action-link" onClick={close}>Open verdict</a></>}
     </details>)}
   </div>;
 }

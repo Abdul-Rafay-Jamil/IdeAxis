@@ -4,10 +4,17 @@ import logging
 
 from shared.errors import DomainError
 from shared.internal_client import InternalClient
-from shared.schemas.agenticops import OperationalMetrics, RunMetrics, RunPage, TracePage
+from shared.schemas.agenticops import (
+    OperationalMetrics,
+    RunMetrics,
+    RunPage,
+    RunTelemetry,
+    TracePage,
+)
 from shared.schemas.api import (
     BrowserSession,
     Credentials,
+    EvaluationDetail,
     IdeaList,
     IdeaVersionList,
     LoginRequest,
@@ -41,6 +48,8 @@ from shared.schemas.internal import (
 )
 from shared.schemas.replay import ReplayAvailability
 from shared.schemas.runs import ProgressEvent, RunState, TraceList
+from shared.schemas.verdict import Verdict
+from shared.schemas.verdict_analysis import WhatIfResult
 
 logger = logging.getLogger("ideaxis.gateway")
 
@@ -228,6 +237,20 @@ class ProfileClient:
             self._client.call("GET", f"/internal/users/{user_id}/runs/{run_id}")
         )
 
+    def evaluation_detail(self, user_id: str, run_id: str, idea_id: str) -> EvaluationDetail:
+        return EvaluationDetail.model_validate(
+            self._client.call(
+                "GET", f"/internal/users/{user_id}/runs/{run_id}/evaluations/{idea_id}"
+            )
+        )
+
+    def telemetry(self, user_id: str, run_id: str, after: int) -> RunTelemetry:
+        return RunTelemetry.model_validate(
+            self._client.call(
+                "GET", f"/internal/users/{user_id}/runs/{run_id}/telemetry", params={"after": after}
+            )
+        )
+
     def run_status(self, user_id: str, run_id: str) -> RunState | None:
         data = self._client.call("GET", f"/internal/users/{user_id}/runs/{run_id}/status")
         return RunStatusView.model_validate(data).status
@@ -270,3 +293,8 @@ class OrchestratorClient:
 
     def ready(self) -> bool:
         return self._client.ready()
+
+    def what_if(self, verdict: Verdict) -> WhatIfResult:
+        return WhatIfResult.model_validate(
+            self._client.call("POST", "/internal/what-if", body=verdict)
+        )

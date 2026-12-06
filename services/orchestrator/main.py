@@ -1,15 +1,21 @@
 """M3 FastAPI entry point: internal run execution API."""
 
+import asyncio
+
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from services.orchestrator.container import OrchestratorContainer, build_orchestrator_container
+from services.orchestrator.http_store import HttpRunStore
+from services.orchestrator.ports import TransientError
 from services.orchestrator.settings import OrchestratorSettings
 from shared.errors import DomainError
-from shared.http import ErrorEnvelope, create_service, error_response
+from shared.http import ApiError, ErrorEnvelope, create_service, error_response
 from shared.internal import require_internal_token
 from shared.schemas.common import Identifier
 from shared.schemas.internal import ExecuteAccepted
+from shared.schemas.verdict import Verdict
+from shared.schemas.verdict_analysis import WhatIfResult
 
 __all__ = ["OrchestratorSettings", "create_app"]
 
@@ -44,6 +50,24 @@ def create_app(
         """Queue a stored run for execution. Repeated requests are harmless."""
         container.dispatcher.submit(run_id)
         return ExecuteAccepted(run_id=run_id, accepted=True)
+
+    @router.post("/what-if", response_model=WhatIfResult)
+    async def what_if(current: Verdict) -> WhatIfResult:
+        if not isinstance(container.store, HttpRunStore) or container.verdicts is None:
+            raise ApiError(503, "what_if_unavailable")
+        context = await asyncio.to_thread(
+            container.store.evaluation, current.run_id, current.idea_id
+        )
+        baseline = context.baseline
+        if baseline.version != current.version:
+            raise ApiError(404, "not_found")
+        # Stored verdict scores already include any accepted objection adjustments.
+        request = baseline.model_copy(update={"scores": current.scores})
+        try:
+            result = await container.verdicts.what_if(request)
+        except TransientError as exc:
+            raise ApiError(503, "what_if_unavailable") from exc
+        return result.model_copy(update={"current": current})
 
     app.include_router(router)
     return app

@@ -14,6 +14,7 @@ import pytest
 from scripts.m10t_dataset import coverage
 from scripts.m10t_teacher import (
     ATTEMPTS,
+    PILOT_SHAPES,
     Item,
     M5Client,
     Reply,
@@ -21,15 +22,17 @@ from scripts.m10t_teacher import (
     Settings,
     Store,
     TeacherError,
+    _with_hint,
     assemble,
     benchmark_rows,
     load_items,
     main,
     plan,
     report,
+    synthetic_request,
     teacher_problems,
 )
-from services.model.prompt import PROMPT_VERSION, PROMPT_VERSION_V3
+from services.model.prompt import PROMPT_VERSION, PROMPT_VERSION_V3, json_schema, render
 from services.tools.inference import HostedConfig, HostedInference
 from services.tools.main import ToolSettings
 from services.tools.main import create_app as tools_app
@@ -185,6 +188,7 @@ def test_transport_errors_are_retried_with_backoff_inside_a_budget(tmp_path: Pat
     r2, store2, _ = runner(tmp_path / "b", spent, transport_retries=3)
     summary = run(r2, [item()])
     assert summary.transport_failures == 1 and store2.results == []  # not final: tried again later
+    assert report(store2)["failed_calls_by_code"] == {"unavailable": 4}  # counted in the run too
 
 
 def test_a_refusal_stops_the_whole_run_without_looping(tmp_path: Path) -> None:
@@ -647,3 +651,52 @@ def test_the_teacher_example_lists_every_schema_field_and_parses_as_a_judgment()
     example = json.loads(_example(schema))
     assert list(example) == list(schema["properties"]) and "abstain" in example
     ModelJudgment.model_validate(example)  # the invented example is itself a well-formed reply
+
+
+def test_id_hint_names_the_exact_ids_and_only_when_asked() -> None:
+    request = synthetic_request("risk", 2)
+    schema = json_schema(request, PROMPT_VERSION_V3)
+    plain = _with_hint(render(request, PROMPT_VERSION_V3), schema)[-1]["content"]
+    named = _with_hint(render(request, PROMPT_VERSION_V3), schema, True)[-1]["content"]
+    assert "you may cite" not in plain
+    assert "card_t1#c0, card_t2#c0" in named and "with its #c suffix" in named
+
+
+def test_pilot_shapes_cover_all_dimensions_and_validate() -> None:
+    assert len({d for d, _ in PILOT_SHAPES}) == 6
+    for dimension, items in PILOT_SHAPES:
+        assert len(synthetic_request(dimension, items).evidence) == items
+
+
+def test_citing_without_the_suffix_is_still_rejected() -> None:
+    request = synthetic_request("risk", 2)
+    judgment = ModelJudgment.model_validate(
+        {"abstain": False, "score": 3, "confidence": 0.4, "evidence_ids": ["card_t1#c0"],
+         "basis": "evidence", "reason": "card_t1 shows a complaint; the evidence is thin."}
+    )  # fmt: skip
+    assert "the reason does not mention a cited evidence id" in teacher_problems(
+        judgment, request, PROMPT_VERSION_V3
+    )
+
+
+def test_pilot_is_paced_and_retries_a_temporary_rate_limit() -> None:
+    from scripts.m10t_teacher import pilot
+
+    def good(n: int) -> Reply:
+        return reply({"abstain": False, "score": 3.0, "confidence": 0.3, "basis": "evidence",
+                      "evidence_ids": ["card_t1#c0"],
+                      "reason": "card_t1#c0 hints at a need; the evidence is thin."})  # fmt: skip
+
+    limited = TeacherError("rate_limited:TPM:limit=6000,used=5061,requested=1756", retry_after=5)
+    client = Scripted(good(0), limited, good(1), *[good(i) for i in range(4)])
+    waits: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        waits.append(seconds)
+
+    result = asyncio.run(pilot(client, Settings(), 2.0, sleep))
+    assert result["of"] == 6 and len(client.calls) == 7  # one repeated call
+    assert waits.count(30.0) == 6  # five paced gaps plus the wait after the limit (>= gap)
+    fatal = Scripted(TeacherError("rate_limited:TPD", fatal=True), *[good(i) for i in range(5)])
+    out = asyncio.run(pilot(fatal, Settings(), 2.0, sleep))
+    assert out["runs"][0]["error"] == "rate_limited:TPD"

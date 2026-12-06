@@ -152,6 +152,7 @@ class Settings:
     backoff_seconds: float = 2.0
     max_consecutive_failures: int = 5
     concurrency: int = 1
+    list_ids: bool = False  # teacher hint names the citable ids and the #c suffix (small models)
 
 
 @dataclass
@@ -236,8 +237,29 @@ def teacher_problems(
     return problems
 
 
-def _with_hint(messages: list[dict[str, str]], schema: dict[str, Any]) -> list[dict[str, str]]:
+def _citable_ids(schema: dict[str, Any]) -> list[str]:
+    items = schema.get("properties", {}).get("evidence_ids", {}).get("items", {})
+    return [str(i) for i in items.get("enum", [])]
+
+
+def _id_hint(schema: dict[str, Any]) -> str:
+    """Small models drop the chunk suffix. Name the exact ids and show right against wrong."""
+    ids = _citable_ids(schema)
+    if not ids:
+        return ""
+    return (
+        " The only ids you may cite are: " + ", ".join(ids) + ". Write each one in the reason "
+        "in full with its #c suffix: 'card_x#c0 shows one user complaint' is right; "
+        "'card_x shows one user complaint', 'evidence 1' and 'the first item' are wrong."
+    )
+
+
+def _with_hint(
+    messages: list[dict[str, str]], schema: dict[str, Any], list_ids: bool = False
+) -> list[dict[str, str]]:
     hint = f"{TEACHER_HINT} Invented example, complete and valid in shape: {_example(schema)}"
+    if list_ids:
+        hint += _id_hint(schema)
     last = {**messages[-1], "content": messages[-1]["content"] + hint}
     return [*messages[:-1], last]
 
@@ -365,7 +387,9 @@ class Runner:
             try:
                 reply = await self._client.complete(messages, schema, self._s.max_output_tokens)
             except TeacherError as exc:
-                self._store.append(ATTEMPTS, row | {"error": exc.code})
+                failed = row | {"error": exc.code}
+                self._store.append(ATTEMPTS, failed)
+                self._store.attempts.append(failed)  # so the run summary counts it by code
                 if exc.fatal:
                     self._stop = f"provider_refused ({exc.code})"
                     return None
@@ -385,7 +409,7 @@ class Runner:
     async def _one(self, item: Item, summary: Summary) -> None:
         version = self._s.prompt_version
         schema = json_schema(item.request, version)
-        messages = _with_hint(render(item.request, version), schema)
+        messages = _with_hint(render(item.request, version), schema, self._s.list_ids)
         problems: list[str] = []
         reply: Reply | None = None
         for round_ in (1, 2):  # the first try and exactly one corrective retry
@@ -406,9 +430,15 @@ class Runner:
                 summary.accepted += 1
                 return
             fix = CITE_FIX if any("mention a cited" in p for p in problems) else ""
+            if fix and self._s.list_ids and parsed.judgment is not None:
+                fix += (
+                    " Your evidence_ids were "
+                    + ", ".join(parsed.judgment.evidence_ids)
+                    + "; the reason must contain each of them exactly, with its #c suffix."
+                )
             fix += THIN_FIX if any("evidence is thin" in p for p in problems) else ""
             messages = [
-                *_with_hint(render(item.request, version), schema),
+                *_with_hint(render(item.request, version), schema, self._s.list_ids),
                 {
                     "role": "user",
                     "content": "That reply was rejected: "
@@ -544,15 +574,23 @@ def plan(
     }
 
 
-def synthetic_request() -> ModelScoreRequest:
-    """An invented request for the first hosted-model compatibility test. No real data."""
-    from shared.schemas.verdict import Dimension
+PILOT_SHAPES = (
+    ("demand_pain", 2),
+    ("competition", 2),
+    ("risk", 1),
+    ("feasibility", 3),
+    ("differentiation", 2),
+    ("learning", 4),
+)  # (dimension, evidence items): thin and rich lists across the six dimensions
 
+
+def synthetic_request(dimension: str = "demand_pain", items: int = 2) -> ModelScoreRequest:
+    """An invented request for the hosted-model compatibility test. No real data."""
     return ModelScoreRequest.model_validate(
         {
-            "run_id": "compat", "agent": "demand_pain", "dimension": Dimension.DEMAND_PAIN,
+            "run_id": "compat", "agent": dimension, "dimension": dimension,
             "rubric": {
-                "dimension": "demand_pain", "version": "demand_pain@v1",
+                "dimension": dimension, "version": f"{dimension}@v1",
                 "question": "How strong is the problem?",
                 "anchors": {str(i): f"anchor {i}" for i in range(6)},
             },
@@ -562,21 +600,22 @@ def synthetic_request() -> ModelScoreRequest:
                         "goal": "portfolio", "interests": ["testing"]},
             "features": {"n_sources": 2.0},
             "evidence": [
-                {"evidence_id": "card_t1#c0", "source": "github",
-                 "quote": "Synthetic evidence one."},
-                {"evidence_id": "card_t2#c0", "source": "devto",
-                 "quote": "Synthetic evidence two."},
+                {"evidence_id": f"card_t{n}#c0", "source": ("github", "hackernews")[n % 2],
+                 "quote": f"Synthetic evidence {n}."}
+                for n in range(1, items + 1)
             ],
         }
     )  # fmt: skip
 
 
-async def compat_check(client: TeacherClient, settings: Settings) -> dict[str, Any]:
-    """One call on the synthetic request: does the provider return a draft that passes?"""
-    request = synthetic_request()
+async def compat_check(
+    client: TeacherClient, settings: Settings, request: ModelScoreRequest | None = None
+) -> dict[str, Any]:
+    """One call on a synthetic request: does the provider return a draft that passes?"""
+    request = request or synthetic_request()
     schema = json_schema(request, settings.prompt_version)
     reply = await client.complete(
-        _with_hint(render(request, settings.prompt_version), schema),
+        _with_hint(render(request, settings.prompt_version), schema, settings.list_ids),
         schema,
         settings.max_output_tokens,
     )
@@ -593,6 +632,34 @@ async def compat_check(client: TeacherClient, settings: Settings) -> dict[str, A
     }  # fmt: skip
 
 
+async def pilot(
+    client: TeacherClient,
+    settings: Settings,
+    rpm: float = 2.0,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    tries: int = 3,
+) -> dict[str, Any]:
+    """The synthetic pilot, paced to ``rpm``; a temporary rate limit waits and tries again."""
+    gap = 60.0 / rpm
+    runs: list[dict[str, Any]] = []
+    for number, (dimension, items) in enumerate(PILOT_SHAPES):
+        if number:
+            await sleep(gap)
+        head = {"dimension": dimension, "evidence_items": items}
+        for attempt in range(1, tries + 1):
+            try:
+                result = await compat_check(client, settings, synthetic_request(dimension, items))
+            except TeacherError as exc:
+                if exc.fatal or not exc.code.startswith("rate_limited") or attempt == tries:
+                    runs.append(head | {"passes_all_checks": False, "error": exc.code})
+                    break
+                await sleep(max(exc.retry_after, gap))
+                continue
+            runs.append(head | result)
+            break
+    return {"passed": sum(1 for r in runs if r["passes_all_checks"]), "of": len(runs), "runs": runs}
+
+
 def _settings(args: argparse.Namespace) -> Settings:
     return Settings(
         provider=args.provider,
@@ -603,6 +670,7 @@ def _settings(args: argparse.Namespace) -> Settings:
         max_cost_usd=args.max_cost_usd,
         max_requests=args.max_requests,
         concurrency=args.concurrency,
+        list_ids=args.cite_ids,
     )
 
 
@@ -636,6 +704,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         p.add_argument("--max-cost-usd", type=float)
         p.add_argument("--max-requests", type=int)
         p.add_argument("--concurrency", type=int, default=1)
+        p.add_argument("--cite-ids", action="store_true", help="name citable ids in the hint")
 
     p = sub.add_parser("plan")
     common(p)
@@ -658,6 +727,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     p.add_argument("--live", action="store_true")
     p.add_argument("--provider-terms-reviewed", action="store_true")
     p.add_argument("--zdr-confirmed", action="store_true")
+    p.add_argument("--cite-ids", action="store_true", help="name citable ids in the hint")
+    p.add_argument("--pilot", action="store_true", help="six synthetic requests, one per dimension")
+    p.add_argument("--pilot-rpm", type=float, default=2.0, help="pilot pace in requests a minute")
     p = sub.add_parser("report")
     p.add_argument("--store", type=Path, required=True)
     p = sub.add_parser("assemble")
@@ -682,9 +754,12 @@ def main(argv: Sequence[str] | None = None) -> None:
             async with httpx2.AsyncClient(base_url=args.m5_url, timeout=120) as http:
                 config = Settings(
                     provider=args.provider, prompt_version=args.prompt_version,
-                    max_output_tokens=args.max_output_tokens,
+                    max_output_tokens=args.max_output_tokens, list_ids=args.cite_ids,
                 )  # fmt: skip
-                return await compat_check(M5Client(http, token), config)
+                client = M5Client(http, token)
+                if not args.pilot:
+                    return await compat_check(client, config)
+                return await pilot(client, config, args.pilot_rpm)
 
         try:
             print(json.dumps(asyncio.run(one()), indent=2))

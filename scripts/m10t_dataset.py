@@ -200,7 +200,10 @@ def coverage(examples: Sequence[TrainingExample]) -> dict[str, Any]:
         "score_bands_by_dimension": {d: dict(c) for d, c in sorted(bands.items())},
         "by_dimension": dict(Counter(e.request.dimension.value for e in usable)),
         "by_origin": dict(Counter(e.origin for e in usable)),
-        "human_checked_or_written": sum(1 for e in usable if e.origin != "teacher_draft"),
+        "human_checked_or_written": sum(
+            1 for e in usable if e.origin in ("human_checked", "human_written") and e.human_check
+        ),
+        "ai_reviewed": sum(1 for e in usable if e.ai_review is not None),
         "rejected_by_reviewer": len(examples) - len(usable),
         "by_split": dict(Counter(e.split or "unsplit" for e in usable)),
         "by_score_band": dict(Counter(bucket(e) for e in usable)),
@@ -396,7 +399,7 @@ def apply_review(
         )  # fmt: skip
         update: dict[str, Any] = {"human_check": check}
         if decision == "rejected":
-            update["origin"] = "teacher_draft"
+            update["origin"] = "ai_reviewed" if example.ai_review else "teacher_draft"
         else:
             update["origin"] = "human_checked"
         if decision == "corrected":

@@ -24,6 +24,7 @@ COPY shared/ ./shared/
 COPY services/__init__.py ./services/__init__.py
 COPY services/profile/ ./services/profile/
 COPY migrations/ ./migrations/
+COPY scripts/manage_replays.py ./scripts/manage_replays.py
 COPY alembic.ini ./alembic.ini
 USER 10001:10001
 EXPOSE 8000

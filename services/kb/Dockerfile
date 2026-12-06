@@ -35,6 +35,7 @@ COPY services/__init__.py ./services/__init__.py
 COPY services/tools/__init__.py services/tools/sanitize.py ./services/tools/
 COPY services/kb/ ./services/kb/
 COPY migrations_kb/ ./migrations_kb/
+COPY eval/retrieval/queries.human.yaml eval/retrieval/FREEZE.md ./eval/retrieval/
 COPY alembic_kb.ini ./
 USER 10001:10001
 EXPOSE 8000

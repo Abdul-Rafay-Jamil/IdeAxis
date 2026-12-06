@@ -34,12 +34,7 @@ class ChallengeWorkflow:
         self.deadline = deadline
 
     async def execute(self, run: RunRecord) -> None:
-        if run.status != RunState.QUEUED or not await asyncio.to_thread(
-            self.store.transition,
-            run.id,
-            RunState.RUNNING,
-            "Claim challenge started.",
-        ):
+        if run.status != RunState.QUEUED or not (await self.scorer.claim(run.id)).started:
             return
         try:
             async with asyncio.timeout(self.deadline):
@@ -173,7 +168,7 @@ class ChallengeWorkflow:
             baseline=baseline, accepted=prior, reviews=[report, *extra_reviews]
         )
         if prior:
-            verdict, adjustments = await self.critic.adjusted(context, recorder)
+            verdict, adjustments = await self.scorer.adjusted_request(context, recorder)
         else:
             verdict = await self.scorer.evaluate_request(baseline, recorder)
             adjustments = []
@@ -235,8 +230,8 @@ class ChallengeWorkflow:
         await recorder.trace(
             "critic",
             TraceKind.DECISION,
-            latency_ms=0,
-            output_summary=f"Reran {len(affected)} dimension(s) after withdrawing citations.",
+            "rerun_affected_dimensions",
+            summary=f"Reran {len(affected)} dimension(s) after withdrawing citations.",
         )
         revised = VerdictRequest.model_validate(
             baseline.model_dump()

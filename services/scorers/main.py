@@ -19,6 +19,7 @@ from services.scorers.agents import (
 )
 from services.scorers.rubrics import load_rubrics
 from services.scorers.settings import ScorerSettings
+from shared.attempt_headers import attempt_headers, reported_attempts
 from shared.http import ApiError, ErrorEnvelope, create_service
 from shared.internal import HEADER, require_internal_token
 from shared.schemas.inference import ModelScoreRequest, ModelScoreResponse
@@ -42,9 +43,13 @@ class HttpModelClient:
         except httpx2.HTTPError as exc:
             raise ModelUnavailable("model service unreachable") from exc
         if response.status_code == 502:
-            raise ModelOutputInvalid("model output failed validation")
+            raise ModelOutputInvalid(
+                "model output failed validation", reported_attempts(response.headers)
+            )
         if response.status_code != 200:
-            raise ModelUnavailable(f"model service status {response.status_code}")
+            raise ModelUnavailable(
+                f"model service status {response.status_code}", reported_attempts(response.headers)
+            )
         try:
             return ModelScoreResponse.model_validate_json(response.content)
         except ValidationError as exc:
@@ -115,9 +120,11 @@ def create_app(
         except RequestMismatch as exc:
             raise ApiError(409, "scoring_request_mismatch") from exc
         except ModelUnavailable as exc:
-            raise ApiError(503, "model_unavailable", {"Retry-After": "5"}) from exc
+            raise ApiError(
+                503, "model_unavailable", {"Retry-After": "5", **attempt_headers(exc.attempts)}
+            ) from exc
         except ModelOutputInvalid as exc:
-            raise ApiError(502, "model_output_invalid") from exc
+            raise ApiError(502, "model_output_invalid", attempt_headers(exc.attempts)) from exc
 
     @app.get("/internal/agents", dependencies=auth, responses=errors)
     async def describe() -> dict[str, Any]:

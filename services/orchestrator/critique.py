@@ -1,7 +1,7 @@
 """M3's M12 and M11 review boundary. Recalculation always starts from raw inputs."""
 
 import hashlib
-import time
+from collections.abc import Awaitable, Callable
 
 import httpx2
 from pydantic import ValidationError
@@ -20,7 +20,7 @@ from shared.schemas.critic import (
 )
 from shared.schemas.ideas import EvidenceItem
 from shared.schemas.ideation import Objection
-from shared.schemas.runs import ProgressKind, TraceKind
+from shared.schemas.runs import ProgressKind, TraceKind, TraceModule, TraceOutcome
 from shared.schemas.verdict import Dimension, DimensionScore, Verdict, VerdictRequest
 from shared.schemas.verdict_analysis import AcceptedObjection, AppliedAdjustment, ChallengeRequest
 
@@ -129,17 +129,22 @@ class CriticFlow:
         await recorder.event(
             ProgressKind.TOOL, "Checking claims against M6 evidence.", tool="critic"
         )
-        started = time.perf_counter()
+        timing = recorder.start()
         try:
-            result, retries = await call_bounded(call, self.retry, retry_on=(TransientError,))
+            result, _ = await call_bounded(
+                call, self.retry, retry_on=(TransientError,), on_attempt=timing.attempts.append
+            )
         except (TransientError, TimeoutError) as exc:
             await recorder.trace(
                 "critic",
                 TraceKind.TOOL_CALL,
+                "review_claims",
                 tool="critic",
                 error="unavailable",
-                latency_ms=round((time.perf_counter() - started) * 1000),
-                retries=self.retry.attempts - 1,
+                timing=timing,
+                outcome=TraceOutcome.TIMED_OUT
+                if isinstance(exc, TimeoutError)
+                else TraceOutcome.FAILED,
             )
             raise WorkflowFailure(
                 "critic_unavailable", "The critic or its evidence service is unavailable."
@@ -167,10 +172,10 @@ class CriticFlow:
         await recorder.trace(
             "critic",
             TraceKind.TOOL_CALL,
+            "review_claims",
             tool="critic",
-            retries=retries,
-            latency_ms=round((time.perf_counter() - started) * 1000),
-            output_summary=f"{len(result.findings)} reviewed",
+            timing=timing,
+            summary=f"{len(result.findings)} reviewed",
         )
         return result
 
@@ -263,24 +268,33 @@ class CriticFlow:
         self,
         context: EvaluationContext,
         recorder: RunRecorder,
+        *,
+        before_attempt: Callable[[], Awaitable[None]] | None = None,
     ) -> tuple[Verdict, list[AppliedAdjustment]]:
         await recorder.event(
             ProgressKind.TOOL, "Applying reviewed objections in M11.", tool="verdict_engine"
         )
-        started = time.perf_counter()
+        timing = recorder.start()
         request = ChallengeRequest(baseline=context.baseline, accepted_objections=context.accepted)
         try:
-            result, retries = await call_bounded(
+            result, _ = await call_bounded(
                 lambda: self.verdict.challenge(request),
                 self.retry,
                 retry_on=(TransientError,),
+                before_attempt=before_attempt,
+                on_attempt=timing.attempts.append,
             )
         except (TransientError, TimeoutError, VerdictRejected) as exc:
             await recorder.trace(
                 "verdict_engine",
                 TraceKind.DECISION,
+                "apply_objections",
+                module=TraceModule.VERDICT,
                 error="challenge_failed",
-                latency_ms=round((time.perf_counter() - started) * 1000),
+                timing=timing,
+                outcome=TraceOutcome.TIMED_OUT
+                if isinstance(exc, TimeoutError)
+                else TraceOutcome.FAILED,
             )
             raise WorkflowFailure(
                 "challenge_verdict_unavailable", "M11 could not recalculate the verdict."
@@ -304,9 +318,12 @@ class CriticFlow:
         await recorder.trace(
             "verdict_engine",
             TraceKind.DECISION,
-            retries=retries,
-            latency_ms=round((time.perf_counter() - started) * 1000),
-            output_summary=f"Applied {len(applied)} accepted objection(s).",
+            "apply_objections",
+            module=TraceModule.VERDICT,
+            timing=timing,
+            calls=len(timing.attempts),
+            steps=1,
+            summary=f"Applied {len(applied)} accepted objection(s).",
         )
         verdict = Verdict.model_validate(
             result.adjusted.model_dump(exclude={"sensitivity_scenarios"})

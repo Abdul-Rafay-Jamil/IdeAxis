@@ -26,6 +26,7 @@ from shared.schemas.common import (
     VersionTag,
 )
 from shared.schemas.ideas import StudentProfile
+from shared.schemas.runs import DownstreamAttempt
 from shared.schemas.verdict import Dimension
 
 InferenceKind = Literal["pretrained", "finetuned", "hosted", "fixture"]
@@ -80,6 +81,8 @@ class ModelScoreRequest(V1Contract):
     evidence: Annotated[list[ModelEvidence], Field(max_length=MAX_EVIDENCE)]
     extras: list[Extra] = []
     allow_fallback: bool = True
+    completion_tokens_per_attempt: Annotated[int, Field(strict=True, ge=1, le=2048)] | None = None
+    input_tokens_per_attempt: Annotated[int, Field(strict=True, ge=1, le=65536)] | None = None
 
 
 class ModelJudgment(Contract):
@@ -128,6 +131,7 @@ class Attempt(Contract):
     problems: Annotated[list[ShortText], Field(max_length=20)] = []
     latency_ms: Count
     error: Identifier | None = None
+    telemetry: DownstreamAttempt | None = None
 
 
 class ModelScoreResponse(V1Contract):
@@ -150,6 +154,9 @@ class ScoringUsage(Contract):
     tokens_out: Count = 0
     cost_usd: NonNegative = 0.0
     models: Annotated[list[VersionTag], Field(max_length=8)] = []
+    attempt_reports: Annotated[list[DownstreamAttempt], Field(max_length=16)] = []
+    incomplete: bool = False
+    prompt_version: VersionTag | None = None
 
 
 def model_tag(kind: InferenceKind, name: str, revision: str) -> str:

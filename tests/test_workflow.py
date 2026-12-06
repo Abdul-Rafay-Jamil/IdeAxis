@@ -92,7 +92,14 @@ def test_scorer_timeout_fails_the_run_after_bounded_attempts(make_harness: Make)
     runs = harness.runs
     messages = [e.message for e in runs.events_after(run["run_id"], 0)]
     assert any("Retrying after TimeoutError" in (m or "") for m in messages)
-    assert any(t.error == "scorer_timeout" for t in runs.traces(run["run_id"]))
+    records = runs.traces(run["run_id"])
+    timed_out = [r for r in records if r.operation == "score_dimensions" and r.error]
+    assert timed_out
+    for trace in timed_out:
+        assert trace.outcome == "timed_out" and trace.error_category == "scorer_timeout"
+        assert trace.retries == 1 and trace.timed_out_attempts == 2 and trace.calls == 2
+    assert records[-1].operation == "validate_finished"
+    assert records[-1].outcome == "failed" and records[-1].error_category == "scorer_timeout"
 
 
 def test_invalid_scorer_output_is_rejected_and_never_reaches_m11(make_harness: Make) -> None:
@@ -112,6 +119,13 @@ def test_transient_scorer_error_is_retried_then_succeeds(make_harness: Make) -> 
     run = harness.validate(headers, "Retried scorer")
     assert run["status"] == "succeeded"
     assert flaky.calls == 2
+    trace = next(
+        step
+        for step in harness.runs.traces(run["run_id"])
+        if step.operation == "score_dimensions" and step.agent == flaky.name
+    )
+    assert trace.outcome == "succeeded" and trace.error_category is None
+    assert trace.retries == 1 and trace.calls == 2 and trace.timed_out_attempts == 0
 
 
 def test_persistent_transient_scorer_error_fails_with_unavailable(make_harness: Make) -> None:

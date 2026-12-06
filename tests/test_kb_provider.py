@@ -81,7 +81,8 @@ def test_invalid_search_payload_is_refused() -> None:
         asyncio.run(provider.retrieve(query("x")))
 
 
-def test_thin_results_trigger_on_demand_scouting_then_search_again() -> None:
+@pytest.mark.parametrize("valid_report", [True, False])
+def test_thin_results_trigger_on_demand_scouting_then_search_again(valid_report: bool) -> None:
     searches: list[int] = []
     scouted: list[dict[str, Any]] = []
 
@@ -99,14 +100,27 @@ def test_thin_results_trigger_on_demand_scouting_then_search_again() -> None:
 
         scouted.append(json.loads(request.content))
         assert request.headers["X-Internal-Token"] == INTERNAL_TOKEN
-        return httpx2.Response(200, json={})
+        report = {
+            "source": scouted[-1]["source"],
+            "trigger": "on_demand",
+            "started_at": "2026-12-01T00:00:00Z",
+            "finished_at": "2026-12-01T00:00:01Z",
+            "requests": 2,
+            "fetched": 0,
+            "normalized": 0,
+            "rejected": 0,
+            "errors": [],
+        }
+        return httpx2.Response(200, json=report if valid_report else {})
 
     provider = M6EvidenceProvider(
         httpx2.AsyncClient(transport=httpx2.MockTransport(kb), base_url="http://kb"),
         INTERNAL_TOKEN,
         scouts=httpx2.AsyncClient(transport=httpx2.MockTransport(scouts), base_url="http://s"),
     )
-    asyncio.run(provider.retrieve(query("A habit tracker that helps students focus")))
+    result = asyncio.run(provider.retrieve(query("A habit tracker that helps students focus")))
+    assert result.pages == (4 if valid_report else None)
+    assert result.embedding_model == "m"
     assert len(searches) == 2
     assert [s["source"] for s in scouted] == ["hackernews", "github"]
     assert scouted[0]["query"] == "habit tracker focus"

@@ -1,0 +1,29 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: profile
+spec:
+  template:
+    spec:
+      securityContext:
+        fsGroup: 10001
+      containers:
+        - name: profile
+          env:
+            - name: IDEAXIS_PROFILE_EVALUATION_REPORTS_DIR
+              value: /evaluation/reports
+            - name: IDEAXIS_PROFILE_EVALUATION_OPERATOR_IDS
+              valueFrom:
+                secretKeyRef:
+                  name: agenticops-operators
+                  key: user-ids
+                  optional: true
+          volumeMounts:
+            - name: reports
+              mountPath: /evaluation/reports
+              readOnly: true
+      volumes:
+        - name: reports
+          persistentVolumeClaim:
+            claimName: agenticops-reports
+            readOnly: true

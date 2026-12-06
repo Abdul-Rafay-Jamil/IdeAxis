@@ -302,6 +302,7 @@ def build_coverage(
     cutoff = datetime.now(UTC) - timedelta(days=stale_after_days)
     return Coverage(
         cards=len(cards),
+        niches=len({tag for card in cards for tag in card.niche_tags}),
         chunks=chunk_count,
         cards_by_source=dict(sorted(by_source.items())),
         newest_published=max(published) if published else None,

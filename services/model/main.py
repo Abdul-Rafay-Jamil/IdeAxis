@@ -19,6 +19,7 @@ from services.model.service import (
     Unavailable,
 )
 from services.model.settings import ModelSettings, load_manifest_entry
+from shared.attempt_headers import attempt_headers
 from shared.http import ApiError, ErrorEnvelope, create_service
 from shared.internal import require_internal_token
 from shared.schemas.inference import ModelIdentity, ModelScoreRequest, ModelScoreResponse
@@ -118,9 +119,9 @@ def create_app(
         except Busy as exc:
             raise ApiError(503, "model_busy", {"Retry-After": "5"}) from exc
         except Unavailable as exc:
-            raise ApiError(503, "model_unavailable") from exc
+            raise ApiError(503, "model_unavailable", attempt_headers(exc.attempts)) from exc
         except OutputInvalid as exc:
-            raise ApiError(502, "model_output_invalid") from exc
+            raise ApiError(502, "model_output_invalid", attempt_headers(exc.attempts)) from exc
 
     @app.get("/internal/model", dependencies=auth, responses=errors)
     async def identity() -> dict[str, Any]:

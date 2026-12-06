@@ -312,7 +312,7 @@ def test_budget_counters_are_released_after_a_run(harness: Harness) -> None:
     headers = harness.with_profile()
     harness.validate(headers, "Budget release")
     budget = harness.orch.workflow._budget  # noqa: SLF001
-    assert isinstance(budget, StepBudget) and not budget._steps  # noqa: SLF001
+    assert isinstance(budget, StepBudget) and not budget._used  # noqa: SLF001
 
 
 # --- failure recovery -------------------------------------------------------------------------

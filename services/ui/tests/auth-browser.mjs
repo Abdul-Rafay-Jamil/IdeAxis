@@ -21,7 +21,7 @@ page.on("console", (message) => {
     const target = message.location().url;
     if (target && ["/api/auth/session", "/api/auth/session/register"].includes(new URL(target).pathname)
       && /status of (401|409)/.test(message.text())) return;
-    errors.push(message.text());
+    errors.push({ target, message: message.text() });
   }
 });
 
@@ -91,10 +91,10 @@ try {
   await page.getByRole("heading", { name: "Welcome back, Taylor." }).waitFor();
   await page.reload();
   await page.getByRole("heading", { name: "Welcome back, Taylor." }).waitFor();
-  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("link", { name: "Profile & Settings" }).click();
   await page.getByLabel("Hours per week").fill("14");
   await page.getByRole("button", { name: "Save preferences" }).click();
-  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await page.getByText("Preferences saved.").waitFor();
   assert.equal((await (await context.request.get(`${url}/api/profile`)).json()).hours_per_week, 14);
   assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
   await page.getByRole("button", { name: "Sign out" }).click();

@@ -66,9 +66,9 @@ function ActiveRun({ run, title, onFinished }: { run: RunSummary; title: string;
   </div>;
 }
 
-export function Dashboard({ api, firstName, email = "", profile, profileStatus, history = false, onValidate, onSettings = () => {}, onIdea = () => {} }: {
+export function Dashboard({ api, firstName, email = "", profile, profileStatus, onValidate, onSettings = () => {}, onIdea = () => {} }: {
   api: Client; firstName: string; email?: string; profile?: Profile | null; profileStatus?: ReactNode;
-  history?: boolean; onValidate: () => void; onSettings?: () => void; onIdea?: (id: string) => void;
+  onValidate: () => void; onSettings?: () => void; onIdea?: (id: string) => void;
 }) {
   const [refresh, setRefresh] = useState(0);
   const refreshLists = useCallback(() => setRefresh((value) => value + 1), []);
@@ -78,16 +78,6 @@ export function Dashboard({ api, firstName, email = "", profile, profileStatus, 
   const title = (run: RunSummary) => ordered.find((item) => item.idea.id === run.idea_id)?.idea.title
     ?? (run.workflow === "discover" ? "Opportunity discovery" : `${workflowLabels[run.workflow]} evaluation`);
   const active = runs.items?.find((run) => run.workflow !== "challenge" && !terminal(run.status));
-
-  if (history) return <section id="recent" tabIndex={-1} className="orbital-history">
-    <header className="page-heading"><h1>History</h1><p>Open your saved ideas and recent evaluations.</p></header>
-    <h2>Saved ideas</h2>
-    <ListState {...ideas} pending={!ideas.items}><IdeasList ideas={ordered} onIdea={onIdea} /></ListState>
-    <h2>Recent evaluations</h2>
-    <ListState {...runs} pending={!runs.items}>{runs.items?.length ? <ul className="orbital-list">
-      {runs.items.map((run) => <li key={run.run_id}><a href={runLink(run)} className="orbital-idea"><span>{title(run)}</span><Badge status={run.status} /></a></li>)}
-    </ul> : <p className="muted">No evaluations yet.</p>}</ListState>
-  </section>;
 
   return <div className="orbital-dashboard">
     <div className="orbital-waves" aria-hidden="true"><span /><span /></div>

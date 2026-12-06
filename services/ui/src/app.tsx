@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Activity, Clock3, Compass, FlaskConical, LayoutDashboard, LogOut, Settings2, ChevronRight, Columns2, Trophy } from "lucide-react";
+import { Activity, Clock3, Compass, FlaskConical, LayoutDashboard, LogOut, Settings2, ChevronRight, Columns2, Trophy, Gauge } from "lucide-react";
+import { AgenticOps } from "./agenticops";
+import { CompareIdeas } from "./compare";
+import { History } from "./history";
 import { ApiError, client, errorMessage, onboarding, parseRoute, restoreSession, signOut, type Client, type OnboardingState, type Profile, type Session } from "./api";
 import { Auth, Onboarding } from "./auth";
 import { Alert, Brand, Busy, Dialog } from "./components";
 import { Dashboard } from "./dashboard";
 import { Discover } from "./discover";
-import { CompareIdeas, IdeaView } from "./idea-views";
+import { IdeaView } from "./idea-views";
 import { ProfileEditor } from "./preferences";
 import { RunPanel } from "./run";
 import { Results } from "./results";
@@ -56,7 +59,7 @@ export function App() {
 
   async function leave() {
     await signOut();
-    window.location.hash = "/login";
+    window.history.replaceState(null, "", "#/login");
     setExpired(false);
     setSession(null);
     setSetup(undefined);
@@ -84,41 +87,51 @@ function firstName(email: string) {
 function Workspace({ api, session, onSignOut }: { api: Client; session: Session; onSignOut: () => Promise<void> }) {
   const [leaving, setLeaving] = useState(false);
   const [logoutError, setLogoutError] = useState("");
+  const dirty = useRef(false);
+  const changeDirty = useCallback((value: boolean) => { dirty.current = value; }, []);
+  const confirmLeave = useCallback(() => !dirty.current || window.confirm("Discard your unsaved profile changes?"), []);
   function leave() {
+    if (!confirmLeave()) return;
     setLeaving(true);
     setLogoutError("");
     void onSignOut().catch((cause: unknown) => setLogoutError(errorMessage(cause))).finally(() => setLeaving(false));
   }
   const [hash, setHash] = useState(window.location.hash);
   const route = parseRoute(hash);
-  const history = hash === "#/history";
+  const [location, query] = hash.split("?");
+  const workspacePages = { "#/history": "History", "#/compare": "Compare Ideas", "#/settings": "Profile & Settings", "#/agenticops": "AgenticOps" };
+  const workspacePage = workspacePages[location as keyof typeof workspacePages];
   const [profile, setProfile] = useState<Profile | null | undefined>();
   const [profileError, setProfileError] = useState("");
   const [profileRequest, setProfileRequest] = useState(0);
   const [profileEdit, setProfileEdit] = useState(0);
-  const [modal, setModal] = useState<"settings" | "compare" | null>(null);
   const [ideaId, setIdeaId] = useState("");
   const main = useRef<HTMLElement>(null);
-  const page = route.result ? "Results & Verdict" : route.runId ? "Live Analysis" : history ? "History" : route.page === "discover" ? "Discover" : route.page === "validate" ? "Validate" : "Dashboard";
+  const page = workspacePage ?? (route.result ? "Results & Verdict" : route.runId ? "Live Analysis" : route.page === "discover" ? "Discover" : route.page === "validate" ? "Validate" : "Dashboard");
   const orbital = page === "Dashboard" && !route.runId;
   const evaluation = route.page !== "dashboard" || !!route.runId;
   const runPath = route.runId ? `#/${route.page}/run/${route.runId}` : "";
 
   useEffect(() => {
-    const move = () => setHash(window.location.hash);
+    const move = () => {
+      const next = window.location.hash;
+      if (next === hash) return;
+      if (!confirmLeave()) {
+        window.history.replaceState(null, "", hash);
+        return;
+      }
+      dirty.current = false;
+      setHash(next);
+    };
     window.addEventListener("hashchange", move);
     return () => window.removeEventListener("hashchange", move);
-  }, []);
+  }, [confirmLeave, hash]);
   useEffect(() => {
-    if (history) {
-      const section = document.getElementById("recent");
-      section?.focus();
-      section?.scrollIntoView({ block: "start" });
-    } else if (hash) {
+    if (hash) {
       main.current?.focus({ preventScroll: true });
       window.scrollTo(0, 0);
     }
-  }, [hash, history]);
+  }, [hash]);
   useEffect(() => {
     const abort = new AbortController();
     api.profile(abort.signal).then((value) => {
@@ -132,6 +145,7 @@ function Workspace({ api, session, onSignOut }: { api: Client; session: Session;
   }, [api, profileRequest]);
   const name = firstName(session.email);
   const navigateRun = (type: "discover" | "validate", id: string) => { window.location.hash = `/${type}/run/${id}`; };
+  const openSettings = () => { window.location.hash = "/settings"; };
   const retryProfile = () => { setProfileError(""); setProfileRequest((version) => version + 1); };
   const profileStatus = profileError
     ? <><Alert>{profileError}</Alert><button className="button secondary" onClick={retryProfile}>Retry profile</button></>
@@ -142,14 +156,15 @@ function Workspace({ api, session, onSignOut }: { api: Client; session: Session;
     <aside className="sidebar">
       <a className="brand-link" href="#/dashboard" aria-label="IdeAxis Dashboard"><Brand /></a>
       <nav className="navigation" aria-label="Workspace">
-        <a className="nav-item" href="#/dashboard" aria-current={route.page === "dashboard" && !history && !runPath ? "page" : undefined}><LayoutDashboard size={19} /><span>Dashboard</span></a>
+        <a className="nav-item" href="#/dashboard" aria-current={page === "Dashboard" ? "page" : undefined}><LayoutDashboard size={19} /><span>Dashboard</span></a>
         <a className="nav-item" href="#/discover" aria-current={route.page === "discover" && !runPath ? "page" : undefined}><Compass size={19} /><span>Discover</span></a>
         <a className="nav-item" href="#/validate" aria-current={route.page === "validate" && !runPath ? "page" : undefined}><FlaskConical size={19} /><span>Validate</span></a>
         {runPath && <a className="nav-item run-nav" href={runPath} aria-current={!route.result ? "page" : undefined}><Activity size={19} /><span>Live Analysis</span></a>}
         {route.result && <a className="nav-item run-nav" href={hash} aria-current="page"><Trophy size={19} /><span>Results &amp; Verdict</span></a>}
-        <a className="nav-item" href="#/history" aria-current={history ? "location" : undefined}><Clock3 size={19} /><span>History</span></a>
-        <button className="nav-item" type="button" onClick={() => setModal("compare")}><Columns2 size={19} /><span>Compare</span></button>
-        <button className="nav-item" type="button" aria-label="Profile & Settings" onClick={() => setModal("settings")}><Settings2 size={19} /><span><span className="settings-prefix">Profile &amp; </span>Settings</span></button>
+        <a className="nav-item" href="#/history" aria-current={page === "History" ? "page" : undefined}><Clock3 size={19} /><span>History</span></a>
+        <a className="nav-item" href="#/compare" aria-current={page === "Compare Ideas" ? "page" : undefined}><Columns2 size={19} /><span>Compare</span></a>
+        <a className="nav-item" href="#/settings" aria-label="Profile & Settings" aria-current={page === "Profile & Settings" ? "page" : undefined}><Settings2 size={19} /><span><span className="settings-prefix">Profile &amp; </span>Settings</span></a>
+        <a className="nav-item" href="#/agenticops" aria-current={page === "AgenticOps" ? "page" : undefined}><Gauge size={19} /><span>AgenticOps</span></a>
       </nav>
       <div className="account">
         <span className="avatar" aria-hidden="true">{session.email[0].toUpperCase()}</span>
@@ -165,24 +180,26 @@ function Workspace({ api, session, onSignOut }: { api: Client; session: Session;
       </div>
       <main className={orbital ? "content orbital-content" : evaluation ? "content evaluation-content" : "content"} id="main-content" ref={main} tabIndex={-1}>
         {logoutError && <Alert>{logoutError}</Alert>}
-        {route.runId ? route.result
+        {page === "History" ? <History api={api} onIdea={setIdeaId} />
+          : page === "Compare Ideas" ? <CompareIdeas key={hash} api={api} query={new URLSearchParams(query)} />
+          : page === "AgenticOps" ? <AgenticOps api={api} />
+          : page === "Profile & Settings" ? <section className="records-page">
+            <header className="page-heading"><h1>Profile &amp; Settings</h1><p>Your saved preferences apply to new Discover and Validate evaluations.</p></header>
+            {profile === undefined ? profileStatus : <ProfileEditor api={api} current={profile}
+              onSave={(saved) => { setProfile(saved); setProfileEdit((version) => version + 1); }} onDirtyChange={changeDirty} />}
+          </section>
+          : route.runId ? route.result
           ? <Results api={api} key={hash} runId={route.runId} ideaId={route.ideaId} back={runPath} />
           : <RunPanel api={api} key={route.runId} runId={route.runId} back={`#/${route.page}`} />
           : route.page === "dashboard" ? <Dashboard api={api} firstName={name} email={session.email} profile={profile}
-            profileStatus={profileStatus} history={history} onIdea={setIdeaId}
-            onValidate={() => { window.location.hash = "/validate"; }} onSettings={() => setModal("settings")} />
+            profileStatus={profileStatus} onIdea={setIdeaId}
+            onValidate={() => { window.location.hash = "/validate"; }} onSettings={openSettings} />
           : profile === undefined ? <div className="card padded">{profileStatus}</div>
           : route.page === "discover" ? <Discover api={api} profile={profile} key={profileEdit}
-            onProfile={setProfile} onRun={(id) => navigateRun("discover", id)} onSettings={() => setModal("settings")} />
-          : <Validate api={api} profile={profile} onRun={(id) => navigateRun("validate", id)} onSettings={() => setModal("settings")} />}
+            onProfile={setProfile} onRun={(id) => navigateRun("discover", id)} onSettings={openSettings} />
+          : <Validate api={api} profile={profile} onRun={(id) => navigateRun("validate", id)} onSettings={openSettings} />}
       </main>
     </div>
-    {modal === "settings" && <Dialog title="Profile preferences" onClose={() => setModal(null)}>
-      {profile !== undefined ? <ProfileEditor api={api} current={profile} onSave={(saved) => {
-        setProfile(saved); setProfileEdit((version) => version + 1); setModal(null);
-      }} /> : profileStatus}
-    </Dialog>}
-    {modal === "compare" && <Dialog title="Compare ideas" onClose={() => setModal(null)}><CompareIdeas api={api} /></Dialog>}
     {ideaId && <Dialog title="Idea details" onClose={() => setIdeaId("")}><IdeaView key={ideaId} id={ideaId} api={api} close={() => setIdeaId("")} /></Dialog>}
   </div>;
 }

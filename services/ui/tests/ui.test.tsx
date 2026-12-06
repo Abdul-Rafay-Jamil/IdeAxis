@@ -1,8 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, client, parseRoute, tags, type Client, type Profile, type Run } from "../src/api";
+import { AgenticOps } from "../src/agenticops";
+import { CompareIdeas } from "../src/compare";
 import { Dashboard } from "../src/dashboard";
 import { Discover } from "../src/discover";
+import { History } from "../src/history";
 import { RunPanel } from "../src/run";
 import { Validate } from "../src/validate";
 import { graphState } from "../src/live-network";
@@ -23,6 +26,8 @@ function api(): Client {
     profile: vi.fn().mockResolvedValue(profile),
     saveProfile: vi.fn().mockResolvedValue(profile),
     recent: vi.fn().mockResolvedValue({ items: [] }),
+    runPage: vi.fn(), metrics: vi.fn(), runMetrics: vi.fn(),
+    trace: vi.fn(), replay: vi.fn(), operatorReports: vi.fn(),
     ideas: vi.fn().mockResolvedValue({ items: [] }),
     idea: vi.fn(),
     run: vi.fn().mockResolvedValue(waiting),
@@ -237,3 +242,82 @@ it.each([["GO", "Go"], ["PIVOT", "Pivot"], ["NO-GO", "No-go"], ["INSUFFICIENT_EV
     expect(!!container.querySelector(".ring-value")).toBe(verdict !== "INSUFFICIENT_EVIDENCE");
   },
 );
+
+const recordedAt = "2026-12-06T12:00:00Z";
+const savedIdea = { id: "idea-1", title: "Revision planner" };
+
+it("filters owned evaluation history and compares exact saved versions", async () => {
+  const service = api();
+  const runs = [2, 1].map((version) => ({
+    run_id: `run-${version}`, idea_id: savedIdea.id, idea_version: version,
+    workflow: "validate" as const, status: "succeeded" as const, created_at: recordedAt,
+  }));
+  vi.mocked(service.ideas).mockResolvedValue({ items: [{ idea: savedIdea, created_at: recordedAt }] });
+  vi.mocked(service.runPage).mockResolvedValue({ items: runs, next_offset: null });
+  vi.mocked(service.run).mockImplementation(async (id) => ({
+    ...waiting, run_id: id, workflow: "validate", status: "succeeded",
+    verdict: id === "run-1" ? verdictBase : { ...verdictBase, run_id: id, version: 2, verdict: "PIVOT" },
+  }));
+  const versions = vi.fn();
+  render(<History api={service} onIdea={versions} />);
+  const first = await screen.findByRole("checkbox", { name: "Compare Revision planner, version 1" });
+  const second = screen.getByRole("checkbox", { name: "Compare Revision planner, version 2" });
+  fireEvent.click(first);
+  fireEvent.click(second);
+  const compare = screen.getByRole("link", { name: "Compare selected" });
+  expect(new URLSearchParams(compare.getAttribute("href")?.split("?")[1]).get("left")).toBe("idea-1:1");
+  fireEvent.click(screen.getAllByRole("button", { name: "Versions" })[0]);
+  expect(versions).toHaveBeenCalledWith(savedIdea.id);
+  fireEvent.change(screen.getByLabelText("Verdict"), { target: { value: "PIVOT" } });
+  expect(screen.getAllByRole("link", { name: "Open verdict" })).toHaveLength(1);
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "other title" } });
+  expect(screen.getByText(/No evaluations match/)).toBeTruthy();
+});
+
+it("distinguishes missing scores from insufficiency and links retained evidence in a same-idea comparison", async () => {
+  const service = api();
+  const score = { dimension: "demand_pain" as const, score: 3, confidence: .75, reason: "Cited rating", evidence_ids: ["evidence-1"] };
+  const scored = { ...verdictBase, scores: [score] };
+  const abstained = { ...verdictBase, version: 2, run_id: "run-2", verdict: "INSUFFICIENT_EVIDENCE" as const,
+    score: null, confidence: null, stability: null, gates: { evidence: "fail" as const } };
+  const version1 = { version: 1, created_at: recordedAt, text: "Original idea" };
+  const version2 = { version: 2, created_at: recordedAt, text: "Refined idea" };
+  vi.mocked(service.ideas).mockResolvedValue({ items: [{ idea: savedIdea, created_at: recordedAt }] });
+  vi.mocked(service.idea).mockResolvedValue({ idea: savedIdea, versions: [
+    { version: version1, run_id: scored.run_id, verdict: scored },
+    { version: version2, run_id: abstained.run_id, verdict: abstained },
+  ] });
+  vi.mocked(service.evaluation).mockImplementation(async (id) => ({
+    idea: savedIdea, version: id === "run-1" ? version1 : version2,
+    verdict: id === "run-1" ? scored : abstained, reviews: [], challenge_available: false,
+    evidence: id === "run-1" ? [{
+      evidence_id: "evidence-1", url: "https://example.test/source", source: "Fixture",
+      quote: "An observed report.", retrieved_at: recordedAt,
+    }] : [],
+  }));
+  render(<CompareIdeas api={service} query={new URLSearchParams("left=idea-1:1&right=idea-1:2")} />);
+  expect(await screen.findByText("3 / 5")).toBeTruthy();
+  expect(screen.getByText("Insufficient evidence")).toBeTruthy();
+  expect(screen.getAllByText("Score unavailable")).toHaveLength(11);
+  expect(screen.getByText("Different")).toBeTruthy();
+  const summary = await screen.findByText("Supporting evidence (1)");
+  fireEvent.click(summary);
+  expect(summary.parentElement?.querySelector("a")?.getAttribute("href")).toBe("https://example.test/source");
+});
+
+it("shows recorded zero metrics, unknown usage and server-denied operator reports", async () => {
+  const service = api();
+  const unknown = { total: null, unmeasured: 1, partial: 0 };
+  vi.mocked(service.metrics).mockResolvedValue({
+    runs: {}, cache_hit_rate: 0, cache_hits: 0, cache_misses: 1, cache_invalid: 0,
+    fallbacks: unknown, duration_ms: unknown,
+    usage: { tokens_in: unknown, tokens_out: unknown, cost_usd: { total: 0, unmeasured: 0, partial: 0 } },
+  });
+  vi.mocked(service.operatorReports).mockRejectedValue(new ApiError(403, "forbidden"));
+  render(<AgenticOps api={service} />);
+  expect(await screen.findByText("$0.000000")).toBeTruthy();
+  expect(screen.getByText("0%")).toBeTruthy();
+  expect(screen.getAllByText("Unavailable")).toHaveLength(3);
+  expect(await screen.findByText(/Operator access is required/)).toBeTruthy();
+  expect(screen.getByText(/No runs have been recorded/)).toBeTruthy();
+});

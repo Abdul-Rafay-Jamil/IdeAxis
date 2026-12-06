@@ -28,7 +28,7 @@ function LoadingResult({ error, retry }: { error: string; retry: () => void }) {
     : <div role="status"><Busy>Loading evaluation…</Busy></div>;
 }
 
-function EvidenceLink({ item }: { item: Evidence }) {
+export function EvidenceLink({ item }: { item: Evidence }) {
   let url: URL | undefined;
   try {
     const parsed = new URL(item.url);

@@ -1,4 +1,5 @@
 import type { BudgetUnits, ChallengeInput, ChallengeResult, EvaluationDetail, RunBudget, TraceStep, Usage, Verdict, WhatIfResult } from "./analysis-contracts";
+import type { OperationalMetrics, OperatorReports, ReplayAvailability, TracePage } from "./ops-contracts";
 
 export type Goal = "startup" | "portfolio" | "course_project";
 export type Compute = "laptop" | "free_gpu" | "paid";
@@ -25,6 +26,8 @@ export interface RunSummary {
   status: Status;
   created_at: string;
   updated_at?: string;
+  idea_version?: number | null;
+  elapsed_ms?: number | null;
 }
 export interface IdeaSummary {
   idea: { id: string; title: string };
@@ -37,7 +40,7 @@ export interface IdeaDetails {
   versions: Array<{
     version: { version: number; text: string; created_at: string };
     run_id: string | null;
-    verdict: { verdict: Decision; reason: string; scores: Array<{ dimension: string; score: number }> } | null;
+    verdict: Verdict | null;
   }>;
 }
 export interface Run {
@@ -138,7 +141,7 @@ function requestFactory(onExpired?: () => void) {
       signal: options.signal, cache: "no-store", redirect: "error", credentials: "same-origin",
     });
     if (!response.ok) {
-      if (response.status === 401) onExpired?.();
+      if (response.status === 401 && !options.signal?.aborted) onExpired?.();
       const body = await response.json().catch(() => null);
       const code: unknown = body?.error?.code;
       throw new ApiError(response.status, typeof code === "string" ? code : "request_failed");
@@ -183,6 +186,16 @@ export function client(onExpired: () => void) {
     profile: (signal?: AbortSignal) => request<Profile>("/profile", { signal }),
     saveProfile: (data: Preferences) => request<Profile>("/profile", { method: "PUT", data }),
     recent: (signal?: AbortSignal) => request<{ items: RunSummary[] }>("/runs?limit=50", { signal }),
+    runPage: (offset: number, limit: number, signal?: AbortSignal) =>
+      request<{ items: RunSummary[]; next_offset: number | null }>(`/runs?limit=${limit}&offset=${offset}`, { signal }),
+    metrics: (signal?: AbortSignal) => request<OperationalMetrics>("/metrics?limit=20", { signal }),
+    runMetrics: (id: string, signal?: AbortSignal) =>
+      request<{ run: RunSummary; metrics: OperationalMetrics }>(`/runs/${encodeURIComponent(id)}/metrics`, { signal }),
+    trace: (id: string, after: number, signal?: AbortSignal) =>
+      request<TracePage>(`/runs/${encodeURIComponent(id)}/trace?after=${after}`, { signal }),
+    replay: (id: string, signal?: AbortSignal) =>
+      request<ReplayAvailability>(`/runs/${encodeURIComponent(id)}/replay`, { signal }),
+    operatorReports: (signal?: AbortSignal) => request<OperatorReports>("/agenticops/reports", { signal }),
     ideas: (signal?: AbortSignal) => request<{ items: IdeaSummary[] }>("/ideas", { signal }),
     idea: (id: string, signal?: AbortSignal) => request<IdeaDetails>(`/ideas/${encodeURIComponent(id)}/versions`, { signal }),
     run: (id: string, signal?: AbortSignal) => request<Run>(`/runs/${encodeURIComponent(id)}`, { signal }),

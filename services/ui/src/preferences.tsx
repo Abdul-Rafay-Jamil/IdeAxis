@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { computeLabels, errorMessage, goalLabels, preferences, tags, type Client, type Preferences, type Profile } from "./api";
 import { Alert, Busy } from "./components";
 
@@ -26,12 +26,28 @@ export function tagError(values: string[]): string | undefined {
   }
 }
 
-export function ProfileEditor({ api, current, onSave }: { api: Client; current: Profile | null; onSave: (profile: Profile) => void }) {
+export function ProfileEditor({ api, current, onSave, onDirtyChange }: {
+  api: Client; current: Profile | null; onSave: (profile: Profile) => void; onDirtyChange: (dirty: boolean) => void;
+}) {
   const [value, setValue] = useState(current ? preferences(current) : initialPreferences);
   const [interests, setInterests] = useState(value.interests.join(", "));
   const [skills, setSkills] = useState(value.skills.join(", "));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const saved = current ? preferences(current) : initialPreferences;
+  const dirty = JSON.stringify(value) !== JSON.stringify(saved)
+    || interests !== saved.interests.join(", ") || skills !== saved.skills.join(", ");
+  useEffect(() => {
+    onDirtyChange(dirty);
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty, onDirtyChange]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -40,13 +56,21 @@ export function ProfileEditor({ api, current, onSave }: { api: Client; current: 
     if (invalid) { setError(invalid); return; }
     setError("");
     setBusy(true);
-    try { onSave(await api.saveProfile(input)); }
+    try {
+      const profile = await api.saveProfile(input);
+      setValue(preferences(profile));
+      setInterests(profile.interests.join(", "));
+      setSkills(profile.skills.join(", "));
+      onSave(profile);
+      setConfirmation("Preferences saved.");
+    }
     catch (cause) { setError(errorMessage(cause)); }
     finally { setBusy(false); }
   }
 
-  return <form className="stack" onSubmit={(event) => void submit(event)}>
-    <label>Objective<select value={value.goal} onChange={(event) => setValue({ ...value, goal: event.target.value as Preferences["goal"] })}>
+  return <form className="stack settings-form" onSubmit={(event) => void submit(event)}>
+    <fieldset className="stack" disabled={busy}>
+    <label>Project goal<select value={value.goal} onChange={(event) => setValue({ ...value, goal: event.target.value as Preferences["goal"] })}>
       {Object.entries(goalLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
     </select></label>
     <label>Interests <span className="field-hint">Separate with commas</span>
@@ -54,7 +78,11 @@ export function ProfileEditor({ api, current, onSave }: { api: Client; current: 
     <label>Skills <span className="field-hint">Separate with commas</span>
       <input value={skills} onChange={(event) => setSkills(event.target.value)} placeholder="Python, React" /></label>
     <ResourceFields value={value} onChange={setValue} />
+    </fieldset>
     {error && <Alert>{error}</Alert>}
-    <button className="button primary" disabled={busy}>{busy ? <Busy>Saving…</Busy> : "Save preferences"}</button>
+    <div className="records-actions">
+      <button className="button primary" disabled={busy || (!dirty && !!current)}>{busy ? <Busy>Saving…</Busy> : "Save preferences"}</button>
+      <span role="status" className="muted">{dirty ? "Unsaved changes" : confirmation}</span>
+    </div>
   </form>;
 }

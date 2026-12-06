@@ -50,4 +50,6 @@
 
 | 2026-12-06 | Codex | Added event-driven Live Analysis, saved verdicts, supporting evidence, What-if and Challenge. Extended M1–M3 read paths and added browser and database checks. | The developer supplied the approved designs and required live-data and isolation boundaries. Human review is pending. | Expose actual evaluation and review state while preserving the originating idea and verdict. |
 
+| 2026-12-06 | Codex | Implemented History, Compare Ideas, Profile & Settings and AgenticOps using existing M1 and M2 contracts. Added browser assertions for the new routes. | The developer provided acceptance criteria and the established design constraints. Human review and edits are pending. | Complete the application workspace using persisted evaluations and authorized operational data. |
+
 For each subsequent change, record the issue or PR, what the tool generated, what the developer verified or changed, and why. Keep private prompts and secrets out of the log.

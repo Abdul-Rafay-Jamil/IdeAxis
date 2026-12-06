@@ -77,28 +77,31 @@ async function desktopAndMobile() {
 
 try {
   await setup();
-  if (process.env.IDEAXIS_UI_ANALYSIS_MODE === "discovery") {
-    await page.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: "Discover", exact: true }).click();
-    await page.getByLabel("Number of ideas").selectOption("3");
-    await page.getByRole("button", { name: "Discover Ideas", exact: true }).click();
-    await page.getByRole("button", { name: "Approve and continue" }).waitFor();
-    const paused = page.url();
-    await page.reload();
-    assert.equal(page.url(), paused);
-    await page.getByRole("button", { name: "Approve and continue" }).click();
-    await page.getByRole("link", { name: "Open results" }).waitFor({ timeout: 90_000 });
-    await page.getByRole("list", { name: "Agent states" }).getByText("Completed", { exact: true }).first().waitFor();
-    await capture("analysis-completed");
-    await desktopAndMobile();
-    assert.equal(await page.locator(".agent-network").isVisible(), false);
-    await capture("analysis-mobile", true);
-    await page.setViewportSize({ width: 1440, height: 960 });
-    await results();
-    await page.getByRole("heading", { name: "Discovery results" }).waitFor();
-    await page.getByRole("link", { name: "Open verdict" }).first().click();
-    await page.getByRole("button", { name: "Supporting evidence" }).click();
-    await page.getByRole("dialog").getByRole("link").first().waitFor();
-    await page.keyboard.press("Escape");
+  const mode = process.env.IDEAXIS_UI_ANALYSIS_MODE;
+  if (mode === "discovery" || mode === "challenge") {
+    if (mode === "discovery") {
+      await page.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: "Discover", exact: true }).click();
+      await page.getByLabel("Number of ideas").selectOption("3");
+      await page.getByRole("button", { name: "Discover Ideas", exact: true }).click();
+      await page.getByRole("button", { name: "Approve and continue" }).waitFor();
+      const paused = page.url();
+      await page.reload();
+      assert.equal(page.url(), paused);
+      await page.getByRole("button", { name: "Approve and continue" }).click();
+      await page.getByRole("link", { name: "Open results" }).waitFor({ timeout: 90_000 });
+      await page.getByRole("list", { name: "Agent states" }).getByText("Completed", { exact: true }).first().waitFor();
+      await capture("analysis-completed");
+      await desktopAndMobile();
+      assert.equal(await page.locator(".agent-network").isVisible(), false);
+      await capture("analysis-mobile", true);
+      await page.setViewportSize({ width: 1440, height: 960 });
+      await results();
+      await page.getByRole("heading", { name: "Discovery results" }).waitFor();
+      await page.getByRole("link", { name: "Open verdict" }).first().click();
+      await page.getByRole("button", { name: "Supporting evidence" }).click();
+      await page.getByRole("dialog").getByRole("link").first().waitFor();
+      await page.keyboard.press("Escape");
+    }
 
     await validate("Study flashcard scheduling", "Study flashcard scheduling for education and revision");
     if (process.env.IDEAXIS_UI_VALIDATE_APPROVAL === "1") await page.getByRole("button", { name: "Approve and continue" }).click();

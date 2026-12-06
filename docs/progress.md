@@ -1,5 +1,12 @@
 # Progress
 
+## Batch 8 · History, Compare, Settings and AgenticOps · 2026-12-06
+
+- Added the last four workspace pages with owned, persisted evaluation history, versioned comparison, authenticated profile editing and operational data from the merged AgenticOps APIs.
+- History filters apply to the current run page. Replay execution stays offline. Hosted-only fallback and injection counters have no supported projection. Operator reports remain gated by M2.
+- Passed 19 Vitest tests, ESLint, strict TypeScript, production build, 60 focused Python fixture tests and local Edge checks for the workspace, auth, What-if and claim challenge. Hosted deployment remains unverified.
+- See the [final frontend handoff](handoff/batch-8-final-ui.md) for verification and integration.
+
 ## Batch 8 · Live Analysis and Results & Verdict · 2026-12-06
 
 - Added an animated, workflow-specific agent view backed by authorized progress events and trace outcomes. Reconnect resumes after the last received event. One bounded telemetry endpoint returns trace pages, measured usage and budget reservations.

@@ -297,3 +297,11 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 - **Verified:** 26 new tests; native demo `scripts/discover_demo.py` on the real snapshot.
 - **Partial:** every niche is `insufficient_data` because most dated records fall in two collection months. Hosted-model roles are tested only with a scripted completer. M3 wiring, M12, k8s manifests and UI are not done.
 - **Batch 5B:** paused, state and resume steps in `docs/handoff/batch-5b-pause.md`.
+
+## Batch 5B · Dataset recovery · 2026-12-06
+
+- **Kaggle training completed:** three FP16 LoRA epochs on a Tesla T4. Verified the downloaded adapter and training record. Dataset and review thresholds, independent comparison, GGUF conversion and deployment remain open. [Results and runbook](handoff/batch-5b-training.md).
+
+- Screened 479 accepted teacher drafts and exported a private provisional 278/51/47 split.
+  All 376 records passed pinned Qwen tokenizer and loss-mask checks. The dataset size
+  and human-review requirements remain open. [Recovery handoff](handoff/batch-5b-recovery.md)

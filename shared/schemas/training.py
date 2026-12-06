@@ -9,6 +9,7 @@ Label provenance is explicit and cannot be upgraded silently:
 - ``human_checked``: a named person read the draft against the evidence and accepted or
   corrected it. Only a filled review sheet can produce this (see ``scripts/m10t_dataset.py``).
 - ``human_written``: a named person wrote the label from scratch.
+- ``ai_reviewed``: an AI reviewer replaced the teacher judgment. This is never a hand check.
 """
 
 from typing import Annotated, Literal, Self
@@ -19,7 +20,7 @@ from shared.inference_checks import check_judgment
 from shared.schemas.common import Identifier, Text, V1Contract, VersionTag
 from shared.schemas.inference import ModelJudgment, ModelScoreRequest
 
-LabelOrigin = Literal["teacher_draft", "human_checked", "human_written"]
+LabelOrigin = Literal["teacher_draft", "human_checked", "human_written", "ai_reviewed"]
 ReviewDecision = Literal["accepted", "corrected", "rejected"]
 # "dev" is the validation split. "test" is held out from training and checkpoint selection.
 Split = Literal["train", "dev", "test"]
@@ -46,6 +47,12 @@ class HumanCheck(V1Contract):
     note: Annotated[str, Field(max_length=600)] = ""
 
 
+class AiReview(V1Contract):
+    reviewer: Identifier
+    reviewed_at: AwareDatetime
+    method: VersionTag
+
+
 class TrainingExample(V1Contract):
     example_id: Identifier
     idea_id: Identifier  # splits and golden-set exclusion are by idea, never by example
@@ -56,12 +63,21 @@ class TrainingExample(V1Contract):
     origin: LabelOrigin
     teacher: Teacher | None = None
     human_check: HumanCheck | None = None
+    ai_review: AiReview | None = None
     split: Split | None = None
     situations: Annotated[list[Situation], Field(max_length=4)] = []  # additive, optional
     notes: Annotated[list[Text], Field(max_length=5)] = []
 
     @model_validator(mode="after")
     def check_provenance_and_target(self) -> Self:
+        if self.origin == "ai_reviewed" and (
+            self.ai_review is None
+            or self.teacher is None
+            or (self.human_check is not None and self.human_check.decision != "rejected")
+        ):
+            raise ValueError("ai_reviewed requires AI and original teacher provenance only")
+        if self.origin == "teacher_draft" and self.ai_review is not None:
+            raise ValueError("an AI replacement cannot be marked as an original teacher draft")
         if self.origin == "teacher_draft":
             if self.teacher is None:
                 raise ValueError("a teacher draft must name its teacher model")

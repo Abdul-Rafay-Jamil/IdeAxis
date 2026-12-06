@@ -1,5 +1,7 @@
 # M10 prompt v3, the teacher pipeline and fine-tuning (Batch 5B implementation)
 
+**2026-12-06 update.** The provisional Kaggle run completed. See [training results and deployment](../handoff/batch-5b-training.md) for current status. The sections below describe the implementation baseline.
+
 **Status 2026-12-05.** Implemented and tested **without any provider call, key, GPU or training run**. Nothing in
 this document has produced a teacher draft, a trained adapter or a v3 benchmark number. Decisions D1 to D11 were
 approved by both developers (reported by Momin; see [batch 5B decisions](../handoff/batch-5b-decisions.md)).

@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, CheckCircle2, Hourglass, Radar, XCircle } from "lucide-react";
-import { ApiError, decisionLabel, errorMessage, terminal, workflowLabels, type Client, type Run } from "./api";
+import { ApiError, decisionLabel, errorMessage, terminal, workflowLabels, type BudgetApproval, type Client, type Run } from "./api";
 import { Alert, Badge, Busy, IconTile } from "./components";
 
 const outcomes = {
@@ -16,6 +16,9 @@ export function RunPanel({ api, runId, back }: { api: Client; runId: string; bac
   const [actionError, setActionError] = useState("");
   const [reload, setReload] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [approval, setApproval] = useState<BudgetApproval | null>();
+  const deciding = useRef(false);
+  const budgetPause = run?.status === "waiting_for_approval" && run.workflow !== "discover";
   useEffect(() => {
     const abort = new AbortController();
     let next: ReturnType<typeof setTimeout>;
@@ -25,8 +28,8 @@ export function RunPanel({ api, runId, back }: { api: Client; runId: string; bac
         if (abort.signal.aborted) return;
         setRun(current);
         setError("");
-        if (!terminal(current.status) && !current.status.startsWith("waiting_")) {
-          next = setTimeout(() => void poll(), 2500);
+        if (!terminal(current.status)) {
+          next = setTimeout(() => void poll(), current.status.startsWith("waiting_") ? 8000 : 2500);
         }
       } catch (cause) {
         if (!abort.signal.aborted) setError(errorMessage(cause));
@@ -36,17 +39,38 @@ export function RunPanel({ api, runId, back }: { api: Client; runId: string; bac
     return () => { clearTimeout(next); abort.abort(); };
   }, [api, runId, reload]);
 
+  useEffect(() => {
+    if (!budgetPause) return;
+    const abort = new AbortController();
+    api.approval(runId, abort.signal).then(({ approval: plan }) => {
+      if (!abort.signal.aborted) setApproval(plan);
+    }).catch((cause: unknown) => {
+      if (!abort.signal.aborted) setActionError(errorMessage(cause));
+    });
+    return () => abort.abort();
+  }, [api, budgetPause, reload, runId]);
+
   async function approve(value: boolean) {
+    if (deciding.current) return;
+    deciding.current = true;
     setBusy(true);
     setActionError("");
-    try { await api.approve(runId, value); setReload((version) => version + 1); }
+    try {
+      if (budgetPause && approval?.status === "pending") {
+        setApproval(await api.decideApproval(runId, approval.id, value ? "approve" : "decline"));
+      } else if (run?.workflow === "discover") {
+        const updated = await api.approve(runId, value);
+        setRun({ ...run, status: updated.status });
+      }
+      setReload((version) => version + 1);
+    }
     catch (cause) { setActionError(errorMessage(cause)); }
-    finally { setBusy(false); }
+    finally { deciding.current = false; setBusy(false); }
   }
   const title = run ? `${workflowLabels[run.workflow]} run` : "Evaluation progress";
 
   return <>
-    <a href={back} className="back-link"><ArrowLeft size={16} />{back === "#/discover" ? "Back to Discover" : "Back to Dashboard"}</a>
+    <a href={back} className="back-link"><ArrowLeft size={16} />{back === "#/discover" ? "Back to Discover" : back === "#/validate" ? "Back to Validate" : "Back to Dashboard"}</a>
     <header className="page-heading"><h1>{title}</h1><p>Track the status of your evaluation.</p></header>
     <section className="card run-panel" aria-labelledby="status-title">
       <div className="form-intro">
@@ -65,8 +89,24 @@ export function RunPanel({ api, runId, back }: { api: Client; runId: string; bac
             <button className="button secondary" disabled={busy} onClick={() => void approve(false)}>Decline</button>
           </div>
         </>}
-        {run.status === "waiting_for_approval" && run.workflow !== "discover" && <p>This evaluation is paused for a budget approval. Manage it through the gateway’s approval API.</p>}
-        {run.status === "waiting_for_answer" && <p>This evaluation requires more information before it can continue.</p>}
+        {budgetPause && (approval?.status === "pending" ? <>
+          <p><Hourglass size={17} aria-hidden="true" />Approve {approval.plan.operation === "evidence_retrieval" ? "evidence retrieval" : "model scoring"} to continue.</p>
+          <dl className="approval-summary">
+            <div><dt>Estimated requests</dt><dd>{approval.plan.estimate.calls}</dd></div>
+            {approval.plan.estimate.pages > 0 && <div><dt>Estimated pages</dt><dd>{approval.plan.estimate.pages}</dd></div>}
+            {approval.plan.increase.pages > 0 && <div><dt>Additional pages requested</dt><dd>{approval.plan.increase.pages}</dd></div>}
+            {approval.plan.estimate.model_calls > 0 && <div><dt>Estimated model calls</dt><dd>{approval.plan.estimate.model_calls}</dd></div>}
+            <div><dt>Expires</dt><dd><time dateTime={approval.expires_at}>{new Date(approval.expires_at).toLocaleString()}</time></dd></div>
+          </dl>
+          <div className="inline-actions">
+            <button className="button primary" disabled={busy} onClick={() => void approve(true)}>Approve and continue</button>
+            <button className="button secondary" disabled={busy} onClick={() => void approve(false)}>Decline</button>
+          </div>
+        </> : actionError ? null : approval === undefined ? <Busy>Loading approval…</Busy> : <p>No pending approval is available. Refresh to check for changes.</p>)}
+        {run.status === "waiting_for_answer" && <div>
+          <p>This run is waiting for clarification. The gateway has no answer endpoint for this run.</p>
+          {run.workflow === "validate" && <a className="action-link" href="#/validate">Start a new evaluation with more context</a>}
+        </div>}
         {run.status === "failed" && <Alert>{run.error ? new ApiError(503, run.error).message : "The evaluation could not finish."}</Alert>}
         {run.status === "cancelled" && <p>The evaluation was cancelled.</p>}
         {run.status === "succeeded" && <>
@@ -75,6 +115,10 @@ export function RunPanel({ api, runId, back }: { api: Client; runId: string; bac
           {run.ranked_ideas && run.ranked_ideas.length > 0 && <ol className="result-list">
             {run.ranked_ideas.map((idea) => <li key={idea.idea_id}><span>{idea.title}</span><strong>{decisionLabel(idea.verdict.verdict)}</strong></li>)}
           </ol>}
+          {!!run.discovery?.analysis?.niches.length && <details className="validate-context">
+            <summary>Niche IDs from this run</summary>
+            <ul>{run.discovery.analysis.niches.map((niche) => <li key={niche.niche_id}>{niche.name} · <code>{niche.niche_id}</code></li>)}</ul>
+          </details>}
         </>}
       </div>}
     </section>

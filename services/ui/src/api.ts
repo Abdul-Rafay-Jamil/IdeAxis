@@ -45,9 +45,23 @@ export interface Run {
   error: string | null;
   verdict: { verdict: Decision; reason?: string } | null;
   ranked_ideas: Array<{ idea_id: string; title: string; verdict: { verdict: Decision } }> | null;
-  discovery?: { outcome: "ranked" | "insufficient_evidence" | "all_defeated" | "no_ideas" } | null;
+  discovery?: {
+    outcome: "ranked" | "insufficient_evidence" | "all_defeated" | "no_ideas";
+    analysis?: { niches: Array<{ niche_id: string; name: string }> };
+  } | null;
 }
 export type Accepted = { run_id: string; status: Status };
+export type ValidateInput = { title: string; idea_text: string };
+export interface BudgetApproval {
+  id: string;
+  status: "pending" | "approved" | "declined" | "expired" | "consumed" | "invalidated";
+  expires_at: string;
+  plan: {
+    operation: "evidence_retrieval" | "model_scoring";
+    estimate: { pages: number; calls: number; model_calls: number };
+    increase: { pages: number };
+  };
+}
 export interface Session { email: string; expiresAt: number }
 export type Draft = Pick<Preferences, "skills" | "interests">;
 export interface OnboardingState { profile_complete: boolean; draft: Draft | null }
@@ -81,6 +95,9 @@ const errors: Record<string, string> = {
   unknown_niche: "That niche ID wasn’t recognized. Try Discover without a niche filter.",
   rate_limited: "Too many requests. Wait a moment and try again.",
   approval_not_pending: "This approval has already been handled. Refresh the run status.",
+  approval_conflict: "This approval changed or expired. Refresh the run status.",
+  approval_declined: "The requested action was declined, so this evaluation stopped.",
+  approval_expired: "The request expired before it was approved.",
   not_found: "This item is unavailable for your account.",
   insecure_origin: "Use HTTPS or localhost to sign in.",
   unauthenticated: "Your session has expired. Sign in again to continue.",
@@ -161,16 +178,19 @@ export function client(onExpired: () => void) {
     idea: (id: string, signal?: AbortSignal) => request<IdeaDetails>(`/ideas/${encodeURIComponent(id)}/versions`, { signal }),
     run: (id: string, signal?: AbortSignal) => request<Run>(`/runs/${encodeURIComponent(id)}`, { signal }),
     discover: (data: { max_ideas: number; niche?: string }, key: string) => request<Accepted>("/discover", { method: "POST", data, key }),
-    validate: (idea_text: string, key: string) => request<Accepted>("/validate", { method: "POST", data: { idea_text }, key }),
+    validate: (data: ValidateInput, key: string) => request<Accepted>("/validate", { method: "POST", data, key }),
     approve: (id: string, approve: boolean) => request<Accepted>(`/runs/${encodeURIComponent(id)}/approve`, { method: "POST", data: { approve } }),
+    approval: (id: string, signal?: AbortSignal) => request<{ approval: BudgetApproval | null }>(`/runs/${encodeURIComponent(id)}/approval`, { signal }),
+    decideApproval: (id: string, approvalId: string, decision: "approve" | "decline") =>
+      request<BudgetApproval>(`/runs/${encodeURIComponent(id)}/approval/${encodeURIComponent(approvalId)}`, { method: "POST", data: { decision } }),
   };
 }
 export type Client = ReturnType<typeof client>;
 
 export const identifier = /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/;
-export function parseRoute(hash: string): { page: "dashboard" | "discover"; runId?: string } {
+export function parseRoute(hash: string): { page: "dashboard" | "discover" | "validate"; runId?: string } {
   const parts = hash.replace(/^#\/?/, "").split("/");
-  const page = parts[0] === "discover" ? "discover" : "dashboard";
+  const page = parts[0] === "discover" || parts[0] === "validate" ? parts[0] : "dashboard";
   return parts.length === 3 && parts[1] === "run" && identifier.test(parts[2])
     ? { page, runId: parts[2] } : { page };
 }

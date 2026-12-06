@@ -1,6 +1,6 @@
 # IdeAxis workspace
 
-This Batch 8 slice includes Dashboard, Discover, guided onboarding and the account controls needed to use them. Validate opens a quick submission dialog. History opens owned ideas and evaluations, Compare opens stored scores, and Profile & Settings opens saved preferences.
+This Batch 8 slice includes Dashboard, Discover, Validate, guided onboarding and account controls. History opens owned ideas and evaluations, Compare opens stored scores, and Profile & Settings opens saved preferences.
 
 ## Local fixture startup
 
@@ -37,8 +37,10 @@ The last command requires both servers and Microsoft Edge. Set `IDEAXIS_UI_SCREE
 
 - Dashboard reads `GET /runs?limit=50`, `GET /ideas` and the saved profile through M1. It displays three ideas by their recorded update time, and shows the latest active Discover or Validate run in the fetched history. Active-run messages come from the authorized events stream.
 - History lists saved ideas and the latest 50 evaluations. Idea details and Compare use `GET /ideas/{id}/versions`. Compare shows stored dimension scores from the latest scored version of each selected idea.
-- Discover sends `max_ideas` (1–4) and an optional backend niche identifier to `POST /discover`. Interests, objective, skills, available hours, team size and compute capacity are saved through `PUT /profile`.
-- Run status is polled through `GET /runs/{id}`. Discover approval and decline use `POST /runs/{id}/approve`. Status covers completion, insufficient evidence and failures.
+- Discover sends `max_ideas` (1–4) and an optional exact niche identifier to `POST /discover`. Interest buttons update profile interests, which M3 uses to rank opportunity gaps. Completed results expose the niche IDs returned by analysis.
+- Validate sends `title` and `idea_text` to `POST /validate`. Optional audience, problem, and additional context are appended to the idea text. The backend evaluates its six fixed dimensions. Clarification before submission is optional. The gateway has no API to answer a paused run.
+- Run status is polled through `GET /runs/{id}`. Discover approval uses `POST /runs/{id}/approve`. Validate reads and decides through `/runs/{id}/approval` and `/runs/{id}/approval/{approval_id}`. The run view covers completion, insufficient evidence and failures.
+- To exercise the Validate budget gate in Edge, pass `--validate-approval` alongside `--serve` when starting the native fixture gateway. Set `IDEAXIS_UI_VALIDATE_APPROVAL=1` before running `npm run browser:check`. The test can capture desktop and mobile pages using `IDEAXIS_UI_SCREENSHOTS`.
 - The UI uses M1's same-origin browser session endpoints. M1 sets a Secure, HttpOnly, SameSite=Strict cookie containing the existing signed access token. JavaScript reads session metadata only. Reload restores valid sessions and logout revokes that token in M2. Command-line clients can continue using the bearer API.
 - Guided onboarding saves completed interests and skills in M2 and resumes at Goals and resources. Finishing writes the versioned profile through `PUT /profile` and clears the draft. Settings uses the same profile.
 
@@ -50,4 +52,4 @@ With that stack running, start Vite with `IDEAXIS_UI_GATEWAY=http://127.0.0.1:18
 
 Serve the built UI and `/api` on the same HTTPS origin in deployment. Apply M2 migration `0007` before starting the new services, retain the signing secret across restarts, configure Redis and restrict forwarded-address trust to the ingress peers. The browser session expires at the configured access-token lifetime. Password recovery and SSO are outside this slice.
 
-Deployment routing and hosted CI wiring, full Validate and Settings pages, paginated History, live agent visualization and the verdict workspace are future work.
+Deployment routing and hosted CI wiring, a full Settings page, paginated History, live agent visualization and the verdict workspace are future work.

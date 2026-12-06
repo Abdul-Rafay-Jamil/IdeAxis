@@ -4,6 +4,7 @@ import { ApiError, client, parseRoute, tags, type Client, type Profile, type Run
 import { Dashboard } from "../src/dashboard";
 import { Discover } from "../src/discover";
 import { RunPanel } from "../src/run";
+import { Validate } from "../src/validate";
 
 const profile: Profile = {
   user_id: "user-1", version: 1, skills: ["Python"], interests: ["Education"],
@@ -25,6 +26,8 @@ function api(): Client {
     discover: vi.fn().mockResolvedValue({ run_id: waiting.run_id, status: waiting.status }),
     validate: vi.fn(),
     approve: vi.fn().mockResolvedValue({ run_id: waiting.run_id, status: "queued" }),
+    approval: vi.fn(),
+    decideApproval: vi.fn(),
   };
 }
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -75,10 +78,10 @@ describe("Dashboard and Discover", () => {
     const onRun = vi.fn();
     render(<Discover api={service} profile={profile} onProfile={vi.fn()} onRun={onRun} onSettings={vi.fn()} />);
     expect(screen.getByDisplayValue("Education")).toBeTruthy();
-    expect(screen.getByText("Advanced preferences").closest("details")?.open).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: "More ideas" }));
+    expect(screen.getByText("Specific niche").closest("details")?.open).toBe(false);
+    fireEvent.change(screen.getByLabelText("Number of ideas"), { target: { value: "3" } });
     expect(screen.getByText("This run will require your approval.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Discover opportunities" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discover Ideas" }));
     await waitFor(() => expect(onRun).toHaveBeenCalledWith("run-1"));
     expect(service.saveProfile).not.toHaveBeenCalled();
     expect(service.discover).toHaveBeenCalledWith({ max_ideas: 3 }, expect.any(String));
@@ -87,22 +90,25 @@ describe("Dashboard and Discover", () => {
   it("saves changed interests and objective before Discover and reuses the retry key", async () => {
     const service = api();
     vi.mocked(service.discover).mockRejectedValueOnce(new ApiError(503, "upstream_unavailable"));
-    const saved = { ...profile, interests: ["Design", "Education"], goal: "startup" as const };
+    const saved = { ...profile, interests: ["Design", "Education", "Sustainability"], goal: "startup" as const };
     vi.mocked(service.saveProfile).mockResolvedValue(saved);
     const onProfile = vi.fn();
     render(<Discover api={service} profile={profile} onProfile={onProfile} onRun={vi.fn()} onSettings={vi.fn()} />);
-    fireEvent.change(screen.getByLabelText(/^Interests/), { target: { value: "Design, Education, Design" } });
-    fireEvent.click(screen.getByRole("radio", { name: "Startup" }));
-    fireEvent.click(screen.getByRole("button", { name: "Discover opportunities" }));
+    fireEvent.change(screen.getByLabelText(/^Areas of interest/), { target: { value: "Design, Education, Design" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sustainability" }));
+    fireEvent.change(screen.getByLabelText("Evaluation goal"), { target: { value: "startup" } });
+    fireEvent.change(screen.getByLabelText("Niche ID"), { target: { value: "education-study" } });
+    fireEvent.click(screen.getByRole("button", { name: "Discover Ideas" }));
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(onProfile).toHaveBeenCalledWith(saved);
     expect(service.saveProfile).toHaveBeenCalledWith({
       interests: saved.interests, skills: profile.skills, goal: saved.goal,
       hours_per_week: 8, weeks_available: 10, team_size: 1, compute: "laptop",
     });
-    fireEvent.click(screen.getByRole("button", { name: "Discover opportunities" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discover Ideas" }));
     await waitFor(() => expect(service.discover).toHaveBeenCalledTimes(2));
     expect(vi.mocked(service.discover).mock.calls[0]).toEqual(vi.mocked(service.discover).mock.calls[1]);
+    expect(service.discover).toHaveBeenCalledWith({ max_ideas: 2, niche: "education-study" }, expect.any(String));
   });
 
   it("shows approval and the insufficient-evidence outcome", async () => {
@@ -115,6 +121,65 @@ describe("Dashboard and Discover", () => {
     expect(service.approve).toHaveBeenCalledWith("run-1", true);
     expect(await screen.findByText(/^There was too little reliable evidence/)).toBeTruthy();
   });
+});
+
+it("clarifies a brief Validate submission, includes context in the idea text and blocks repeat submits", async () => {
+  const service = api();
+  const onRun = vi.fn();
+  let accept!: (value: Awaited<ReturnType<Client["validate"]>>) => void;
+  vi.mocked(service.validate).mockReturnValue(new Promise((resolve) => { accept = resolve; }));
+  render(<Validate api={service} profile={profile} onRun={onRun} onSettings={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText("Idea title"), { target: { value: "Flashcard planner" } });
+  fireEvent.change(screen.getByLabelText("Idea description"), { target: { value: "A flashcard planner." } });
+  fireEvent.click(screen.getByRole("button", { name: "Validate an Idea" }));
+  expect(service.validate).not.toHaveBeenCalled();
+  expect(screen.getByText("Learning and portfolio value")).toBeTruthy();
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  fireEvent.change(screen.getByLabelText(/^Who would use/), { target: { value: "Students" } });
+  fireEvent.change(screen.getByLabelText(/^What problem/), { target: { value: "Spacing revision" } });
+  const submit = screen.getByRole("button", { name: "Validate an Idea" });
+  fireEvent.click(submit);
+  fireEvent.submit(submit.closest("form")!);
+  expect(service.validate).toHaveBeenCalledOnce();
+  expect(service.validate).toHaveBeenCalledWith({
+    title: "Flashcard planner", idea_text: "A flashcard planner.\n\nTarget audience: Students\n\nProblem: Spacing revision",
+  }, expect.any(String));
+  accept({ run_id: "validated", status: "queued" });
+  await waitFor(() => expect(onRun).toHaveBeenCalledWith("validated"));
+});
+
+it("uses the owner-scoped Validate budget endpoint to decline the actual approval", async () => {
+  const service = api();
+  const run: Run = { ...waiting, workflow: "validate" };
+  const approval = {
+    id: "budget-1", status: "pending", expires_at: "2026-12-06T12:00:00Z",
+    plan: { operation: "evidence_retrieval", estimate: { pages: 10, calls: 2, model_calls: 0 }, increase: { pages: 3 } },
+  } as const;
+  vi.mocked(service.run).mockResolvedValueOnce(run).mockResolvedValueOnce({ ...run, status: "cancelled" });
+  vi.mocked(service.approval).mockResolvedValue({ approval });
+  vi.mocked(service.decideApproval).mockResolvedValue({ ...approval, status: "declined" });
+  render(<RunPanel api={service} runId="run-1" back="#/validate" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Decline" }));
+  expect(service.decideApproval).toHaveBeenCalledWith("run-1", "budget-1", "decline");
+  expect(service.approve).not.toHaveBeenCalled();
+  expect(await screen.findByText("The evaluation was cancelled.")).toBeTruthy();
+});
+
+it("recovers from a Validate service failure with the same idempotency key", async () => {
+  const service = api();
+  const onRun = vi.fn();
+  vi.mocked(service.validate).mockRejectedValueOnce(new ApiError(503, "upstream_unavailable"))
+    .mockResolvedValueOnce({ run_id: "retry", status: "queued" });
+  render(<Validate api={service} profile={profile} onRun={onRun} onSettings={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText("Idea title"), { target: { value: "Accessible revision planner" } });
+  fireEvent.change(screen.getByLabelText("Idea description"), { target: {
+    value: "A planner for university students who need to organize revision sessions around different course deadlines.",
+  } });
+  fireEvent.click(screen.getByRole("button", { name: "Validate an Idea" }));
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Validate an Idea" }));
+  await waitFor(() => expect(onRun).toHaveBeenCalledWith("retry"));
+  expect(vi.mocked(service.validate).mock.calls[0]).toEqual(vi.mocked(service.validate).mock.calls[1]);
 });
 
 it("uses a same-origin API and discards the session on unauthorized requests", async () => {

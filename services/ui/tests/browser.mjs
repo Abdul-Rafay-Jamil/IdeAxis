@@ -13,6 +13,16 @@ const context = await browser.newContext({ viewport: { width: 1440, height: 960 
 const page = await context.newPage();
 const errors = [];
 let injectedFailure = false;
+const output = process.env.IDEAXIS_UI_SCREENSHOTS;
+async function capture(name, mobile = false) {
+  if (!output) return;
+  await mkdir(output, { recursive: true });
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({
+    path: path.join(output, `${name}.png`), animations: "disabled", fullPage: mobile,
+    style: mobile ? ".workspace .sidebar { position: absolute; top: auto; bottom: 0; }" : undefined,
+  });
+}
 page.on("pageerror", (error) => errors.push(error.message));
 page.on("console", (message) => {
   if (message.type() !== "error") return;
@@ -23,7 +33,9 @@ page.on("console", (message) => {
 });
 
 try {
-  await page.goto(process.env.IDEAXIS_UI_URL || "http://127.0.0.1:18730");
+  const base = process.env.IDEAXIS_UI_URL || "http://127.0.0.1:18730";
+  assert.equal((await context.request.get(`${base}/api/runs`)).status(), 401);
+  await page.goto(base);
   await page.getByRole("link", { name: "Create an account" }).click();
   const accountEmail = `maya.${randomUUID().slice(0, 8)}@example.test`;
   await page.getByLabel("Email").fill(accountEmail);
@@ -47,44 +59,71 @@ try {
   await preferences.waitFor({ state: "hidden" });
 
   await page.getByRole("button", { name: "Validate an Idea", exact: true }).click();
-  await page.getByLabel("Your idea").fill("Study flashcard scheduling for education and revision");
-  await page.getByRole("button", { name: "Start evaluation" }).click();
-  await page.getByText("Complete", { exact: true }).waitFor({ timeout: 45_000 });
-  await page.getByRole("link", { name: "Back to Dashboard" }).click();
+  await page.getByLabel("Idea title").fill("Study flashcard scheduling for education and revision");
+  await page.getByLabel("Idea description").fill("A flashcard schedule for education and revision.");
+  await capture("ideaxis-validate");
+  await page.getByRole("button", { name: "Validate an Idea", exact: true }).click();
+  await page.getByRole("heading", { name: "Help clarify the idea" }).waitFor();
+  await page.getByLabel(/^Who would use this idea/).fill("University students");
+  await page.getByLabel(/^What problem would it solve/).fill("Managing different review intervals before exams");
+  const validation = page.waitForRequest((request) => new URL(request.url()).pathname === "/api/validate" && request.method() === "POST");
+  await page.getByRole("button", { name: "Validate an Idea", exact: true }).click();
+  assert.match((await validation).postDataJSON().idea_text, /Target audience: University students/);
+  if (process.env.IDEAXIS_UI_VALIDATE_APPROVAL === "1") {
+    await page.getByText("Estimated requests").waitFor();
+    await page.getByRole("button", { name: "Approve and continue" }).click();
+  }
+  await page.getByText("Complete", { exact: true }).waitFor({ timeout: 65_000 });
+  await page.getByRole("link", { name: "Back to Validate" }).waitFor();
 
   await nav.getByRole("link", { name: "Dashboard" }).focus();
   await page.keyboard.press("Tab");
   assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), "Discover");
   assert.notEqual(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle), "none");
   await page.keyboard.press("Enter");
-  await page.getByRole("heading", { name: "Discover opportunities" }).waitFor();
-  assert.equal(await page.getByLabel(/^Interests/).inputValue(), "Education, developer tools");
+  await page.getByRole("heading", { name: "Discover Ideas" }).waitFor();
+  assert.equal(await page.getByLabel(/^Areas of interest/).inputValue(), "Education, developer tools");
+  assert.equal(await page.getByLabel("My skills").inputValue(), "Python, React, SQL");
   assert.equal(await page.locator("details").getAttribute("open"), null);
+  await page.getByRole("button", { name: "Sustainability" }).click();
+  assert.match(await page.getByLabel(/^Areas of interest/).inputValue(), /Sustainability/);
+  const consoleBounds = await page.locator(".discover-console").boundingBox();
+  const actionBounds = await page.getByRole("button", { name: "Discover Ideas" }).boundingBox();
+  assert.ok(consoleBounds && actionBounds
+    && Math.abs(consoleBounds.x + consoleBounds.width / 2 - actionBounds.x - actionBounds.width / 2) < 2);
+  await capture("ideaxis-discover");
 
-  await page.getByRole("button", { name: "More ideas" }).click();
+  await page.getByLabel("Number of ideas").selectOption("3");
   const submitted = page.waitForRequest((request) => new URL(request.url()).pathname === "/api/discover" && request.method() === "POST");
-  await page.getByRole("button", { name: "Discover opportunities" }).click();
+  await page.getByRole("button", { name: "Discover Ideas" }).click();
   assert.deepEqual((await submitted).postDataJSON(), { max_ideas: 3 });
   await page.getByRole("button", { name: "Approve and continue" }).waitFor();
   await nav.getByRole("link", { name: "Dashboard" }).click();
   const active = page.getByRole("region", { name: "Ongoing Evaluations" });
   await active.getByText("Approval needed").waitFor();
-  const output = process.env.IDEAXIS_UI_SCREENSHOTS;
-  if (output) {
-    await mkdir(output, { recursive: true });
-    await page.screenshot({ path: path.join(output, "ideaxis-dashboard-active.png"), animations: "disabled" });
-  }
+  await capture("ideaxis-dashboard-active");
   await active.getByRole("link", { name: "Open evaluation" }).click();
   await page.getByRole("button", { name: "Approve and continue" }).click();
   await page.getByText("Complete", { exact: true }).waitFor({ timeout: 90_000 });
+  await page.getByText("Niche IDs from this run").click();
+  const niche = (await page.locator(".run-panel code").first().textContent()).trim();
+  assert.ok(niche);
 
   await page.getByRole("link", { name: "Back to Discover" }).click();
-  await page.getByRole("heading", { name: "Discover opportunities" }).waitFor();
-  await page.evaluate(() => document.fonts.ready);
-  if (output) {
-    await mkdir(output, { recursive: true });
-    await page.screenshot({ path: path.join(output, "ideaxis-discover.png"), animations: "disabled" });
-  }
+  await page.getByRole("heading", { name: "Discover Ideas" }).waitFor();
+  assert.match(await page.getByLabel(/^Areas of interest/).inputValue(), /Sustainability/);
+  await page.getByText("Specific niche", { exact: false }).first().click();
+  await page.getByLabel("Niche ID").fill(niche);
+  await page.getByLabel("Number of ideas").selectOption("1");
+  const nicheSubmission = page.waitForRequest((request) => new URL(request.url()).pathname === "/api/discover" && request.method() === "POST");
+  await page.getByRole("button", { name: "Discover Ideas" }).click();
+  assert.deepEqual((await nicheSubmission).postDataJSON(), { max_ideas: 1, niche });
+  await page.getByText("Complete", { exact: true }).waitFor({ timeout: 75_000 });
+  await page.getByRole("link", { name: "Back to Discover" }).click();
+  await page.getByLabel("Number of ideas").selectOption("3");
+  await page.getByRole("button", { name: "Discover Ideas" }).click();
+  await page.getByRole("button", { name: "Decline", exact: true }).click();
+  await page.getByText("The evaluation was cancelled.").waitFor();
   await nav.getByRole("link", { name: "Dashboard" }).click();
   await page.getByText("No evaluations in progress.").waitFor();
   if (output) {
@@ -113,13 +152,11 @@ try {
 
   for (const width of [1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 850 });
-    for (const target of ["Dashboard", "Discover"]) {
+    for (const [target, heading] of [["Dashboard", "Welcome back, Maya."], ["Discover", "Discover Ideas"], ["Validate", "Validate an Idea"]]) {
       await nav.getByRole("link", { name: target, exact: true }).click();
-      await page.getByRole("heading", { name: target === "Dashboard" ? "Welcome back, Maya." : "Discover opportunities" }).waitFor();
+      await page.getByRole("heading", { name: heading }).waitFor();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `${target} at ${width}px`);
-      if (output && width === 390 && target === "Dashboard") {
-        await page.screenshot({ path: path.join(output, "ideaxis-dashboard-mobile.png"), animations: "disabled", fullPage: true });
-      }
+      if (width === 390) await capture(`ideaxis-${target.toLowerCase()}-mobile`, true);
     }
   }
 
@@ -143,7 +180,7 @@ try {
   await nav.getByRole("link", { name: "Dashboard" }).click();
   await page.getByText("Your session ended. Sign in to continue.").waitFor();
   assert.deepEqual(errors, []);
-  console.log("Browser checks passed: new account, saved profile, idea details, history, active Discover approval, service failure recovery, expired session, keyboard focus and four viewport widths.");
+  console.log("Browser checks passed: Validate clarification and submission, general and niche Discover, approval and decline, saved profile and history, session and failure handling, keyboard focus and four viewport widths.");
 } finally {
   await browser.close();
 }

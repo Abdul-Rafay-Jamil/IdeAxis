@@ -1,5 +1,12 @@
 # Progress
 
+## Batch 8 · Discover and Validate workspaces · 2026-12-06
+
+- Rebuilt Discover around saved preferences, selectable interest categories, an exact niche filter, and the supported idea count. Niche IDs from completed runs are available in the existing result view.
+- Replaced the quick Validate dialog with a dedicated page. It submits title and idea text, shows the six fixed dimensions, and asks brief pre-submission questions for sparse descriptions.
+- Connected the existing run view to the owner-scoped Validate budget approval and Discover approval contracts. It can approve, decline or resume persisted runs. Answering a paused run requires a future gateway contract.
+- Verified 11 UI tests, 7 focused backend tests, lint, types, and the production build. Edge exercised general and niche Discover, Validate clarification and approval, persisted History, guest rejection, and responsive layouts through the native fixture gateway. Live models and hosted deployment remain unverified.
+
 ## Batch 8 · Orbital Dashboard · 2026-12-06
 
 - Replaced Dashboard cards with a responsive orbital workspace. The three open sections use owned ideas, M1 progress events and saved profile data.

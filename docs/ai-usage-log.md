@@ -46,4 +46,6 @@
 
 | 2026-12-06 | Codex | Implemented the orbital Dashboard, owned activity summaries, History and a stored-score comparison dialog. | The developer supplied the orbital design reference and scoped the data, accessibility and isolation requirements. Human review is pending. | Make the Dashboard a launch point for real evaluations and saved work. |
 
+| 2026-12-06 | Codex | Implemented the approved Discover and Validate layouts, profile-driven submission, pre-submission clarification and owner approval UI. | The developer provided the design references, actual dimension list and verification scope. Human review is pending. | Connect both entry points to the existing workflows and preserve the current run and verdict views. |
+
 For each subsequent change, record the issue or PR, what the tool generated, what the developer verified or changed, and why. Keep private prompts and secrets out of the log.

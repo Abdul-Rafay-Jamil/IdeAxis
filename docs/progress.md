@@ -1,5 +1,12 @@
 # Progress
 
+## Batch 8 · Orbital Dashboard · 2026-12-06
+
+- Replaced Dashboard cards with a responsive orbital workspace. The three open sections use owned ideas, M1 progress events and saved profile data.
+- Connected History, idea details and a read-only comparison of stored dimension scores. The browser uses the existing session and M1 ownership checks. The Dashboard displays workflow states and event messages without estimating progress.
+- Added an optional idea update timestamp to the versioned list contract. Older responses can fall back to the recorded creation date. No database migration is needed.
+- Verified 8 UI tests, 4 focused backend tests, lint and type checks, and an Edge run through the native fixture gateway. Edge exercised history, comparison, a Discover approval, fault recovery and responsive layouts. Hosted deployment remains unverified.
+
 ## Batch 8 · Browser authentication and guided onboarding · 2026-12-06
 
 - Added dedicated Login and Sign-up screens and a profile setup flow. The existing M2 account and versioned profile are authoritative. A saved setup draft resumes after refresh.

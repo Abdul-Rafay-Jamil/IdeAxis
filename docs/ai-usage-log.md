@@ -44,4 +44,6 @@
 
 | 2026-12-06 | Codex | Added browser authentication, guided onboarding, durable session revocation, and PostgreSQL/Redis and Edge verification scripts. | The developer specified the visual references, persistent account requirements and isolation constraints. Human review is pending. | Finish the U1 browser flow using the existing account and profile stack. |
 
+| 2026-12-06 | Codex | Implemented the orbital Dashboard, owned activity summaries, History and a stored-score comparison dialog. | The developer supplied the orbital design reference and scoped the data, accessibility and isolation requirements. Human review is pending. | Make the Dashboard a launch point for real evaluations and saved work. |
+
 For each subsequent change, record the issue or PR, what the tool generated, what the developer verified or changed, and why. Keep private prompts and secrets out of the log.

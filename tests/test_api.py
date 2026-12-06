@@ -211,6 +211,10 @@ def test_users_cannot_read_or_change_each_others_resources(harness: Harness) -> 
     accepted = harness.submit(alice, "Alice private idea")
     harness.wait(alice, accepted["run_id"])
 
+    [idea] = client.get("/ideas", headers=alice).json()["items"]
+    assert idea["idea"]["id"] == accepted["idea_id"]
+    assert datetime.fromisoformat(idea["updated_at"]) > datetime.fromisoformat(idea["created_at"])
+
     assert client.get(f"/runs/{accepted['run_id']}", headers=bob).status_code == 404
     assert client.get(f"/runs/{accepted['run_id']}/events", headers=bob).status_code == 404
     assert client.get(f"/ideas/{accepted['idea_id']}/versions", headers=bob).status_code == 404

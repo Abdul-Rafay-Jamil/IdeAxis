@@ -22,6 +22,21 @@ export interface RunSummary {
   workflow: Workflow;
   status: Status;
   created_at: string;
+  updated_at?: string;
+}
+export interface IdeaSummary {
+  idea: { id: string; title: string };
+  latest_decision?: Decision | null;
+  created_at: string;
+  updated_at?: string | null;
+}
+export interface IdeaDetails {
+  idea: IdeaSummary["idea"];
+  versions: Array<{
+    version: { version: number; text: string; created_at: string };
+    run_id: string | null;
+    verdict: { verdict: Decision; reason: string; scores: Array<{ dimension: string; score: number }> } | null;
+  }>;
 }
 export interface Run {
   run_id: string;
@@ -141,8 +156,9 @@ export function client(onExpired: () => void) {
   return {
     profile: (signal?: AbortSignal) => request<Profile>("/profile", { signal }),
     saveProfile: (data: Preferences) => request<Profile>("/profile", { method: "PUT", data }),
-    recent: (signal?: AbortSignal) => request<{ items: RunSummary[] }>("/runs?limit=5", { signal }),
-    ideas: (signal?: AbortSignal) => request<{ items: Array<{ idea: { id: string; title: string } }> }>("/ideas", { signal }),
+    recent: (signal?: AbortSignal) => request<{ items: RunSummary[] }>("/runs?limit=50", { signal }),
+    ideas: (signal?: AbortSignal) => request<{ items: IdeaSummary[] }>("/ideas", { signal }),
+    idea: (id: string, signal?: AbortSignal) => request<IdeaDetails>(`/ideas/${encodeURIComponent(id)}/versions`, { signal }),
     run: (id: string, signal?: AbortSignal) => request<Run>(`/runs/${encodeURIComponent(id)}`, { signal }),
     discover: (data: { max_ideas: number; niche?: string }, key: string) => request<Accepted>("/discover", { method: "POST", data, key }),
     validate: (idea_text: string, key: string) => request<Accepted>("/validate", { method: "POST", data: { idea_text }, key }),

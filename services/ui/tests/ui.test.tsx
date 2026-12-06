@@ -20,6 +20,7 @@ function api(): Client {
     saveProfile: vi.fn().mockResolvedValue(profile),
     recent: vi.fn().mockResolvedValue({ items: [] }),
     ideas: vi.fn().mockResolvedValue({ items: [] }),
+    idea: vi.fn(),
     run: vi.fn().mockResolvedValue(waiting),
     discover: vi.fn().mockResolvedValue({ run_id: waiting.run_id, status: waiting.status }),
     validate: vi.fn(),
@@ -33,8 +34,40 @@ describe("Dashboard and Discover", () => {
     const service = api();
     render(<Dashboard api={service} firstName="Maya" onValidate={vi.fn()} />);
     expect(screen.getByRole("heading", { name: "Welcome back, Maya." })).toBeTruthy();
-    expect(await screen.findByText("No evaluations yet")).toBeTruthy();
+    expect(await screen.findByText("No evaluations in progress.")).toBeTruthy();
     expect(service.recent).toHaveBeenCalledOnce();
+  });
+
+  it("renders an actual active run, profile and up to three ideas ordered by update time", async () => {
+    const service = api();
+    const onIdea = vi.fn();
+    vi.mocked(service.ideas).mockResolvedValue({
+      items: ["a", "b", "c", "d"].map((id, index) => ({
+        idea: { id, title: `Idea ${id}` },
+        created_at: "2026-01-01T10:00:00Z", updated_at: `2026-01-0${index + 2}T10:00:00Z`,
+        latest_decision: "GO",
+      })),
+    });
+    vi.mocked(service.recent).mockResolvedValue({ items: [{
+      run_id: "run-1", idea_id: null, workflow: "discover", status: "waiting_for_approval", created_at: "2026-01-01T10:00:00Z",
+    }] });
+    render(<Dashboard api={service} firstName="Maya" email="maya@example.test" profile={profile} onIdea={onIdea} onValidate={vi.fn()} />);
+    expect(await screen.findByText("Approval needed")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open evaluation" }).getAttribute("href")).toBe("#/discover/run/run-1");
+    expect(screen.getByText("8 hours per week")).toBeTruthy();
+    expect(screen.queryByText("Idea a")).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: /^Idea d/ }));
+    expect(onIdea).toHaveBeenCalledWith("d");
+  });
+
+  it("keeps the dashboard usable when the ideas service fails and supports retry", async () => {
+    const service = api();
+    vi.mocked(service.ideas).mockRejectedValueOnce(new ApiError(503, "upstream_unavailable"));
+    render(<Dashboard api={service} firstName="Maya" onValidate={vi.fn()} />);
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Discover Ideas" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText(/^No ideas yet/)).toBeTruthy();
   });
 
   it("reuses the saved profile and posts only supported Discover fields", async () => {

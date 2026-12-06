@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { ArrowUpRight, CircleAlert, Command, LoaderCircle, X, type LucideIcon } from "lucide-react";
+import { CircleAlert, Command, LoaderCircle, X, type LucideIcon } from "lucide-react";
 import { statusLabels, type Status } from "./api";
 
 const tones: Record<Status, string> = {
@@ -39,7 +39,4 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
       {children}
     </dialog>
   );
-}
-export function ExternalArrow() {
-  return <span className="action-arrow" aria-hidden="true"><ArrowUpRight size={19} /></span>;
 }

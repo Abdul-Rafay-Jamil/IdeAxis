@@ -114,6 +114,7 @@ class IdeaSummary(Contract):
     idea: Idea
     latest_version: PositiveInt
     created_at: AwareDatetime
+    updated_at: AwareDatetime | None = None
     latest_decision: Decision | None = None
 
 

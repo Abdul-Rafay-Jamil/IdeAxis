@@ -365,6 +365,7 @@ class ReadService:
                     idea=item.idea,
                     latest_version=item.latest_version,
                     created_at=item.created_at,
+                    updated_at=item.updated_at,
                     latest_decision=item.latest_decision,
                 )
                 for item in self._ideas.list_for_user(user_id)

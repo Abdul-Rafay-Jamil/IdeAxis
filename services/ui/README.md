@@ -1,6 +1,6 @@
 # IdeAxis workspace
 
-This Batch 8 slice includes Dashboard, Discover, a shared design system, and the account and profile controls needed to use both pages. Dashboard reads the account's actual run history. Validate opens a quick submission dialog, History jumps to recent evaluations, and Settings opens profile preferences.
+This Batch 8 slice includes Dashboard, Discover, guided onboarding and the account controls needed to use them. Validate opens a quick submission dialog. History opens owned ideas and evaluations, Compare opens stored scores, and Profile & Settings opens saved preferences.
 
 ## Local fixture startup
 
@@ -35,7 +35,8 @@ The last command requires both servers and Microsoft Edge. Set `IDEAXIS_UI_SCREE
 
 ## API and session behavior
 
-- Dashboard reads `GET /runs?limit=5` and `GET /ideas` through M1. Recent evaluations link to their owner-scoped run status.
+- Dashboard reads `GET /runs?limit=50`, `GET /ideas` and the saved profile through M1. It displays three ideas by their recorded update time, and shows the latest active Discover or Validate run in the fetched history. Active-run messages come from the authorized events stream.
+- History lists saved ideas and the latest 50 evaluations. Idea details and Compare use `GET /ideas/{id}/versions`. Compare shows stored dimension scores from the latest scored version of each selected idea.
 - Discover sends `max_ideas` (1–4) and an optional backend niche identifier to `POST /discover`. Interests, objective, skills, available hours, team size and compute capacity are saved through `PUT /profile`.
 - Run status is polled through `GET /runs/{id}`. Discover approval and decline use `POST /runs/{id}/approve`. Status covers completion, insufficient evidence and failures.
 - The UI uses M1's same-origin browser session endpoints. M1 sets a Secure, HttpOnly, SameSite=Strict cookie containing the existing signed access token. JavaScript reads session metadata only. Reload restores valid sessions and logout revokes that token in M2. Command-line clients can continue using the bearer API.
@@ -49,4 +50,4 @@ With that stack running, start Vite with `IDEAXIS_UI_GATEWAY=http://127.0.0.1:18
 
 Serve the built UI and `/api` on the same HTTPS origin in deployment. Apply M2 migration `0007` before starting the new services, retain the signing secret across restarts, configure Redis and restrict forwarded-address trust to the ingress peers. The browser session expires at the configured access-token lifetime. Password recovery and SSO are outside this slice.
 
-Deployment routing and hosted CI wiring, full Validate, History and Settings pages, live agent visualization and the verdict workspace are future work.
+Deployment routing and hosted CI wiring, full Validate and Settings pages, paginated History, live agent visualization and the verdict workspace are future work.

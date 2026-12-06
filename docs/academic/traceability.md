@@ -79,6 +79,8 @@
 
 ## Batch 8 frontend coverage
 
+The orbital Dashboard uses owned idea history and verdicts, saved profile values and authorized progress events. History opens stored idea versions. Compare presents the available dimension scores from each idea's latest scored version, without rerunning evaluation.
+
 U1 browser registration, sign-in, logout and profile setup use the existing M1 and M2 stack. PostgreSQL stores the account, completed setup draft, profile and token revocations. Redis still backs shared rate limits. Discover consumes the completed profile. See the [UI guide](../../services/ui/README.md) for verification and deployment prerequisites.
 
 | Requirement | Coverage |

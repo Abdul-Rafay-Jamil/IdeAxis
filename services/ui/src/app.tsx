@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Clock3, Compass, FlaskConical, LayoutDashboard, LogOut, Settings2, ChevronRight } from "lucide-react";
+import { Clock3, Compass, FlaskConical, LayoutDashboard, LogOut, Settings2, ChevronRight, Columns2 } from "lucide-react";
 import { ApiError, client, errorMessage, onboarding, parseRoute, restoreSession, signOut, type Client, type OnboardingState, type Profile, type Session } from "./api";
 import { Auth, Onboarding } from "./auth";
 import { Alert, Brand, Busy, Dialog } from "./components";
 import { Dashboard } from "./dashboard";
 import { Discover } from "./discover";
+import { CompareIdeas, IdeaView } from "./idea-views";
 import { ProfileEditor } from "./preferences";
 import { RunPanel } from "./run";
 
@@ -93,9 +94,11 @@ function Workspace({ api, session, onSignOut }: { api: Client; session: Session;
   const [profileError, setProfileError] = useState("");
   const [profileRequest, setProfileRequest] = useState(0);
   const [profileEdit, setProfileEdit] = useState(0);
-  const [modal, setModal] = useState<"settings" | "validate" | null>(null);
+  const [modal, setModal] = useState<"settings" | "validate" | "compare" | null>(null);
+  const [ideaId, setIdeaId] = useState("");
   const main = useRef<HTMLElement>(null);
-  const page = route.page === "discover" ? "Discover" : "Dashboard";
+  const page = history ? "History" : route.page === "discover" ? "Discover" : "Dashboard";
+  const orbital = page === "Dashboard" && !route.runId;
 
   useEffect(() => {
     const move = () => setHash(window.location.hash);
@@ -130,7 +133,7 @@ function Workspace({ api, session, onSignOut }: { api: Client; session: Session;
     ? <><Alert>{profileError}</Alert><button className="button secondary" onClick={retryProfile}>Retry profile</button></>
     : <div role="status"><Busy>Loading profile…</Busy></div>;
 
-  return <div className="workspace">
+  return <div className={orbital ? "workspace orbital-workspace" : "workspace"}>
     <a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); main.current?.focus(); }}>Skip to content</a>
     <aside className="sidebar">
       <a className="brand-link" href="#/dashboard" aria-label="IdeAxis Dashboard"><Brand /></a>
@@ -139,7 +142,8 @@ function Workspace({ api, session, onSignOut }: { api: Client; session: Session;
         <a className="nav-item" href="#/discover" aria-current={route.page === "discover" ? "page" : undefined}><Compass size={19} /><span>Discover</span></a>
         <button className="nav-item" type="button" onClick={() => setModal("validate")}><FlaskConical size={19} /><span>Validate</span></button>
         <a className="nav-item" href="#/history" aria-current={history ? "location" : undefined}><Clock3 size={19} /><span>History</span></a>
-        <button className="nav-item" type="button" onClick={() => setModal("settings")}><Settings2 size={19} /><span>Settings</span></button>
+        <button className="nav-item" type="button" onClick={() => setModal("compare")}><Columns2 size={19} /><span>Compare</span></button>
+        <button className="nav-item" type="button" aria-label="Profile & Settings" onClick={() => setModal("settings")}><Settings2 size={19} /><span><span className="settings-prefix">Profile &amp; </span>Settings</span></button>
       </nav>
       <div className="account">
         <span className="avatar" aria-hidden="true">{session.email[0].toUpperCase()}</span>
@@ -153,10 +157,12 @@ function Workspace({ api, session, onSignOut }: { api: Client; session: Session;
         <span className="breadcrumb"><span>Workspace</span><ChevronRight size={14} aria-hidden="true" /><strong>{page}</strong></span>
         <button className="icon-button mobile-signout" type="button" aria-label="Sign out" disabled={leaving} onClick={leave}><LogOut size={18} /></button>
       </div>
-      <main className="content" id="main-content" ref={main} tabIndex={-1}>
+      <main className={orbital ? "content orbital-content" : "content"} id="main-content" ref={main} tabIndex={-1}>
         {logoutError && <Alert>{logoutError}</Alert>}
         {route.runId ? <RunPanel api={api} key={route.runId} runId={route.runId} back={`#/${route.page}`} />
-          : route.page === "dashboard" ? <Dashboard api={api} firstName={name} onValidate={() => setModal("validate")} />
+          : route.page === "dashboard" ? <Dashboard api={api} firstName={name} email={session.email} profile={profile}
+            profileStatus={profileStatus} history={history} onIdea={setIdeaId}
+            onValidate={() => setModal("validate")} onSettings={() => setModal("settings")} />
           : profile !== undefined ? <Discover api={api} profile={profile} key={profileEdit}
             onProfile={setProfile} onRun={(id) => navigateRun("discover", id)} onSettings={() => setModal("settings")} />
           : <div className="card padded">{profileStatus}</div>}
@@ -173,6 +179,8 @@ function Workspace({ api, session, onSignOut }: { api: Client; session: Session;
           <button className="button primary" onClick={() => setModal("settings")}>Set up profile</button></>
         : profileStatus}
     </Dialog>}
+    {modal === "compare" && <Dialog title="Compare ideas" onClose={() => setModal(null)}><CompareIdeas api={api} /></Dialog>}
+    {ideaId && <Dialog title="Idea details" onClose={() => setIdeaId("")}><IdeaView key={ideaId} id={ideaId} api={api} close={() => setIdeaId("")} /></Dialog>}
   </div>;
 }
 

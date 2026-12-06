@@ -81,6 +81,7 @@ class IdeaListing:
     latest_version: int
     created_at: datetime
     latest_decision: Decision | None
+    updated_at: datetime
 
 
 @dataclass(frozen=True)
@@ -337,24 +338,42 @@ class SqlIdeaRepository:
 
     def list_for_user(self, user_id: str) -> list[IdeaListing]:
         with self._sessions() as session:
-            ideas = session.scalars(
-                select(IdeaRow)
+            ideas = session.execute(
+                select(IdeaRow, IdeaVersionRow.created_at)
+                .join(
+                    IdeaVersionRow,
+                    and_(
+                        IdeaVersionRow.idea_id == IdeaRow.id,
+                        IdeaVersionRow.version == IdeaRow.latest_version,
+                    ),
+                )
                 .where(IdeaRow.user_id == user_id)
                 .order_by(IdeaRow.created_at.desc(), IdeaRow.id)
             ).all()
-            decisions: dict[str, Decision] = {}
+            decisions: dict[str, tuple[Decision, datetime]] = {}
             if ideas:
                 verdicts = session.execute(
-                    select(VerdictRow.idea_id, VerdictRow.decision)
+                    select(VerdictRow.idea_id, VerdictRow.decision, VerdictRow.created_at)
                     .join(RunRow, RunRow.id == VerdictRow.run_id)
                     .where(RunRow.user_id == user_id)
                     .order_by(VerdictRow.created_at, VerdictRow.run_id)
                 )
-                decisions = {idea_id: Decision(value) for idea_id, value in verdicts}
-            return [
-                IdeaListing(_idea(row), row.latest_version, row.created_at, decisions.get(row.id))
-                for row in ideas
-            ]
+                decisions = {
+                    idea_id: (Decision(value), stamp) for idea_id, value, stamp in verdicts
+                }
+            result: list[IdeaListing] = []
+            for row, version_stamp in ideas:
+                decision, verdict_stamp = decisions.get(row.id, (None, version_stamp))
+                result.append(
+                    IdeaListing(
+                        _idea(row),
+                        row.latest_version,
+                        row.created_at,
+                        decision,
+                        max(version_stamp, verdict_stamp),
+                    )
+                )
+            return result
 
     def versions(self, user_id: str, idea_id: str) -> tuple[Idea, list[VersionListing]] | None:
         with self._sessions() as session:

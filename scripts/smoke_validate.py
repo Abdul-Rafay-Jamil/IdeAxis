@@ -63,7 +63,7 @@ def main() -> None:
     parser.add_argument("--gateway", required=True)
     parser.add_argument("--default-only", action="store_true", help="expect the default GO fixture")
     parser.add_argument(
-        "--delivery-profile", choices=("base", "knowledge", "scoring"), default="base"
+        "--delivery-profile", choices=("base", "knowledge", "scoring", "full"), default="base"
     )
     args = parser.parse_args()
     base = args.gateway
@@ -102,7 +102,7 @@ def main() -> None:
             base,
             f"/runs/{accepted['run_id']}/events",
             token,
-            timeout=920 if args.delivery_profile == "scoring" else 60,
+            timeout=920 if args.delivery_profile in {"scoring", "full"} else 60,
         )
         done = bool(events) and events[-1]["status"] == "succeeded"
         expect(done, f"progress stream ended in success ({scenario})")
@@ -120,7 +120,9 @@ def main() -> None:
                 if score["evidence_ids"]
             }
             allowed = (
-                {"pretrained", "finetuned"} if args.delivery_profile == "scoring" else {"mock"}
+                {"pretrained", "finetuned"}
+                if args.delivery_profile in {"scoring", "full"}
+                else {"mock"}
             )
             expect(
                 bool(kinds) and kinds <= allowed,

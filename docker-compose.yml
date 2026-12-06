@@ -1,6 +1,8 @@
 name: ideaxis
 x-service: &service
   read_only: true
+  mem_limit: 192m
+  cpus: 0.5
   cap_drop: [ALL]
   security_opt: [no-new-privileges:true]
   healthcheck:
@@ -95,6 +97,8 @@ services:
   postgres:
     image: ${IDEAXIS_POSTGRES_IMAGE:-postgres:17-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7}
     profiles: [app]
+    mem_limit: 512m
+    cpus: 1.0
     read_only: true
     cap_drop: [ALL]
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
@@ -117,6 +121,8 @@ services:
     image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     profiles: [app]
     user: "999:1000"
+    mem_limit: 128m
+    cpus: 0.5
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -154,6 +160,13 @@ services:
       IDEAXIS_TOOLS_LOG_LEVEL: ${IDEAXIS_TOOLS_LOG_LEVEL:-INFO}
       IDEAXIS_TOOLS_INTERNAL_TOKEN: ${IDEAXIS_INTERNAL_TOKEN:-}
       IDEAXIS_TOOLS_GITHUB_TOKEN: ${IDEAXIS_TOOLS_GITHUB_TOKEN:-}
+      IDEAXIS_TOOLS_INFERENCE_BASE_URL: ${IDEAXIS_TOOLS_INFERENCE_BASE_URL:-}
+      IDEAXIS_TOOLS_INFERENCE_MODEL: ${IDEAXIS_TOOLS_INFERENCE_MODEL:-}
+      IDEAXIS_TOOLS_INFERENCE_API_KEY: ${IDEAXIS_TOOLS_INFERENCE_API_KEY:-}
+      IDEAXIS_TOOLS_INFERENCE_PRICE_IN_PER_MTOK: ${IDEAXIS_TOOLS_INFERENCE_PRICE_IN_PER_MTOK:-}
+      IDEAXIS_TOOLS_INFERENCE_PRICE_OUT_PER_MTOK: ${IDEAXIS_TOOLS_INFERENCE_PRICE_OUT_PER_MTOK:-}
+      IDEAXIS_TOOLS_INFERENCE_DAILY_REQUESTS: ${IDEAXIS_TOOLS_INFERENCE_DAILY_REQUESTS:-}
+      IDEAXIS_TOOLS_INFERENCE_MAX_TOKENS: ${IDEAXIS_TOOLS_INFERENCE_MAX_TOKENS:-}
   scouts:
     <<: *service
     image: ideaxis/scouts:${IDEAXIS_IMAGE_TAG:-foundation}
@@ -186,6 +199,7 @@ services:
     tmpfs:
       - /tmp
     mem_limit: 1g
+    cpus: 1.0
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=5).close()"]
       interval: 10s
@@ -225,6 +239,8 @@ services:
       IDEAXIS_SCORERS_LOG_LEVEL: ${IDEAXIS_SCORERS_LOG_LEVEL:-INFO}
       IDEAXIS_SCORERS_INTERNAL_TOKEN: ${IDEAXIS_INTERNAL_TOKEN:-}
       IDEAXIS_SCORERS_MODEL_URL: http://model:8000
+      IDEAXIS_SCORERS_MODEL_TIMEOUT_SECONDS: 420
+      IDEAXIS_SCORERS_PROMPT_VERSION: ${IDEAXIS_SCORING_PROMPT_VERSION:-m10-prompt@v2}
     depends_on:
       model:
         condition: service_healthy
@@ -256,6 +272,19 @@ services:
       IDEAXIS_IDEATION_INTERNAL_TOKEN: ${IDEAXIS_INTERNAL_TOKEN:-}
       IDEAXIS_IDEATION_ROLES: ${IDEAXIS_IDEATION_ROLES:-deterministic}
       IDEAXIS_IDEATION_TOOLS_URL: http://tools:8000
+  critic:
+    <<: *service
+    image: ideaxis/critic:${IDEAXIS_IMAGE_TAG:-foundation}
+    profiles: [integration]
+    build:
+      context: .
+      dockerfile: services/critic/Dockerfile
+    environment:
+      IDEAXIS_CRITIC_INTERNAL_TOKEN: ${IDEAXIS_INTERNAL_TOKEN:-}
+      IDEAXIS_CRITIC_KB_URL: http://kb:8000
+    depends_on:
+      kb:
+        condition: service_healthy
   model:
     <<: *service
     image: ideaxis/model:${IDEAXIS_IMAGE_TAG:-foundation}
@@ -268,7 +297,9 @@ services:
       IDEAXIS_MODEL_INTERNAL_TOKEN: ${IDEAXIS_INTERNAL_TOKEN:-}
       IDEAXIS_MODEL_MODEL_ID: ${IDEAXIS_MODEL_MODEL_ID:-qwen2.5-1.5b-instruct-q4_k_m}
       IDEAXIS_MODEL_RUNTIME_URL: http://127.0.0.1:8080
-      IDEAXIS_MODEL_FALLBACK: none
+      IDEAXIS_MODEL_PROMPT_VERSION: ${IDEAXIS_SCORING_PROMPT_VERSION:-m10-prompt@v2}
+      IDEAXIS_MODEL_FALLBACK: ${IDEAXIS_MODEL_FALLBACK:-none}
+      IDEAXIS_MODEL_FALLBACK_ON_UNAVAILABLE: ${IDEAXIS_MODEL_FALLBACK_ON_UNAVAILABLE:-false}
       IDEAXIS_MODEL_TOOLS_URL: http://tools:8000
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=5).close()"]
@@ -284,7 +315,7 @@ services:
     <<: *service
     image: ideaxis/model:${IDEAXIS_IMAGE_TAG:-foundation}
     profiles: [scoring]
-    command: ["python", "-m", "services.model.verify_weights", "--models-dir", "/models", "--model-id", "${IDEAXIS_MODEL_MODEL_ID:-qwen2.5-1.5b-instruct-q4_k_m}"]
+    command: ["python", "-m", "services.model.verify_weights", "--models-dir", "/models", "--model-id", "${IDEAXIS_MODEL_MODEL_ID:-qwen2.5-1.5b-instruct-q4_k_m}", "--artifact", "${IDEAXIS_MODEL_ARTIFACT:-qwen2.5-1.5b-instruct-q4_k_m.gguf}"]
     healthcheck:
       disable: true
     volumes:
@@ -298,12 +329,13 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    command: ["--model", "/models/qwen2.5-1.5b-instruct-q4_k_m.gguf", "--host", "127.0.0.1", "--port", "8080", "--ctx-size", "4096", "--parallel", "1", "--threads", "2", "--jinja", "--no-ui"]
+    command: ["--model", "/models/${IDEAXIS_MODEL_ARTIFACT:-qwen2.5-1.5b-instruct-q4_k_m.gguf}", "--host", "127.0.0.1", "--port", "8080", "--ctx-size", "4096", "--parallel", "1", "--threads", "2", "--jinja", "--no-ui"]
     volumes:
       - ${IDEAXIS_MODEL_WEIGHTS_DIR:-./model-weights}:/models:ro
     tmpfs:
       - /tmp
     mem_limit: 2304m
+    cpus: 2.0
     depends_on:
       model-verify:
         condition: service_completed_successfully

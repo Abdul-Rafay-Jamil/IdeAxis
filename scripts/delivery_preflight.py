@@ -14,6 +14,10 @@ _PEER_DNS = {
     "namespaceSelector": _SELECTOR_DNS,
     "podSelector": {"matchLabels": {"k8s-app": "kube-dns"}},
 }
+_INGRESS_CONTROLLER = {
+    "namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "ideaxis-ingress"}},
+    "podSelector": {"matchLabels": {"app.kubernetes.io/name": "ideaxis-ingress"}},
+}
 _EXTERNAL_EXCLUSIONS = {
     "10.0.0.0/8",
     "172.16.0.0/12",
@@ -111,6 +115,11 @@ def resource_budget(
             max(sum(cpu for _, cpu in app), max((cpu for _, cpu in init), default=0)),
         )
 
+    autoscaling = {
+        doc["spec"]["scaleTargetRef"]["name"]: doc["spec"]["maxReplicas"]
+        for doc in documents
+        if doc["kind"] == "HorizontalPodAutoscaler"
+    }
     memory, cpu = 512 * MIB, 250
     surplus: list[tuple[int, int]] = [(0, 0)]
     for doc in documents:
@@ -123,7 +132,7 @@ def resource_budget(
         if kind == "Job":
             surplus.append((mem, request))
             continue
-        replicas = spec.get("replicas", 1)
+        replicas = max(spec.get("replicas", 1), autoscaling.get(doc["metadata"]["name"], 1))
         memory += mem * replicas
         cpu += request * replicas
         if kind == "Deployment" and spec.get("strategy", {}).get("type") != "Recreate":
@@ -134,7 +143,7 @@ def resource_budget(
         # Reserve the largest private artifact job when running it alongside a healthy stack.
         memory += 256 * MIB
         cpu += 100
-    memory = max(memory, {"base": 0, "knowledge": 0, "scoring": 6 * 1024 * MIB}[profile.name])
+    memory = max(memory, 6 * 1024 * MIB if profile.scoring else 0)
     actual = status["allocatable"]
     report = {
         "required_memory_mib": (memory + MIB - 1) // MIB,
@@ -179,6 +188,17 @@ def check_internal(specs: dict[str, Any], profile: Profile) -> None:
                 ("model", "tools", 8000),
             }
         )
+    if profile.name == "full":
+        routes.update(
+            {
+                ("orchestrator", "analyst", 8000),
+                ("orchestrator", "ideation", 8000),
+                ("orchestrator", "critic", 8000),
+                ("analyst", "kb", 8000),
+                ("critic", "kb", 8000),
+                ("agenticops-job", "postgres", 5432),
+            }
+        )
     apps = {app for source, dest, _ in routes for app in (source, dest)}
 
     def selects(selector: dict[str, Any], app: str) -> bool:
@@ -190,7 +210,10 @@ def check_internal(specs: dict[str, Any], profile: Profile) -> None:
             for expr in selector.get("matchExpressions", [])
         )
 
+    ingress_controller_routes = 0
+
     def edges(direction: str, peers: str) -> set[tuple[str, str, int]]:
+        nonlocal ingress_controller_routes
         allowed = set()
         for spec in specs.values():
             for rule in spec.get(direction, []):
@@ -199,7 +222,14 @@ def check_internal(specs: dict[str, Any], profile: Profile) -> None:
                 for peer in rule[peers]:
                     if set(peer) != {"podSelector"}:
                         if direction == "ingress":
-                            raise DeliveryError("Expected same-namespace ingress peers.")
+                            if (
+                                profile.name != "full"
+                                or peer != _INGRESS_CONTROLLER
+                                or spec["podSelector"] != {"matchLabels": {"app": "gateway"}}
+                                or rule.get("ports") != [{"protocol": "TCP", "port": 8000}]
+                            ):
+                                raise DeliveryError("Unexpected cross-namespace ingress.")
+                            ingress_controller_routes += 1
                         continue
                     if not rule.get("ports") or any(
                         port.get("protocol", "TCP") != "TCP"
@@ -221,6 +251,8 @@ def check_internal(specs: dict[str, Any], profile: Profile) -> None:
 
     inbound = edges("ingress", "from")
     outbound = edges("egress", "to")
+    if ingress_controller_routes != int(profile.name == "full"):
+        raise DeliveryError("Expected exactly one scoped gateway ingress rule in the full profile.")
     if outbound != routes or inbound != routes:
         missing = sorted(routes - (inbound & outbound))
         extra = sorted((inbound | outbound) - routes)

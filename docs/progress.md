@@ -1,5 +1,18 @@
 # Progress
 
+### 2026-12-06 - Batch 6B: Final platform integration
+
+- Added the full Compose, Kubernetes and Jenkins inventory for M7, M8, M12 and shared M13
+  workloads. Added scoped network routes, gateway TLS ingress and HPA, frozen KB build inputs,
+  and deployment-time model filename verification.
+- Offline verification passed with 768 tests, three skips, strict mypy and Ruff. The full
+  overlay passed static validation and all 11 synthetic behavior scenarios passed. Final
+  evaluation correctly blocked missing inputs.
+- The full backend requires a higher-memory host. Image builds and scans, live rollout and
+  rollback, HPA and Calico, private artifact evaluation and final baselines remain pending.
+  See the [final platform handoff](handoff/final-platform-integration.md) for verification
+  commands, resource floors and submission evidence.
+
 ## Batch 1 · Foundation · 2026-11-29
 
 - Reviewed all 14 pages of the local briefs, including diagrams. Mapped all user capabilities, modules, evaluation minimums and submission items in the [traceability matrix](academic/traceability.md).

@@ -22,10 +22,19 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def verify(models_dir: Path, model_id: str, manifest: Path = MANIFEST) -> str | None:
+def verify(
+    models_dir: Path, model_id: str, manifest: Path = MANIFEST, *, artifact: str | None = None
+) -> str | None:
     """Return None when the file matches, else a short reason."""
     entry = load_manifest_entry(manifest, model_id)
-    path = models_dir / entry["artifact"]
+    filename = entry["artifact"]
+    if not isinstance(filename, str) or Path(filename).name != filename or filename in {"", ".."}:
+        return "invalid artifact filename"
+    if artifact is not None and filename != artifact:
+        return "runtime artifact does not match the pinned model"
+    path = models_dir / filename
+    if path.is_symlink():
+        return "artifact must be a regular file on the private weights mount"
     if not path.is_file():
         return f"missing {path}"
     if path.stat().st_size != entry["bytes"]:
@@ -39,8 +48,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--models-dir", type=Path, default=Path("/models"))
     parser.add_argument("--model-id", required=True)
+    parser.add_argument("--artifact", help="Require the runtime filename to match the manifest")
     args = parser.parse_args()
-    problem = verify(args.models_dir, args.model_id)
+    problem = verify(args.models_dir, args.model_id, artifact=args.artifact)
     if problem:
         print(f"weights NOT verified: {problem}", file=sys.stderr)
         return 1

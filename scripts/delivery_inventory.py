@@ -3,10 +3,11 @@
 from dataclasses import dataclass
 from typing import Literal
 
-ProfileName = Literal["base", "knowledge", "scoring"]
+ProfileName = Literal["base", "knowledge", "scoring", "full"]
 BASE_SERVICES = ("profile", "verdict", "orchestrator", "gateway")
 KNOWLEDGE_SERVICES = ("profile", "verdict", "tools", "kb", "scouts", "orchestrator", "gateway")
 SCORING_SERVICES = (*KNOWLEDGE_SERVICES[:-2], "model", "scorers", *KNOWLEDGE_SERVICES[-2:])
+FULL_SERVICES = (*SCORING_SERVICES[:-2], "analyst", "ideation", "critic", *SCORING_SERVICES[-2:])
 SCOUT_CRONS = ("scout-hackernews", "scout-github", "scout-devto")
 LLAMA_REPOSITORY = "ghcr.io/ggml-org/llama.cpp"
 LLAMA_INDEX = (
@@ -36,5 +37,8 @@ KNOWLEDGE = Profile(
     "knowledge", "k8s-knowledge", KNOWLEDGE_SERVICES, ("migrate", "kb-migrate"), SCOUT_CRONS
 )
 SCORING = Profile("scoring", "k8s-scoring", SCORING_SERVICES, KNOWLEDGE.migrations, SCOUT_CRONS)
-PROFILES: dict[str, Profile] = {item.name: item for item in (BASE, KNOWLEDGE, SCORING)}
-ALL_SERVICES = SCORING.services
+FULL = Profile(
+    "full", "k8s-full", FULL_SERVICES, SCORING.migrations, (*SCOUT_CRONS, "replay-retention")
+)
+PROFILES: dict[str, Profile] = {item.name: item for item in (BASE, KNOWLEDGE, SCORING, FULL)}
+ALL_SERVICES = FULL.services

@@ -16,6 +16,7 @@ from scripts import (
 from scripts.delivery import DeliveryError
 from scripts.delivery_inventory import (
     BASE,
+    FULL,
     KNOWLEDGE,
     LLAMA_INDEX,
     LLAMA_REPOSITORY,
@@ -310,17 +311,53 @@ def overlay_documents(profile: Profile) -> list[dict[str, Any]]:
         folders.append("k8s-knowledge")
     if profile.scoring:
         folders.append("k8s-scoring")
+    if profile.name == "full":
+        folders.extend(["k8s-full", "k8s-agenticops/runtime"])
     docs = [
         doc
         for folder in folders
         for path in Path(folder).glob("*.yaml")
-        if path.name != "kustomization.yaml"
+        if path.name not in {"kustomization.yaml", "kb-reports.yaml", "profile-reports.yaml"}
         for doc in yaml.safe_load_all(path.read_text(encoding="utf-8"))
         if doc
     ]
     for doc in docs:
         doc["metadata"].setdefault("namespace", "ideaxis")
     return docs
+
+
+def test_full_profile_pins_replay_cleanup_and_scopes_network_and_capacity() -> None:
+    docs = overlay_documents(FULL)
+    refs = {name: f"{delivery.PREFIX}{name}@{DIGEST}" for name in FULL.services}
+    llama = f"{LLAMA_REPOSITORY}@sha256:" + "d" * 64
+    candidate = deploy_release.render(
+        SOURCE, refs, "migrate-test", profile=FULL, llama=llama, documents=docs
+    )
+    assert set(candidate) == set(FULL.services + FULL.migrations + FULL.crons)
+    cleanup = candidate["replay-retention"]
+    assert cleanup["spec"]["suspend"] is True
+    assert deploy_release.pod_template(cleanup)["spec"]["containers"][0]["image"] == refs["profile"]
+    policies = [doc for doc in docs if doc["kind"] == "NetworkPolicy"]
+    delivery_preflight.check_egress(policies, FULL)
+    controller = next(
+        doc for doc in policies if doc["metadata"]["name"] == "gateway-ingress-from-controller"
+    )
+    del controller["spec"]["ingress"][0]["from"][0]["podSelector"]
+    with pytest.raises(DeliveryError, match="cross-namespace ingress"):
+        delivery_preflight.check_egress(policies, FULL)
+    node = {
+        "spec": {},
+        "status": {
+            "nodeInfo": {"architecture": "amd64", "operatingSystem": "linux"},
+            "conditions": [{"type": "Ready", "status": "True"}],
+            "allocatable": {"memory": "16Gi", "cpu": "8"},
+        },
+    }
+    capped = delivery_preflight.resource_budget(docs, FULL, node)
+    without_hpa = delivery_preflight.resource_budget(
+        [doc for doc in docs if doc["kind"] != "HorizontalPodAutoscaler"], FULL, node
+    )
+    assert capped["required_memory_mib"] == without_hpa["required_memory_mib"] + 384
 
 
 def test_scoring_render_pins_init_sidecar_and_scheduled_images() -> None:
@@ -456,7 +493,7 @@ def test_scoring_preflight_budget_and_least_privilege() -> None:
         for rule in role["rules"]
         if "patch" in rule["verbs"] and "deployments" in rule["resources"]
     )
-    assert set(deploy["resourceNames"]) == set(SCORING.services)
+    assert set(deploy["resourceNames"]) == set(FULL.services)
     cluster_role = next(doc for doc in rbac if doc["kind"] == "ClusterRole")
     assert cluster_role["rules"] == [
         {

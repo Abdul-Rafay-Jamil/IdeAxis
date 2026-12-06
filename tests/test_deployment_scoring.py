@@ -47,8 +47,20 @@ def test_llama_sidecar_is_pinned_local_and_unprivileged() -> None:
     config = next(d for d in documents() if d["metadata"]["name"] == "model-config")
     model_id = config["data"]["IDEAXIS_MODEL_MODEL_ID"]
     artifact = manifest["models"][model_id]["artifact"]
-    assert args[args.index("--model") + 1] == f"/models/{artifact}"
-    assert spec["initContainers"][0]["name"] == "verify-weights"
+    ref = {"name": "model-config", "key": "IDEAXIS_MODEL_ARTIFACT"}
+    assert config["data"][ref["key"]] == artifact
+    assert args[args.index("--model") + 1] == "/models/$(IDEAXIS_MODEL_ARTIFACT)"
+    verifier = spec["initContainers"][0]
+    assert verifier["name"] == "verify-weights"
+    assert verifier["args"][-2:] == ["--artifact", "$(IDEAXIS_MODEL_ARTIFACT)"]
+    for container in (llama, verifier):
+        env = next(e for e in container["env"] if e["name"] == ref["key"])
+        assert env["valueFrom"]["configMapKeyRef"] == ref
+    scorers = next(d for d in documents() if d["metadata"]["name"] == "scorers-config")
+    assert (
+        scorers["data"]["IDEAXIS_SCORERS_PROMPT_VERSION"]
+        == (config["data"]["IDEAXIS_MODEL_PROMPT_VERSION"])
+    )
     assert all(m["readOnly"] for c in spec["containers"] for m in c.get("volumeMounts", [])
                if m["name"] == "weights")  # fmt: skip
 

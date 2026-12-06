@@ -66,6 +66,9 @@ def check_datastores(profile: Profile = BASE) -> None:
         claims.append(SNAPSHOT_PVC)
     if profile.scoring:
         claims.append(WEIGHTS_PVC)
+    if profile.name == "full":
+        claims.append("agenticops-reports")
+        secrets.append("replay-retention-db")
     for name in secrets:
         kubectl("get", "secret", name, "-o", "name", capture=True)
     for name in claims:
@@ -92,7 +95,15 @@ def expectations(profile: Profile) -> dict[str, tuple[str, dict[str, str]]]:
     expected["migrate"] = ("Job", {"migrate": "profile"})
     if profile.knowledge:
         expected["kb-migrate"] = ("Job", {"kb-migrate": "kb"})
-        expected.update({name: ("CronJob", {"scout": "scouts"}) for name in profile.crons})
+        expected.update(
+            {
+                name: ("CronJob", {"scout": "scouts"})
+                for name in profile.crons
+                if name != "replay-retention"
+            }
+        )
+    if profile.name == "full":
+        expected["replay-retention"] = ("CronJob", {"cleanup": "profile"})
     if profile.scoring:
         expected["model"] = (
             "Deployment",
@@ -167,8 +178,17 @@ def check_target(profile: Profile, documents: list[dict[str, Any]]) -> dict[str,
         name: doc["spec"] for name, doc in expected.items()
     }:
         raise DeliveryError("Live NetworkPolicies differ from the selected overlay.")
+    autoscaling = {
+        doc["spec"]["scaleTargetRef"]["name"]: doc["spec"]
+        for doc in documents
+        if doc["kind"] == "HorizontalPodAutoscaler"
+    }
     for doc in documents:
         name, kind = doc["metadata"]["name"], doc["kind"]
+        if kind == "HorizontalPodAutoscaler":
+            live_spec = read("get", "hpa", name)["spec"]
+            if any(live_spec.get(key) != value for key, value in doc["spec"].items()):
+                raise DeliveryError(f"Live autoscaler {name} differs from the selected overlay.")
         if kind == "ConfigMap" and read("get", "configmap", name).get("data") != doc.get("data"):
             raise DeliveryError(f"Bootstrap the selected overlay ConfigMap {name} before delivery.")
         if (kind, name) == ("StatefulSet", "postgres"):
@@ -183,8 +203,15 @@ def check_target(profile: Profile, documents: list[dict[str, Any]]) -> dict[str,
             deployed = read("get", kind.lower(), name)["spec"]
             strategy = doc["spec"].get("strategy", {})
             active_strategy = deployed.get("strategy", {})
+            replicas = deployed.get("replicas", 1)
+            scaling = autoscaling.get(name)
+            replicas_match = (
+                scaling["minReplicas"] <= replicas <= scaling["maxReplicas"]
+                if scaling
+                else replicas == doc["spec"].get("replicas", 1)
+            )
             if (
-                deployed.get("replicas", 1) != doc["spec"].get("replicas", 1)
+                not replicas_match
                 or active_strategy.get("type", "RollingUpdate")
                 != strategy.get("type", "RollingUpdate")
                 or (

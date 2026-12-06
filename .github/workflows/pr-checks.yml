@@ -73,7 +73,7 @@ jobs:
           python -m pip install --only-binary=:all: --require-hashes -r requirements-dev.txt
       - name: Alembic upgrade on PostgreSQL, repositories, Redis and the Validate flow
         run: |
-          set -o pipefail
+          set -eo pipefail
           python -m pytest tests/integration -q -rs | tee integration.log
           # A skipped test means a service was not exercised, which must not pass.
           if grep -qiE "skipped|no tests ran" integration.log; then
@@ -88,7 +88,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [gateway, profile, orchestrator, verdict, tools, scouts, kb, scorers, model]
+        service: [gateway, profile, orchestrator, verdict, tools, scouts, kb, scorers, model, analyst, ideation, critic]
     env:
       IMAGE: ideaxis/${{ matrix.service }}:${{ github.sha }}
     steps:
@@ -164,8 +164,11 @@ jobs:
       - name: Render and validate manifests
         run: |
           set -o pipefail
-          for overlay in k8s k8s-knowledge k8s-scoring; do
+          for overlay in k8s k8s-knowledge k8s-scoring k8s-agenticops k8s-full; do
             kubectl kustomize "$overlay" | docker run --rm -i \
               ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e \
               -strict -summary -kubernetes-version 1.36.0
           done
+          docker run --rm -i \
+            ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e \
+            -strict -summary -kubernetes-version 1.36.0 < k8s-agenticops/evaluation-job.yaml

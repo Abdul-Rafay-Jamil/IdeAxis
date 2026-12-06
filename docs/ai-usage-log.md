@@ -40,4 +40,6 @@
 
 | 2026-12-05 | Codex | Batch 6A.5 added an M2 reservation ledger, bounded owner approvals, checkpoint recovery, M10 local token admission and behavior cases. | Rafay defined scope and safety constraints. Live PostgreSQL and native inference await review. | Preserve budget decisions across restarts and fail closed after ambiguous dispatch. |
 
+| 2026-12-06 | Codex | Final platform integration on `feat/final-platform-integration`. Reused the M7/M8/M12 images, connected Compose and Kubernetes, added the full delivery inventory and validation, and documented model and operator handoff. | Rafay scoped platform integration. Peer review, image scans and live verification remain pending. No training work, labels or model artifacts changed. | Complete the deployment wiring while keeping measured verification separate from configuration. |
+
 For each subsequent change, record the issue or PR, what the tool generated, what the developer verified or changed, and why. Keep private prompts and secrets out of the log.

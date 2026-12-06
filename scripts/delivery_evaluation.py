@@ -103,6 +103,14 @@ def evaluate(mode: str, candidate_path: Path | None) -> None:
             "tests/test_workflow.py",
             "tests/test_verdict_calibration.py",
         )
+        command(
+            sys.executable,
+            "-m",
+            "scripts.evaluate_agenticops",
+            "behavior",
+            "--output",
+            str(ARTIFACTS / "agenticops-behavior.json"),
+        )
         report["fixtures"] = "passed"
         private_retrieval(report)
         policy = load(POLICY)

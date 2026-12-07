@@ -94,7 +94,7 @@ def build_profile_container(
         profiles=ProfileService(profiles),
         drafts=profiles,
         validation=ValidationService(
-            profiles, ideas, runs, settings.evidence_mode, scoring_mode=settings.scoring_mode
+            profiles, runs, settings.evidence_mode, scoring_mode=settings.scoring_mode
         ),
         reads=ReadService(ideas, runs, scoring_mode=settings.scoring_mode),
         runs=runs,

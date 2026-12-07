@@ -87,6 +87,7 @@ class ValidateRequest(Contract):
     idea_text: Text
     title: ShortText | None = None
     idea_id: Identifier | None = None
+    base_version: PositiveInt | None = None
 
 
 class ValidateAccepted(V1Contract):

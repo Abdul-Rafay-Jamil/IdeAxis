@@ -44,7 +44,7 @@ export function Improve({ api, detail, suggestions, onRun }: { api: Client; deta
     setBusy(true);
     locked.current = true;
     try {
-      const result = await api.validate({ title: detail.idea.title, idea_id: detail.idea.id, idea_text }, submission.current.key);
+      const result = await api.validate({ title: detail.idea.title, idea_id: detail.idea.id, base_version: detail.version.version, idea_text }, submission.current.key);
       onRun(result.run_id);
     } catch (cause) { setError(errorMessage(cause)); }
     finally { locked.current = false; setBusy(false); }

@@ -308,7 +308,9 @@ def test_decline_and_missing_profile(setup_discovery: Callable[..., Harness]) ->
         json={"approve": False},
     ).raise_for_status()
     assert response.json()["status"] == "cancelled"
-    assert harness.runs.traces(accepted["run_id"]) == []
+    traces = harness.runs.traces(accepted["run_id"])
+    assert [trace.operation for trace in traces] == ["discovery_declined"]
+    assert traces[0].calls is None and traces[0].model_calls is None
 
 
 def test_m6_catalog_and_citation_boundary() -> None:

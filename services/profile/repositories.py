@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, delete, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -18,6 +18,7 @@ from services.profile.models import (
     IdeaVersionRow,
     ProfileRow,
     ReplayRow,
+    RevokedTokenRow,
     RunControlRow,
     RunEventRow,
     RunRow,
@@ -28,10 +29,11 @@ from services.profile.models import (
 from services.profile.replays import record_replay
 from shared.errors import ApprovalConflict, ChallengeConflict, ChallengeUnavailable, NotFound
 from shared.run_states import sources_for
-from shared.schemas.api import ProfileInput
+from shared.schemas.api import OnboardingDraft, ProfileInput
 from shared.schemas.approvals import (
     ApprovalDecision,
     ApprovalView,
+    BudgetRead,
     PauseApproval,
     RunClaim,
     StartRun,
@@ -80,6 +82,7 @@ class IdeaListing:
     latest_version: int
     created_at: datetime
     latest_decision: Decision | None
+    updated_at: datetime
 
 
 @dataclass(frozen=True)
@@ -98,6 +101,11 @@ class UserRepository(Protocol):
     def create(self, user_id: str, email: str, password_hash: str) -> UserRecord: ...
     def get_by_email(self, email: str) -> UserRecord | None: ...
     def get(self, user_id: str) -> UserRecord | None: ...
+
+
+class TokenRevocations(Protocol):
+    def contains(self, digest: str) -> bool: ...
+    def add(self, digest: str, expires_at: datetime) -> None: ...
 
 
 class ProfileRepository(Protocol):
@@ -167,6 +175,7 @@ class RunRepository(Protocol):
     def discovery(self, run_id: str) -> DiscoveryResult | None: ...
     def challenge_result(self, run_id: str) -> ChallengeResult | None: ...
     def evaluation(self, run_id: str, idea_id: str) -> EvaluationContext | None: ...
+    def idea_verdict(self, run_id: str, idea_id: str) -> Verdict | None: ...
     def challenge_base(
         self, user_id: str, idea_id: str, request: ClaimChallenge
     ) -> EvaluationContext: ...
@@ -199,6 +208,27 @@ class SqlUserRepository:
             return _user(row) if row else None
 
 
+class SqlTokenRevocations:
+    def __init__(self, sessions: sessionmaker[Session]) -> None:
+        self._sessions = sessions
+
+    def contains(self, digest: str) -> bool:
+        with self._sessions() as session:
+            return session.get(RevokedTokenRow, digest) is not None
+
+    def add(self, digest: str, expires_at: datetime) -> None:
+        try:
+            with self._sessions.begin() as session:
+                session.execute(
+                    delete(RevokedTokenRow).where(RevokedTokenRow.expires_at <= utc_now())
+                )
+                if session.get(RevokedTokenRow, digest) is None:
+                    session.add(RevokedTokenRow(digest=digest, expires_at=expires_at))
+        except IntegrityError:
+            if not self.contains(digest):
+                raise
+
+
 class SqlProfileRepository:
     def __init__(self, sessions: sessionmaker[Session], clock: Clock = utc_now) -> None:
         self._sessions = sessions
@@ -209,11 +239,32 @@ class SqlProfileRepository:
             row = session.get(ProfileRow, user_id)
             return _profile(row) if row else None
 
+    def draft(self, user_id: str) -> OnboardingDraft | None:
+        with self._sessions() as session:
+            user = session.get(UserRow, user_id)
+            if user is None:
+                raise NotFound
+            return (
+                OnboardingDraft.model_validate(user.onboarding_draft)
+                if user.onboarding_draft is not None
+                else None
+            )
+
+    def save_draft(self, user_id: str, draft: OnboardingDraft) -> OnboardingDraft:
+        with self._sessions.begin() as session:
+            user = session.get(UserRow, user_id, with_for_update=True)
+            if user is None:
+                raise NotFound
+            if session.get(ProfileRow, user_id) is None:
+                user.onboarding_draft = draft.model_dump(mode="json")
+        return draft
+
     def upsert(self, user_id: str, data: ProfileInput) -> StudentProfile:
         """Create the profile, or bump its version only when the content actually changed."""
         for attempt in range(2):
             try:
                 with self._sessions.begin() as session:
+                    user = session.get(UserRow, user_id, with_for_update=True)
                     row = session.get(ProfileRow, user_id, with_for_update=True)
                     values = data.model_dump(mode="json")
                     if row is None:
@@ -226,6 +277,8 @@ class SqlProfileRepository:
                             setattr(row, key, value)
                         row.version += 1
                         row.updated_at = self._clock()
+                    if user is not None:
+                        user.onboarding_draft = None
                     session.flush()
                     return _profile(row)
             except IntegrityError:
@@ -287,24 +340,42 @@ class SqlIdeaRepository:
 
     def list_for_user(self, user_id: str) -> list[IdeaListing]:
         with self._sessions() as session:
-            ideas = session.scalars(
-                select(IdeaRow)
+            ideas = session.execute(
+                select(IdeaRow, IdeaVersionRow.created_at)
+                .join(
+                    IdeaVersionRow,
+                    and_(
+                        IdeaVersionRow.idea_id == IdeaRow.id,
+                        IdeaVersionRow.version == IdeaRow.latest_version,
+                    ),
+                )
                 .where(IdeaRow.user_id == user_id)
                 .order_by(IdeaRow.created_at.desc(), IdeaRow.id)
             ).all()
-            decisions: dict[str, Decision] = {}
+            decisions: dict[str, tuple[Decision, datetime]] = {}
             if ideas:
                 verdicts = session.execute(
-                    select(VerdictRow.idea_id, VerdictRow.decision)
+                    select(VerdictRow.idea_id, VerdictRow.decision, VerdictRow.created_at)
                     .join(RunRow, RunRow.id == VerdictRow.run_id)
                     .where(RunRow.user_id == user_id)
                     .order_by(VerdictRow.created_at, VerdictRow.run_id)
                 )
-                decisions = {idea_id: Decision(value) for idea_id, value in verdicts}
-            return [
-                IdeaListing(_idea(row), row.latest_version, row.created_at, decisions.get(row.id))
-                for row in ideas
-            ]
+                decisions = {
+                    idea_id: (Decision(value), stamp) for idea_id, value, stamp in verdicts
+                }
+            result: list[IdeaListing] = []
+            for row, version_stamp in ideas:
+                decision, verdict_stamp = decisions.get(row.id, (None, version_stamp))
+                result.append(
+                    IdeaListing(
+                        _idea(row),
+                        row.latest_version,
+                        row.created_at,
+                        decision,
+                        max(version_stamp, verdict_stamp),
+                    )
+                )
+            return result
 
     def versions(self, user_id: str, idea_id: str) -> tuple[Idea, list[VersionListing]] | None:
         with self._sessions() as session:
@@ -977,6 +1048,26 @@ class SqlRunRepository:
             if result is None or result.evaluation is None:
                 return None
             return EvaluationContext.model_validate(result.evaluation)
+
+    def idea_verdict(self, run_id: str, idea_id: str) -> Verdict | None:
+        with self._sessions() as session:
+            row = session.get(VerdictRow, (run_id, idea_id))
+            return Verdict.model_validate(row.payload) if row is not None else None
+
+    def budget(self, user_id: str, run_id: str) -> BudgetRead | None:
+        with self._sessions() as session:
+            run = session.get(RunRow, run_id)
+            if run is None or run.user_id != user_id:
+                raise NotFound
+            control = session.get(RunControlRow, run_id)
+            return (
+                BudgetRead(
+                    limits=UnitsBudget.model_validate(control.limits),
+                    reserved=UnitsBudget.model_validate(control.reserved),
+                )
+                if control
+                else None
+            )
 
     def challenge_base(
         self, user_id: str, idea_id: str, request: ClaimChallenge

@@ -85,10 +85,11 @@ class RedisCache:
         self._client.set(key, value, ex=ttl_seconds)
 
     def incr(self, key: str, ttl_seconds: int) -> int:
-        count = int(self._client.incr(key))
-        if count == 1:
-            self._client.expire(key, ttl_seconds)
-        return count
+        with self._client.pipeline(transaction=True) as pipeline:
+            pipeline.incr(key)
+            pipeline.expire(key, ttl_seconds, nx=True)
+            count, _ = pipeline.execute()
+        return int(count)
 
     def ping(self) -> bool:
         return bool(self._client.ping())

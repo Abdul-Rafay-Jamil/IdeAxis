@@ -4,12 +4,22 @@ import logging
 
 from shared.errors import DomainError
 from shared.internal_client import InternalClient
-from shared.schemas.agenticops import OperationalMetrics, RunMetrics, RunPage, TracePage
+from shared.schemas.agenticops import (
+    OperationalMetrics,
+    RunMetrics,
+    RunPage,
+    RunTelemetry,
+    TracePage,
+)
 from shared.schemas.api import (
+    BrowserSession,
     Credentials,
+    EvaluationDetail,
     IdeaList,
     IdeaVersionList,
     LoginRequest,
+    OnboardingDraft,
+    OnboardingState,
     ProfileInput,
     RegisterResponse,
     RunView,
@@ -38,6 +48,8 @@ from shared.schemas.internal import (
 )
 from shared.schemas.replay import ReplayAvailability
 from shared.schemas.runs import ProgressEvent, RunState, TraceList
+from shared.schemas.verdict import Verdict
+from shared.schemas.verdict_analysis import WhatIfResult
 
 logger = logging.getLogger("ideaxis.gateway")
 
@@ -63,6 +75,26 @@ class ProfileClient:
             "POST", "/internal/auth/authenticate", body=TokenCheck(token=token)
         )
         return UserRef.model_validate(data).user_id
+
+    def browser_session(self, token: str) -> BrowserSession:
+        return BrowserSession.model_validate(
+            self._client.call("POST", "/internal/auth/session", body=TokenCheck(token=token))
+        )
+
+    def revoke(self, token: str) -> None:
+        Ack.model_validate(
+            self._client.call("POST", "/internal/auth/revoke", body=TokenCheck(token=token))
+        )
+
+    def onboarding(self, user_id: str) -> OnboardingState:
+        return OnboardingState.model_validate(
+            self._client.call("GET", f"/internal/users/{user_id}/onboarding")
+        )
+
+    def save_onboarding(self, user_id: str, body: OnboardingDraft) -> OnboardingDraft:
+        return OnboardingDraft.model_validate(
+            self._client.call("PUT", f"/internal/users/{user_id}/onboarding", body=body)
+        )
 
     def get_profile(self, user_id: str) -> StudentProfile:
         return StudentProfile.model_validate(
@@ -205,6 +237,20 @@ class ProfileClient:
             self._client.call("GET", f"/internal/users/{user_id}/runs/{run_id}")
         )
 
+    def evaluation_detail(self, user_id: str, run_id: str, idea_id: str) -> EvaluationDetail:
+        return EvaluationDetail.model_validate(
+            self._client.call(
+                "GET", f"/internal/users/{user_id}/runs/{run_id}/evaluations/{idea_id}"
+            )
+        )
+
+    def telemetry(self, user_id: str, run_id: str, after: int) -> RunTelemetry:
+        return RunTelemetry.model_validate(
+            self._client.call(
+                "GET", f"/internal/users/{user_id}/runs/{run_id}/telemetry", params={"after": after}
+            )
+        )
+
     def run_status(self, user_id: str, run_id: str) -> RunState | None:
         data = self._client.call("GET", f"/internal/users/{user_id}/runs/{run_id}/status")
         return RunStatusView.model_validate(data).status
@@ -247,3 +293,8 @@ class OrchestratorClient:
 
     def ready(self) -> bool:
         return self._client.ready()
+
+    def what_if(self, verdict: Verdict) -> WhatIfResult:
+        return WhatIfResult.model_validate(
+            self._client.call("POST", "/internal/what-if", body=verdict)
+        )

@@ -58,6 +58,10 @@ class TokenService:
 
     def verify(self, token: str) -> str | None:
         """Return the user id for a valid, unexpired token, otherwise None."""
+        identity = self.identity(token)
+        return identity[0] if identity else None
+
+    def identity(self, token: str) -> tuple[str, datetime] | None:
         try:
             claims = jwt.decode(
                 token,
@@ -69,4 +73,7 @@ class TokenService:
         except jwt.PyJWTError:
             return None
         subject = claims.get("sub")
-        return subject if isinstance(subject, str) else None
+        expiry = claims.get("exp")
+        if isinstance(subject, str) and isinstance(expiry, int):
+            return subject, datetime.fromtimestamp(expiry, UTC)
+        return None

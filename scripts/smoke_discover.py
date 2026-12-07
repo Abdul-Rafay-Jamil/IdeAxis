@@ -195,6 +195,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=18400, help="first local service port")
     parser.add_argument("--challenge", action="store_true", help="include M12 and challenge smoke")
+    parser.add_argument(
+        "--validate-approval", action="store_true", help="require evidence approval for Validate"
+    )
+    parser.add_argument(
+        "--serve", action="store_true", help="keep the fixture gateway up for UI development"
+    )
     args = parser.parse_args()
     factories = {
         "VERDICT": "services.verdict.main:create_app",
@@ -251,6 +257,8 @@ def main() -> None:
                 IDEAXIS_CRITIC_KB_URL=urls["KB"],
                 IDEAXIS_ORCHESTRATOR_CRITIC_URL=urls["CRITIC"],
             )
+        if args.validate_approval:
+            env["IDEAXIS_ORCHESTRATOR_APPROVAL_ACTIONS"] = '["evidence_retrieval"]'
         subprocess.run(
             [python, "-m", "alembic", "upgrade", "head"],
             cwd=ROOT,
@@ -280,10 +288,17 @@ def main() -> None:
                     )
                 )
             wait_ready(urls["GATEWAY"])
+            if args.serve:
+                print(f"Fixture gateway ready at {urls['GATEWAY']}", flush=True)
+                for process in processes:
+                    process.wait()
+                return
             run = exercise(urls["GATEWAY"])
             print(f"Discover smoke passed: {len(run.ranked_ideas or [])} ranked fixture verdicts.")
             if args.challenge:
                 exercise_challenge(urls["GATEWAY"])
+        except KeyboardInterrupt:
+            pass
         finally:
             for process in processes:
                 if process.poll() is None:

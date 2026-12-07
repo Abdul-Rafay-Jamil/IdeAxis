@@ -2,6 +2,7 @@
 
 from pydantic import AwareDatetime
 
+from shared.schemas.approvals import BudgetRead
 from shared.schemas.common import (
     CitationId,
     Contract,
@@ -113,3 +114,9 @@ class OperationalMetrics(V1Contract):
 class RunMetrics(V1Contract):
     run: RunSummary
     metrics: OperationalMetrics
+
+
+class RunTelemetry(V1Contract):
+    trace: TracePage
+    usage: Consumption
+    budget: BudgetRead | None

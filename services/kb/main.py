@@ -182,6 +182,7 @@ def create_app(
                     evidence_id=hit.evidence_id,
                     card_id=hit.card_id,
                     quote=hit.quote,
+                    source_title=hit.title,
                     url=hit.url,
                     source=hit.source,
                     retrieved_at=now,

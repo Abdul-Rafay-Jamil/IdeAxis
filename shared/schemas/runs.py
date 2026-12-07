@@ -137,6 +137,7 @@ class TraceRecord(V1Contract):
     model_calls: Count | None = None
     steps: Count | None = None
     fallback_count: Count | None = None
+    blocked_injections: Count | None = None
     attempt: PositiveInt | None = None
     fallback_used: bool | None = None
     error_category: Identifier | None = None

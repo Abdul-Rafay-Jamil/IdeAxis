@@ -9,14 +9,13 @@ Use the original workspace directory as the starting point in each PowerShell te
 Terminal 1
 
 ```powershell
-Set-Location '.venv/batch8-ui'
-..\Scripts\python.exe -m scripts.smoke_discover --serve --port 18640
+.\.venv\Scripts\python.exe -m scripts.smoke_discover --serve --port 18640 --startup-timeout 90
 ```
 
 Terminal 2
 
 ```powershell
-Set-Location '.venv/batch8-ui/services/ui'
+Set-Location services/ui
 npm.cmd ci
 $env:IDEAXIS_UI_GATEWAY = 'http://127.0.0.1:18648'
 npm.cmd run dev -- --port 18730
@@ -39,7 +38,7 @@ The last command requires both servers and Microsoft Edge. Set `IDEAXIS_UI_SCREE
 - History reads ten persisted runs per page and expands ranked Discover results into individual rows. Search and filters apply to the displayed page because the run API accepts only offset and limit. Idea details use `GET /ideas/{id}/versions`. Select up to two rows to carry those exact idea versions into Compare.
 - Compare reads versioned verdicts and their evaluation evidence by run and idea ID. It supports two versions of the same idea, preserves abstentions, and displays missing measurements without substituting a score.
 - Discover sends `max_ideas` (1–4) and an optional exact niche identifier to `POST /discover`. Interest buttons update profile interests, which M3 uses to rank opportunity gaps. Completed results expose the niche IDs returned by analysis.
-- Validate sends `title` and `idea_text` to `POST /validate`. Optional audience, problem, and additional context are appended to the idea text. The backend evaluates its six fixed dimensions. Clarification before submission is optional. The gateway has no API to answer a paused run.
+- Validate sends `title` and `idea_text` to `POST /validate`. Optional audience, problem, and additional context are appended to the idea text. The backend evaluates its six fixed dimensions. Clarification before submission is optional. Material clarification pauses a Validate run before dispatch. Answer its saved question in Live Analysis to resume the same run.
 - Run status is polled through `GET /runs/{id}`. Discover approval uses `POST /runs/{id}/approve`. Validate reads and decides through `/runs/{id}/approval` and `/runs/{id}/approval/{approval_id}`. The run view covers completion, insufficient evidence and failures.
 - To exercise the Validate budget gate in Edge, pass `--validate-approval` alongside `--serve` when starting the native fixture gateway. Set `IDEAXIS_UI_VALIDATE_APPROVAL=1` before running `npm run browser:check`. The test can capture desktop and mobile pages using `IDEAXIS_UI_SCREENSHOTS`.
 - The UI uses M1's same-origin browser session endpoints. M1 sets a Secure, HttpOnly, SameSite=Strict cookie containing the existing signed access token. JavaScript reads session metadata only. Reload restores valid sessions and logout revokes that token in M2. Command-line clients can continue using the bearer API.
@@ -51,7 +50,7 @@ Set `IDEAXIS_AUTH_SMOKE_DATABASE_URL` to an isolated loopback PostgreSQL databas
 
 With that stack running, start Vite with `IDEAXIS_UI_GATEWAY=http://127.0.0.1:18741` and `npm run dev -- --port 18732`, then run `npm run browser:auth` from `services/ui`. Optionally set `IDEAXIS_UI_SCREENSHOTS` for Login and onboarding captures. The integration suite uses `IDEAXIS_TEST_DATABASE_URL` and `IDEAXIS_TEST_REDIS_URL`. Use a separate disposable database because the suite resets its schema.
 
-Serve the built UI and `/api` on the same HTTPS origin in deployment. Apply M2 migration `0007` before starting the new services, retain the signing secret across restarts, configure Redis and restrict forwarded-address trust to the ingress peers. The browser session expires at the configured access-token lifetime. Password recovery and SSO are outside this slice.
+Serve the built UI and `/api` on the same HTTPS origin in deployment. Apply M2 migrations through `0008` before starting the new services, retain the signing secret across restarts, configure Redis and restrict forwarded-address trust to the ingress peers. The browser session expires at the configured access-token lifetime. Password recovery and SSO are outside this slice.
 
 ## Live Analysis and verdict verification
 

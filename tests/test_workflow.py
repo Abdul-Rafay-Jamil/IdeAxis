@@ -228,6 +228,15 @@ def test_clarification_policy_pauses_in_the_waiting_state(harness: Harness) -> N
     record = harness.runs.get(run_id)  # noqa: SLF001
     assert record is not None and record.status == RunState.WAITING_FOR_ANSWER
     assert harness.runs.verdict(run_id) is None  # noqa: SLF001
+    assert record.clarification_question == "Who is the primary user?"
+    answer = "University students who need to schedule study groups."
+    assert not harness.runs.answer_clarification(run_id, "other", answer)
+    assert harness.runs.answer_clarification(run_id, record.user_id, answer)
+    assert harness.runs.answer_clarification(run_id, record.user_id, answer)
+    assert not harness.runs.answer_clarification(run_id, record.user_id, "A contradictory answer")
+    asyncio.run(workflow.execute(run_id))
+    assert harness.runs.verdict(run_id) is not None
+    assert answer not in str(harness.runs.traces(run_id))
 
 
 def test_approval_gate_pauses_before_any_evidence_call(harness: Harness) -> None:

@@ -143,6 +143,8 @@ class RunRepository(Protocol):
     def find_by_key(self, user_id: str, key: str) -> RunRecord | None: ...
     def stale(self, states: list[RunState], older_than: datetime) -> list[RunRecord]: ...
     def transition(self, run_id: str, target: RunState, message: str) -> bool: ...
+    def request_clarification(self, run_id: str, question: str) -> bool: ...
+    def answer_clarification(self, run_id: str, user_id: str, answer: str) -> bool: ...
     def finish_succeeded(
         self,
         run_id: str,
@@ -534,6 +536,51 @@ class SqlRunRepository:
             if not self._cas(session, run_id, target):
                 return False
             self._event(session, run_id, ProgressKind.STATUS, message)
+            return True
+
+    def request_clarification(self, run_id: str, question: str) -> bool:
+        with self._sessions.begin() as session:
+            row = self._lock_run(session, run_id)
+            control = session.get(RunControlRow, run_id)
+            if (
+                row is None
+                or row.workflow != Workflow.VALIDATE
+                or row.clarification_question is not None
+                or control is None
+                or control.approval is not None
+                or UnitsBudget.model_validate(control.reserved) != UnitsBudget()
+                or not self._cas(session, run_id, RunState.WAITING_FOR_ANSWER)
+            ):
+                return False
+            row.clarification_question = question
+            self._event(
+                session, run_id, ProgressKind.STATUS, "Clarification required before evaluation."
+            )
+            return True
+
+    def answer_clarification(self, run_id: str, user_id: str, answer: str) -> bool:
+        with self._sessions.begin() as session:
+            row = self._lock_run(session, run_id, user_id)
+            if row is None or row.workflow != Workflow.VALIDATE or not row.clarification_question:
+                return False
+            if row.clarification_answer is not None:
+                return row.clarification_answer == answer
+            control = session.get(RunControlRow, run_id)
+            if (
+                control is None
+                or control.approval is not None
+                or UnitsBudget.model_validate(control.reserved) != UnitsBudget()
+                or not self._cas(
+                    session, run_id, RunState.QUEUED, source=RunState.WAITING_FOR_ANSWER
+                )
+            ):
+                return False
+            row.clarification_answer = answer
+            # Requeue with a new ledger only from this verified zero-reservation checkpoint.
+            session.delete(control)
+            self._event(
+                session, run_id, ProgressKind.STATUS, "Clarification received. Evaluation queued."
+            )
             return True
 
     def _lock_run(
@@ -987,6 +1034,24 @@ class SqlRunRepository:
                 return False
             message = "Discovery approved and queued." if approve else "Discovery declined."
             self._event(session, run_id, ProgressKind.APPROVAL, message)
+            now = self._clock()
+            self._append_trace(
+                session,
+                TraceRecord(
+                    run_id=run_id,
+                    trace_id=run_id,
+                    step_id=1,
+                    agent="orchestrator",
+                    kind=TraceKind.DECISION,
+                    module=TraceModule.ORCHESTRATOR,
+                    operation="discovery_approved" if approve else "discovery_declined",
+                    outcome=TraceOutcome.SUCCEEDED,
+                    started_at=now,
+                    finished_at=now,
+                    ts=now,
+                    latency_ms=0,
+                ),
+            )
             return True
 
     def finish_discovery(self, run_id: str, result: FinishDiscovery) -> bool:
@@ -1291,6 +1356,8 @@ def _run(row: RunRow) -> RunRecord:
         cost_usd=row.cost_usd,
         error=row.error,
         request_fingerprint=row.request_fingerprint,
+        clarification_question=row.clarification_question,
+        clarification_answer=row.clarification_answer,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )

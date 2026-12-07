@@ -37,6 +37,7 @@ from shared.schemas.api import (
 )
 from shared.schemas.approvals import ApprovalDecision, ApprovalRead, ApprovalView
 from shared.schemas.challenge import ChallengeAccepted, ClaimChallenge
+from shared.schemas.clarification import ClarificationAnswer
 from shared.schemas.common import Identifier
 from shared.schemas.discovery import DiscoverAccepted, DiscoverRequest, DiscoveryApproval
 from shared.schemas.drift import OperatorReports
@@ -208,6 +209,15 @@ def build_router(container: Container) -> APIRouter:
             status=submission.status,
             evidence_mode=submission.evidence_mode,
         )
+
+    @router.post("/runs/{run_id}/clarification", status_code=204)
+    def answer_clarification(
+        run_id: Identifier, body: ClarificationAnswer, user_id: User
+    ) -> Response:
+        limit("validate", user_id, settings.validate_rate_limit_per_minute)
+        profile.answer_clarification(user_id, run_id, body)
+        container.orchestrator.submit(run_id)
+        return Response(status_code=204)
 
     @router.get("/runs", response_model=RunPage)
     def list_runs(

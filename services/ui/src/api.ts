@@ -52,6 +52,7 @@ export interface Run {
   profile_version?: number;
   evidence_mode?: "mock" | "live";
   notice?: string | null;
+  clarification_question?: string | null;
   challenge?: ChallengeResult | null;
   verdict: Verdict | null;
   ranked_ideas: Array<{ idea_id: string; title: string; reason: string; debate_idea_id: string | null; verdict: Verdict }> | null;
@@ -206,6 +207,7 @@ export function client(onExpired: () => void) {
     challenge: (ideaId: string, data: ChallengeInput, key: string) => request<Accepted>(`/ideas/${encodeURIComponent(ideaId)}/challenge`, { method: "POST", data, key }),
     discover: (data: { max_ideas: number; niche?: string }, key: string) => request<Accepted>("/discover", { method: "POST", data, key }),
     validate: (data: ValidateInput, key: string) => request<Accepted>("/validate", { method: "POST", data, key }),
+    answerClarification: (id: string, answer: string) => request<void>(`/runs/${encodeURIComponent(id)}/clarification`, { method: "POST", data: { answer } }),
     approve: (id: string, approve: boolean) => request<Accepted>(`/runs/${encodeURIComponent(id)}/approve`, { method: "POST", data: { approve } }),
     approval: (id: string, signal?: AbortSignal) => request<{ approval: BudgetApproval | null }>(`/runs/${encodeURIComponent(id)}/approval`, { signal }),
     decideApproval: (id: string, approvalId: string, decision: "approve" | "decline") =>

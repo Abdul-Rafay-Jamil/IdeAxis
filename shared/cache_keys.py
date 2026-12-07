@@ -14,6 +14,7 @@ def scoring_cache_key(
     rubrics_version: str,
     evidence_provider: str,
     scorer: str = "mock-scorer@v1",
+    clarification: str | None = None,
 ) -> str:
     """Key for cached evidence and scorer output.
 
@@ -31,5 +32,7 @@ def scoring_cache_key(
         evidence_provider,
         scorer,
     ]
+    if clarification is not None:
+        parts.append(hashlib.sha256(clarification.encode()).hexdigest())
     digest = hashlib.sha256("\x1f".join(parts).encode()).hexdigest()
     return f"ideaxis:{KEY_VERSION}:scoring:{digest}"

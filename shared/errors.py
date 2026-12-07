@@ -54,6 +54,11 @@ class ApprovalNotPending(DomainError):
     code = "approval_not_pending"
 
 
+class ClarificationNotPending(DomainError):
+    status = 409
+    code = "clarification_not_pending"
+
+
 class ProfileRequired(DomainError):
     status = 409
     code = "profile_required"
@@ -75,6 +80,7 @@ ERRORS_BY_CODE: dict[str, type[DomainError]] = {
         ApprovalConflict,
         ProfileRequired,
         ApprovalNotPending,
+        ClarificationNotPending,
         ChallengeConflict,
         ChallengeUnavailable,
         UpstreamUnavailable,

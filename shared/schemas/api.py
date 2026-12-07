@@ -108,6 +108,7 @@ class RunView(RunStatus):
     profile_version: PositiveInt
     evidence_mode: Literal["mock", "live"]
     notice: Text | None = None
+    clarification_question: ShortText | None = None
 
 
 class IdeaSummary(Contract):

@@ -6,8 +6,58 @@ from datetime import UTC, datetime
 import pytest
 
 from services.orchestrator.ports import BudgetExceeded, StepBudget
-from shared.schemas.runs import TraceKind, TraceRecord
+from services.profile.agenticops import aggregate
+from shared.schemas.agenticops import RunSummary
+from shared.schemas.runs import RunState, TraceKind, TraceRecord, Workflow
 from tests.conftest import Harness
+
+
+def test_operational_coverage_counts_only_recorded_events() -> None:
+    now = datetime.now(UTC)
+    run = RunSummary(
+        run_id="observed",
+        idea_id=None,
+        idea_version=None,
+        workflow=Workflow.VALIDATE,
+        status=RunState.SUCCEEDED,
+        created_at=now,
+        updated_at=now,
+        elapsed_ms=100,
+    )
+    other = run.model_copy(update={"run_id": "unmeasured"})
+    scoring = TraceRecord.model_validate(
+        {
+            "run_id": "observed",
+            "trace_id": "observed",
+            "step_id": 1,
+            "agent": "demand_pain",
+            "kind": "llm_call",
+            "module": "m9",
+            "operation": "score_dimensions",
+            "outcome": "succeeded",
+            "started_at": now,
+            "finished_at": now,
+            "ts": now,
+            "latency_ms": 32,
+            "cost_usd": 0,
+            "model_calls": 1,
+            "fallback_count": 0,
+        }
+    )
+    decisions = [
+        scoring.model_copy(update={"operation": operation, "kind": TraceKind.DECISION})
+        for operation in ("approval_approved", "discovery_declined")
+    ]
+    check = scoring.model_copy(
+        update={"operation": "scorer_injection_filter", "blocked_injections": 2}
+    )
+    metrics = aggregate([run, other], [scoring, *decisions, check])
+    assert metrics.agent_latency_ms["demand_pain"].total == 32
+    assert metrics.blocked_injections.total == 2
+    assert metrics.approval_decisions == {"approved": 1, "declined": 1}
+    assert metrics.cost_per_verdict_usd == 0
+    assert metrics.costed_verdicts == 1 and metrics.completed_validate == 2
+    assert aggregate([other], []).blocked_injections.total is None
 
 
 def test_read_paths_require_auth_and_filter_by_owner(harness: Harness) -> None:

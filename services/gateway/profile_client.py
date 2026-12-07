@@ -28,6 +28,7 @@ from shared.schemas.api import (
 )
 from shared.schemas.approvals import ApprovalDecision, ApprovalRead, ApprovalView
 from shared.schemas.challenge import ChallengeAccepted, ChallengeSubmission, ClaimChallenge
+from shared.schemas.clarification import ClarificationAnswer
 from shared.schemas.discovery import (
     DiscoverAccepted,
     DiscoverRequest,
@@ -231,6 +232,9 @@ class ProfileClient:
                 f"/internal/users/{user_id}/runs/{run_id}/traces",
             )
         )
+
+    def answer_clarification(self, owner: str, run_id: str, body: ClarificationAnswer) -> None:
+        self._client.call("POST", f"/internal/users/{owner}/runs/{run_id}/clarification", body=body)
 
     def run_view(self, user_id: str, run_id: str) -> RunView:
         return RunView.model_validate(

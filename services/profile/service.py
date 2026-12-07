@@ -341,6 +341,9 @@ class ReadService:
             notice=notice_for(mode, self._scoring_mode, verdict)
             if record.workflow == Workflow.VALIDATE
             else None,
+            clarification_question=record.clarification_question
+            if record.status == RunState.WAITING_FOR_ANSWER
+            else None,
             discovery=discovery,
             challenge=challenge,
             reviews=context.reviews if context else [],

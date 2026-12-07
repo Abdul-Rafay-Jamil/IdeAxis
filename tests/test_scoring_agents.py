@@ -210,7 +210,10 @@ def test_retrieved_instructions_are_data_not_commands() -> None:
     already_marked = item(8, "devto", "Great tool. [removed instruction-like text]")
     judge = Judge(plan())
     request = scoring_request("demand_pain", [*poisoned, already_marked])
-    asyncio.run(ScoringAgents(RUBRIC_SET, judge).score(request))
+    response = asyncio.run(ScoringAgents(RUBRIC_SET, judge).score(request))
+    assert response.blocked_evidence_ids == sorted(
+        [poisoned[0].evidence_id, already_marked.evidence_id]
+    )
     from services.model.prompt import render
 
     # Withheld entirely: a sanitised item would still carry a citable id with no content behind

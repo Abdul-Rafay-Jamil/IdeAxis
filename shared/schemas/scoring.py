@@ -5,6 +5,7 @@ from typing import Annotated, Literal, Self
 from pydantic import AwareDatetime, Field, model_validator
 
 from shared.schemas.common import (
+    CitationId,
     Contract,
     Count,
     Identifier,
@@ -75,6 +76,7 @@ class ScoringResponse(V1Contract):
     duplicate_product: ShortText | None = None
     # Added in Batch 5A (additive, schema_version stays 1): accounting from real M9 agents.
     usage: ScoringUsage | None = None
+    blocked_evidence_ids: Annotated[list[CitationId], Field(max_length=100)] | None = None
 
     @model_validator(mode="after")
     def check_unique_dimensions(self) -> Self:

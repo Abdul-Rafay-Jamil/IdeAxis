@@ -34,7 +34,7 @@ function api(): Client {
     telemetry: vi.fn().mockRejectedValue(new ApiError(503, "upstream_unavailable")),
     evaluation: vi.fn(), whatIf: vi.fn(), challenge: vi.fn(),
     discover: vi.fn().mockResolvedValue({ run_id: waiting.run_id, status: waiting.status }),
-    validate: vi.fn(),
+    validate: vi.fn(), answerClarification: vi.fn(),
     approve: vi.fn().mockResolvedValue({ run_id: waiting.run_id, status: "queued" }),
     approval: vi.fn(),
     decideApproval: vi.fn(),
@@ -305,12 +305,30 @@ it("distinguishes missing scores from insufficiency and links retained evidence 
   expect(summary.parentElement?.querySelector("a")?.getAttribute("href")).toBe("https://example.test/source");
 });
 
+it("answers a saved clarification on the existing run", async () => {
+  const service = api();
+  vi.mocked(service.run).mockResolvedValue({
+    ...waiting, workflow: "validate", status: "waiting_for_answer",
+    clarification_question: "Who has this problem?",
+  });
+  vi.mocked(service.answerClarification).mockResolvedValue(undefined);
+  render(<RunPanel api={service} runId="run-1" back="#/validate" />);
+  const field = await screen.findByLabelText("Who has this problem?");
+  const answer = "Volunteer tutors in public schools.";
+  fireEvent.change(field, { target: { value: answer } });
+  fireEvent.click(screen.getByRole("button", { name: "Answer and continue" }));
+  await waitFor(() => expect(service.answerClarification).toHaveBeenCalledWith("run-1", answer));
+});
+
 it("shows recorded zero metrics, unknown usage and server-denied operator reports", async () => {
   const service = api();
-  const unknown = { total: null, unmeasured: 1, partial: 0 };
+  const unknown = { total: null, measured: 0, unmeasured: 1, partial: 0 };
   vi.mocked(service.metrics).mockResolvedValue({
     runs: {}, cache_hit_rate: 0, cache_hits: 0, cache_misses: 1, cache_invalid: 0,
     fallbacks: unknown, duration_ms: unknown,
+    blocked_injections: { ...unknown, total: 2, measured: 1, unmeasured: 0 },
+    approval_decisions: { approved: 1, declined: 2 },
+    agent_latency_ms: { demand_pain: { ...unknown, total: 80, measured: 2, unmeasured: 0 } },
     usage: { tokens_in: unknown, tokens_out: unknown, cost_usd: { total: 0, unmeasured: 0, partial: 0 } },
   });
   vi.mocked(service.operatorReports).mockRejectedValue(new ApiError(403, "forbidden"));
@@ -318,6 +336,8 @@ it("shows recorded zero metrics, unknown usage and server-denied operator report
   expect(await screen.findByText("$0.000000")).toBeTruthy();
   expect(screen.getByText("0%")).toBeTruthy();
   expect(screen.getAllByText("Unavailable")).toHaveLength(3);
+  expect(screen.getByText("1 approved ? 2 declined")).toBeTruthy();
+  expect(screen.getByText("40 ms")).toBeTruthy();
   expect(await screen.findByText(/Operator access is required/)).toBeTruthy();
   expect(screen.getByText(/No runs have been recorded/)).toBeTruthy();
 });

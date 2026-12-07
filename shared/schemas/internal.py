@@ -10,6 +10,7 @@ from pydantic import AwareDatetime, Field, StringConstraints
 
 from shared.schemas.api import ValidateRequest
 from shared.schemas.challenge import ClaimChallenge
+from shared.schemas.clarification import AnswerText
 from shared.schemas.common import (
     Contract,
     Identifier,
@@ -38,6 +39,8 @@ class RunRecord(V1Contract):
     workflow: Workflow
     discover_request: DiscoverRequest | None = None
     challenge_request: ClaimChallenge | None = None
+    clarification_answer: AnswerText | None = None
+    clarification_question: str | None = None
     status: RunState
     profile_version: PositiveInt
     profile: StudentProfile

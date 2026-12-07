@@ -15,7 +15,7 @@ LEGAL_TRANSITIONS: dict[RunState, frozenset[RunState]] = {
             RunState.CANCELLED,
         }
     ),
-    RunState.WAITING_FOR_ANSWER: frozenset({RunState.RUNNING, RunState.FAILED, RunState.CANCELLED}),
+    RunState.WAITING_FOR_ANSWER: frozenset({RunState.QUEUED, RunState.FAILED, RunState.CANCELLED}),
     RunState.WAITING_FOR_APPROVAL: frozenset(
         {RunState.RUNNING, RunState.FAILED, RunState.CANCELLED}
     ),

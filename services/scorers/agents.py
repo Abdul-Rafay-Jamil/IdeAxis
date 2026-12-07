@@ -134,7 +134,8 @@ class ScoringAgents:
             raise RequestMismatch("invalid dimensions for this agent")
         if request.rubrics_version != self._rubrics.set_version:
             raise RequestMismatch("rubric set version mismatch")
-        evidence = [item for item in request.evidence if not instruction_like(item.quote)]
+        blocked = {item.evidence_id for item in request.evidence if instruction_like(item.quote)}
+        evidence = [item for item in request.evidence if item.evidence_id not in blocked]
         evidence = evidence[: self._max_evidence]
         features = compute_features(request.idea_text, request.profile, evidence)
         settled = await asyncio.gather(
@@ -164,6 +165,7 @@ class ScoringAgents:
         prompts = {r.prompt_version for r in responses}
         return ScoringResponse(
             agent=request.agent,
+            blocked_evidence_ids=sorted(blocked),
             scores=[o.score for o in outcomes if o.score is not None],
             abstentions=[o.abstention for o in outcomes if o.abstention is not None],
             estimated_build_hours=next((o.hours for o in outcomes if o.hours is not None), None),

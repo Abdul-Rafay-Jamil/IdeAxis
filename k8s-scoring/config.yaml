@@ -5,6 +5,7 @@ metadata:
 data:
   IDEAXIS_SCORERS_LOG_LEVEL: "INFO"
   IDEAXIS_SCORERS_MODEL_URL: "http://model:8000"
+  IDEAXIS_SCORERS_PROMPT_VERSION: "m10-prompt@v2"
   # Per dimension call, including time queued in M10 behind other dimensions.
   IDEAXIS_SCORERS_MODEL_TIMEOUT_SECONDS: "420"
   IDEAXIS_SCORERS_MAX_EVIDENCE: "10"
@@ -18,6 +19,8 @@ data:
   IDEAXIS_MODEL_PROVIDER: "llamacpp"
   # Must name an entry in services/model/models.json whose artifact is on the weights volume.
   IDEAXIS_MODEL_MODEL_ID: "qwen2.5-1.5b-instruct-q4_k_m"
+  IDEAXIS_MODEL_ARTIFACT: "qwen2.5-1.5b-instruct-q4_k_m.gguf"
+  IDEAXIS_MODEL_PROMPT_VERSION: "m10-prompt@v2"
   IDEAXIS_MODEL_RUNTIME_URL: "http://127.0.0.1:8080"
   # The hosted fallback stays off until a provider is approved and its key is in M5 (ADR 007).
   IDEAXIS_MODEL_FALLBACK: "none"

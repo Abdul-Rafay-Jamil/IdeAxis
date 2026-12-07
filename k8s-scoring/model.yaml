@@ -41,13 +41,18 @@ spec:
           image: ideaxis/model:foundation
           imagePullPolicy: IfNotPresent
           command: ["python", "-m", "services.model.verify_weights", "--models-dir", "/models"]
-          args: ["--model-id", "$(IDEAXIS_MODEL_MODEL_ID)"]
+          args: ["--model-id", "$(IDEAXIS_MODEL_MODEL_ID)", "--artifact", "$(IDEAXIS_MODEL_ARTIFACT)"]
           env:
             - name: IDEAXIS_MODEL_MODEL_ID
               valueFrom:
                 configMapKeyRef:
                   name: model-config
                   key: IDEAXIS_MODEL_MODEL_ID
+            - name: IDEAXIS_MODEL_ARTIFACT
+              valueFrom:
+                configMapKeyRef:
+                  name: model-config
+                  key: IDEAXIS_MODEL_ARTIFACT
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -69,9 +74,15 @@ spec:
           # ghcr.io/ggml-org/llama.cpp server-b12973 (multi-arch index digest).
           image: ghcr.io/ggml-org/llama.cpp@sha256:e386dd5d4767f6494e321f8c8091264c38521ba8f13077c701b3e1c9623a5e60
           imagePullPolicy: IfNotPresent
+          env:
+            - name: IDEAXIS_MODEL_ARTIFACT
+              valueFrom:
+                configMapKeyRef:
+                  name: model-config
+                  key: IDEAXIS_MODEL_ARTIFACT
           args:
             - --model
-            - /models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+            - /models/$(IDEAXIS_MODEL_ARTIFACT)
             - --host
             - 127.0.0.1
             - --port

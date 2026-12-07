@@ -69,7 +69,7 @@ The full Compose `app` profile starts PostgreSQL, Redis, the Alembic migration, 
 3. Connect the browser verdict card, critic and what-if version workflow to M11. Train and compare the scorer, then calibrate M11 with human-reviewed examples.
 4. Finish the UI, AgenticOps and evaluation gates, then verify delivery and rollback for the full system.
 
-[Progress](docs/progress.md) · [Decision records](docs/decisions) · [Requirements](docs/academic/traceability.md) · [Handoff](docs/handoff/batch-3a.md)
+[Progress](docs/progress.md) · [Decision records](docs/decisions) · [Requirements](docs/academic/traceability.md) · [Final platform handoff](docs/handoff/final-platform-integration.md)
 
 ## Contributors
 

@@ -1,5 +1,10 @@
 # Progress
 
+### 2026-12-07 - Batch 6B upstream and UI integration
+
+- Synchronized with `f44e48b` and added the same-origin UI to the full Compose and Kubernetes profile and image delivery inventory.
+- Native Discover/Critic passed through migration `0007`. All 140 targeted Python and 19 UI component tests passed. Hosted CI and live ingress remain pending.
+
 ## Batch 8 · History, Compare, Settings and AgenticOps · 2026-12-06
 
 - Added the last four workspace pages with owned, persisted evaluation history, versioned comparison, authenticated profile editing and operational data from the merged AgenticOps APIs.
@@ -41,6 +46,19 @@
 - Added the React workspace, responsive navigation and shared UI components. Dashboard reads owned evaluations. Discover uses saved profile preferences and connects to M1 submission, approval and run status.
 - Added component tests, a native fixture serving mode and a real-browser check. See the [local startup and verification guide](../services/ui/README.md).
 - Hosted UI integration and the remaining frontend pages are pending.
+
+### 2026-12-06 - Batch 6B: Final platform integration
+
+- Added the full Compose, Kubernetes and Jenkins inventory for M7, M8, M12 and shared M13
+  workloads. Added scoped network routes, gateway TLS ingress and HPA, frozen KB build inputs,
+  and deployment-time model filename verification.
+- Offline verification passed with 768 tests, three skips, strict mypy and Ruff. The full
+  overlay passed static validation and all 11 synthetic behavior scenarios passed. Final
+  evaluation correctly blocked missing inputs.
+- The full backend requires a higher-memory host. Image builds and scans, live rollout and
+  rollback, HPA and Calico, private artifact evaluation and final baselines remain pending.
+  See the [final platform handoff](handoff/final-platform-integration.md) for verification
+  commands, resource floors and submission evidence.
 
 ## Batch 1 · Foundation · 2026-11-29
 

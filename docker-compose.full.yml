@@ -1,0 +1,91 @@
+# Combine with docker-compose.yml and the app, kb, scoring, discovery and integration profiles.
+services:
+  postgres:
+    image: ${IDEAXIS_POSTGRES_IMAGE:-pgvector/pgvector:0.8.7-pg17-bookworm@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd}
+  ui:
+    image: ideaxis/ui:${IDEAXIS_IMAGE_TAG:-foundation}
+    profiles: [integration]
+    build:
+      context: .
+      dockerfile: services/ui/Dockerfile
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 96m
+    cpus: 0.25
+    tmpfs: ["/tmp:uid=10001,gid=10001,mode=0700"]
+    ports:
+      - "127.0.0.1:${IDEAXIS_GATEWAY_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/api/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    depends_on:
+      gateway:
+        condition: service_healthy
+  gateway:
+    ports: !reset []
+    environment:
+      IDEAXIS_GATEWAY_PROFILE_URL: http://profile:8000
+    depends_on:
+      orchestrator:
+        condition: service_healthy
+  profile:
+    environment:
+      IDEAXIS_PROFILE_EVIDENCE_MODE: live
+      IDEAXIS_PROFILE_SCORING_MODE: model
+      IDEAXIS_PROFILE_EVALUATION_REPORTS_DIR: /evaluation/reports
+      IDEAXIS_PROFILE_EVALUATION_OPERATOR_IDS: ${IDEAXIS_PROFILE_EVALUATION_OPERATOR_IDS:-}
+    volumes:
+      - type: bind
+        source: ${IDEAXIS_EVALUATION_REPORTS_DIR:-./.evaluation-reports}
+        target: /evaluation/reports
+        read_only: true
+        bind:
+          create_host_path: false
+  orchestrator:
+    environment:
+      IDEAXIS_ORCHESTRATOR_EVIDENCE_PROVIDER: m6
+      IDEAXIS_ORCHESTRATOR_SCOUTS_URL: http://scouts:8000
+      IDEAXIS_ORCHESTRATOR_SCORER_PROVIDER: m9
+      IDEAXIS_ORCHESTRATOR_RUBRICS_VERSION: rubrics@v2
+      IDEAXIS_ORCHESTRATOR_SCORER_TIMEOUT_SECONDS: "900"
+      IDEAXIS_ORCHESTRATOR_STALE_RUNNING_SECONDS: "3600"
+      IDEAXIS_ORCHESTRATOR_DISCOVER_TIMEOUT_SECONDS: "2400"
+      IDEAXIS_ORCHESTRATOR_CHALLENGE_TIMEOUT_SECONDS: "1200"
+      IDEAXIS_ORCHESTRATOR_ANALYST_URL: http://analyst:8000
+      IDEAXIS_ORCHESTRATOR_IDEATION_URL: http://ideation:8000
+      IDEAXIS_ORCHESTRATOR_CRITIC_URL: http://critic:8000
+      IDEAXIS_ORCHESTRATOR_APPROVAL_ACTIONS: '["evidence_retrieval"]'
+    depends_on:
+      analyst:
+        condition: service_healthy
+      ideation:
+        condition: service_healthy
+      critic:
+        condition: service_healthy
+      scorers:
+        condition: service_healthy
+      scouts:
+        condition: service_healthy
+  analyst:
+    environment:
+      IDEAXIS_ANALYST_SNAPSHOT_DIR: ""
+      IDEAXIS_ANALYST_KB_URL: http://kb:8000
+    volumes: !reset []
+    depends_on:
+      kb:
+        condition: service_healthy
+  ideation:
+    environment:
+      IDEAXIS_IDEATION_ROLES: deterministic
+  kb:
+    environment:
+      IDEAXIS_KB_EVALUATION_REPORTS_DIR: /evaluation/reports
+    volumes:
+      - type: bind
+        source: ${IDEAXIS_EVALUATION_REPORTS_DIR:-./.evaluation-reports}
+        target: /evaluation/reports
+        bind:
+          create_host_path: false

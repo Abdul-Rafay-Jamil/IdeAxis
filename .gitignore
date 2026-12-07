@@ -49,6 +49,7 @@ build/
 /eval/results/
 /evidence/local/
 /delivery-results/
+/.evaluation-reports/
 /.jenkins-home/
 *.sqlite
 *.sqlite-journal

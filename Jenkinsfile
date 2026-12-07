@@ -16,7 +16,7 @@ pipeline {
     parameters {
         choice(name: 'MODE', choices: ['verify', 'images', 'nightly', 'development', 'release'],
             description: 'Verify code, scan locally, evaluate fixtures, or deliver current merged main.')
-        choice(name: 'DELIVERY_PROFILE', choices: ['base', 'knowledge', 'scoring'],
+        choice(name: 'DELIVERY_PROFILE', choices: ['base', 'knowledge', 'scoring', 'full'],
             description: 'Choose the exact Kubernetes overlay and image inventory.')
         booleanParam(name: 'SCHEMA_COMPATIBLE', defaultValue: false,
             description: 'Confirm the reviewed migration permits app-only rollback.')

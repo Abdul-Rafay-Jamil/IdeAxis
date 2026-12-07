@@ -32,6 +32,9 @@ spec:
           envFrom:
             - configMapRef:
                 name: tools-config
+            - configMapRef:
+                name: hosted-inference-config
+                optional: true
           env:
             - name: IDEAXIS_TOOLS_INTERNAL_TOKEN
               valueFrom:
@@ -44,6 +47,12 @@ spec:
                 secretKeyRef:
                   name: tools-secrets
                   key: github-token
+                  optional: true
+            - name: IDEAXIS_TOOLS_INFERENCE_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: tools-secrets
+                  key: inference-api-key
                   optional: true
           ports:
             - name: http

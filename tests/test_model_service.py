@@ -408,7 +408,10 @@ def test_weights_are_verified_against_the_manifest(tmp_path: Path) -> None:
     manifest.write_text(json.dumps({"models": {"m": entry}}), encoding="utf-8")
     assert verify(tmp_path, "m", manifest) == "missing " + str(tmp_path / "m.gguf")
     (tmp_path / "m.gguf").write_bytes(payload)
-    assert verify(tmp_path, "m", manifest) is None
+    assert verify(tmp_path, "m", manifest, artifact="m.gguf") is None
+    assert verify(tmp_path, "m", manifest, artifact="other.gguf") == (
+        "runtime artifact does not match the pinned model"
+    )
     (tmp_path / "m.gguf").write_bytes(b"x" * len(payload))
     assert "checksum mismatch" in (verify(tmp_path, "m", manifest) or "")
 

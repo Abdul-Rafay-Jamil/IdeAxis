@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: analyst-config
+data:
+  IDEAXIS_ANALYST_KB_URL: "http://kb:8000"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ideation-config
+data:
+  IDEAXIS_IDEATION_ROLES: "deterministic"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: critic-config
+data:
+  IDEAXIS_CRITIC_KB_URL: "http://kb:8000"

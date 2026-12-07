@@ -1,0 +1,21 @@
+# Substitute the operator's DNS name, certificate Secret and approved class before bootstrap.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: gateway
+spec:
+  ingressClassName: ideaxis
+  tls:
+    - hosts: [ideaxis.example.invalid]
+      secretName: gateway-tls
+  rules:
+    - host: ideaxis.example.invalid
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ui
+                port:
+                  name: http

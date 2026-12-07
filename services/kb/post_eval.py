@@ -26,6 +26,9 @@ class PostIngestionEvaluation:
         stale_days: int,
         database_url: str | None = None,
         min_similarity: float = 0.55,
+        *,
+        runtime_search: str | None = None,
+        internal_token: str | None = None,
     ) -> None:
         self.reports = reports
         self.baselines = baselines
@@ -34,6 +37,8 @@ class PostIngestionEvaluation:
         self.stale_days = stale_days
         self.database_url = database_url
         self.min_similarity = min_similarity
+        self.runtime_search = runtime_search
+        self._internal_token = internal_token
         self._lock = Lock()
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="kb-evaluation")
         self._active = False
@@ -75,10 +80,16 @@ class PostIngestionEvaluation:
                     "--measure-only",
                     "--min-similarity",
                     str(self.min_similarity),
+                    *(["--runtime-search", self.runtime_search] if self.runtime_search else []),
                 ],
                 env={
                     **os.environ,
                     "HF_HUB_OFFLINE": "1",
+                    **(
+                        {"IDEAXIS_KB_INTERNAL_TOKEN": self._internal_token}
+                        if self._internal_token
+                        else {}
+                    ),
                     **({"IDEAXIS_KB_DATABASE_URL": self.database_url} if self.database_url else {}),
                 },
                 timeout=self.timeout,

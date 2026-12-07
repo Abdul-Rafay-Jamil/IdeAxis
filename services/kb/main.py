@@ -51,6 +51,7 @@ class KbSettings(ServiceSettings):
     evaluation_reports_dir: Path | None = None
     evaluation_baselines_dir: Path = Path("/evaluation/baselines")
     evaluation_queries: Path = Path("/app/eval/retrieval/queries.human.yaml")
+    evaluation_search_url: str = "http://127.0.0.1:8000"
     evaluation_timeout_seconds: int = Field(default=120, ge=1, le=300)
     stale_after_days: int = Field(default=30, ge=1, le=3650)
 
@@ -117,6 +118,8 @@ def create_app(
             settings.stale_after_days,
             settings.database_url.get_secret_value(),
             settings.min_similarity,
+            runtime_search=settings.evaluation_search_url,
+            internal_token=settings.internal_token.get_secret_value(),
         )
         if settings.evaluation_reports_dir
         else None

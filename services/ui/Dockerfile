@@ -6,6 +6,10 @@ COPY services/ui/ ./
 RUN npm run lint && npm test && npm run build
 
 FROM nginx:1.30-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+# Apply fixes flagged by the hosted Alpine runtime scan.
+RUN apk add --no-cache \
+    busybox=1.37.0-r32 ssl_client=1.37.0-r32 \
+    libcrypto3=3.5.10-r0 libssl3=3.5.10-r0 libxml2=2.13.9-r5
 COPY services/ui/nginx.conf /etc/nginx/ideaxis.conf
 COPY --from=build /app/dist/ /usr/share/ideaxis/
 USER 10001:10001

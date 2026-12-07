@@ -382,8 +382,18 @@ def verdict_auth(url: str) -> None:
     raise DeliveryError("Verdict did not reject an anonymous internal request with 401.")
 
 
+def ui_smoke(url: str, profile: Profile) -> None:
+    with urlopen(url + "/", timeout=15) as response:
+        if response.status != 200 or response.headers.get_content_type() != "text/html":
+            raise DeliveryError("UI did not serve the application page.")
+    gateway_smoke(url + "/api", profile)
+
+
 def smoke(profile: Profile = BASE) -> None:
-    port_check("gateway", lambda url: gateway_smoke(url, profile))
+    if profile.name == "full":
+        port_check("ui", lambda url: ui_smoke(url, profile))
+    else:
+        port_check("gateway", lambda url: gateway_smoke(url, profile))
     port_check("verdict", verdict_auth)
 
 

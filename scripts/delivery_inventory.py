@@ -7,7 +7,14 @@ ProfileName = Literal["base", "knowledge", "scoring", "full"]
 BASE_SERVICES = ("profile", "verdict", "orchestrator", "gateway")
 KNOWLEDGE_SERVICES = ("profile", "verdict", "tools", "kb", "scouts", "orchestrator", "gateway")
 SCORING_SERVICES = (*KNOWLEDGE_SERVICES[:-2], "model", "scorers", *KNOWLEDGE_SERVICES[-2:])
-FULL_SERVICES = (*SCORING_SERVICES[:-2], "analyst", "ideation", "critic", *SCORING_SERVICES[-2:])
+FULL_SERVICES = (
+    *SCORING_SERVICES[:-2],
+    "analyst",
+    "ideation",
+    "critic",
+    *SCORING_SERVICES[-2:],
+    "ui",
+)
 SCOUT_CRONS = ("scout-hackernews", "scout-github", "scout-devto")
 LLAMA_REPOSITORY = "ghcr.io/ggml-org/llama.cpp"
 LLAMA_INDEX = (

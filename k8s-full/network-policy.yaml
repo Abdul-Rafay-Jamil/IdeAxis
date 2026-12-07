@@ -136,11 +136,11 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: gateway-ingress-from-controller
+  name: ui-ingress-from-controller
 spec:
   podSelector:
     matchLabels:
-      app: gateway
+      app: ui
   policyTypes: [Ingress]
   ingress:
     - from:
@@ -150,6 +150,42 @@ spec:
           podSelector:
             matchLabels:
               app.kubernetes.io/name: ideaxis-ingress
+      ports:
+        - protocol: TCP
+          port: 8000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ui-egress-to-gateway
+spec:
+  podSelector:
+    matchLabels:
+      app: ui
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: gateway
+      ports:
+        - protocol: TCP
+          port: 8000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: gateway-ingress-from-ui
+spec:
+  podSelector:
+    matchLabels:
+      app: gateway
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: ui
       ports:
         - protocol: TCP
           port: 8000

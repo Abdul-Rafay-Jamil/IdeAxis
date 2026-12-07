@@ -197,6 +197,7 @@ def check_internal(specs: dict[str, Any], profile: Profile) -> None:
                 ("analyst", "kb", 8000),
                 ("critic", "kb", 8000),
                 ("agenticops-job", "postgres", 5432),
+                ("ui", "gateway", 8000),
             }
         )
     apps = {app for source, dest, _ in routes for app in (source, dest)}
@@ -225,7 +226,7 @@ def check_internal(specs: dict[str, Any], profile: Profile) -> None:
                             if (
                                 profile.name != "full"
                                 or peer != _INGRESS_CONTROLLER
-                                or spec["podSelector"] != {"matchLabels": {"app": "gateway"}}
+                                or spec["podSelector"] != {"matchLabels": {"app": "ui"}}
                                 or rule.get("ports") != [{"protocol": "TCP", "port": 8000}]
                             ):
                                 raise DeliveryError("Unexpected cross-namespace ingress.")
@@ -252,7 +253,7 @@ def check_internal(specs: dict[str, Any], profile: Profile) -> None:
     inbound = edges("ingress", "from")
     outbound = edges("egress", "to")
     if ingress_controller_routes != int(profile.name == "full"):
-        raise DeliveryError("Expected exactly one scoped gateway ingress rule in the full profile.")
+        raise DeliveryError("Expected exactly one scoped UI ingress rule in the full profile.")
     if outbound != routes or inbound != routes:
         missing = sorted(routes - (inbound & outbound))
         extra = sorted((inbound | outbound) - routes)

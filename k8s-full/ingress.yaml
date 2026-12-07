@@ -16,6 +16,6 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: gateway
+                name: ui
                 port:
                   name: http

@@ -194,6 +194,9 @@ def exercise_challenge(gateway_url: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=18400, help="first local service port")
+    parser.add_argument(
+        "--startup-timeout", type=float, default=30, help="gateway readiness seconds"
+    )
     parser.add_argument("--challenge", action="store_true", help="include M12 and challenge smoke")
     parser.add_argument(
         "--validate-approval", action="store_true", help="require evidence approval for Validate"
@@ -287,7 +290,7 @@ def main() -> None:
                         env=env,
                     )
                 )
-            wait_ready(urls["GATEWAY"])
+            wait_ready(urls["GATEWAY"], timeout=args.startup_timeout)
             if args.serve:
                 print(f"Fixture gateway ready at {urls['GATEWAY']}", flush=True)
                 for process in processes:

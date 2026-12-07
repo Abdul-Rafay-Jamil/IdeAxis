@@ -340,7 +340,7 @@ def test_full_profile_pins_replay_cleanup_and_scopes_network_and_capacity() -> N
     policies = [doc for doc in docs if doc["kind"] == "NetworkPolicy"]
     delivery_preflight.check_egress(policies, FULL)
     controller = next(
-        doc for doc in policies if doc["metadata"]["name"] == "gateway-ingress-from-controller"
+        doc for doc in policies if doc["metadata"]["name"] == "ui-ingress-from-controller"
     )
     del controller["spec"]["ingress"][0]["from"][0]["podSelector"]
     with pytest.raises(DeliveryError, match="cross-namespace ingress"):
@@ -358,6 +358,34 @@ def test_full_profile_pins_replay_cleanup_and_scopes_network_and_capacity() -> N
         [doc for doc in docs if doc["kind"] != "HorizontalPodAutoscaler"], FULL, node
     )
     assert capped["required_memory_mib"] == without_hpa["required_memory_mib"] + 384
+
+
+def test_full_smoke_routes_via_ui_and_keeps_verdict_internal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = []
+    monkeypatch.setattr(
+        deploy_release, "port_check", lambda service, action: action(f"http://{service}")
+    )
+
+    from io import BytesIO
+    from urllib.response import addinfourl
+
+    def home(url: str, *, timeout: int) -> addinfourl:
+        assert url == "http://ui/" and timeout == 15
+        from email.message import Message
+
+        headers = Message()
+        headers["Content-Type"] = "text/html"
+        return addinfourl(BytesIO(b"<html></html>"), headers, url, 200)
+
+    monkeypatch.setattr(deploy_release, "urlopen", home)
+    monkeypatch.setattr(
+        deploy_release, "gateway_smoke", lambda url, profile: calls.append((url, profile))
+    )
+    monkeypatch.setattr(deploy_release, "verdict_auth", lambda url: calls.append(url))
+    deploy_release.smoke(FULL)
+    assert calls == [("http://ui/api", FULL), "http://verdict"]
 
 
 def test_scoring_render_pins_init_sidecar_and_scheduled_images() -> None:

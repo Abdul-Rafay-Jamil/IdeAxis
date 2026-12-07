@@ -1,7 +1,7 @@
-﻿# Batch 6B final platform integration
+# Batch 6B final platform integration
 
-Scope is the backend and delivery configuration on `feat/final-platform-integration`, based on
-`161f5d28`. Frontend packaging, the trained model, and approval to publish or deploy are separate.
+Scope is application deployment and delivery on `feat/final-platform-integration`, based on
+`161f5d28`, synchronized with `origin/main` at `f44e48b`. Qwen3-1.7B LoRA training is complete. Artifact conversion, import and live serving remain separate.
 
 ## Workload inventory
 
@@ -10,14 +10,17 @@ Scope is the backend and delivery configuration on `feat/final-platform-integrat
 | Base | gateway (M1), profile (M2), orchestrator (M3), verdict (M11) | Fixture Validate with PostgreSQL and Redis. |
 | Knowledge | tools (M5), kb (M6/M6i), scouts (M4) | Citing live retrieval with mock scores. PostgreSQL/pgvector holds vectors and cards. |
 | Scoring | scorers (M9), model (M10) | Real scoring with one local llama.cpp sidecar and a verified private GGUF. |
-| Full | analyst (M7), ideation (M8), critic (M12) | M3 calls M7/M8 during Discover and M12 for objections and claim review. M7 and M12 use the authenticated M6 API. M8 uses deterministic debating roles. |
+| Full | analyst (M7), ideation (M8), critic (M12), ui (M1 browser app) | M3 calls M7/M8 during Discover and M12 for objections and claim review. M7 and M12 use the authenticated M6 API. M8 uses deterministic debating roles. |
 | AgenticOps | Existing profile and kb images | M13 stays in M2/M3/M6. The full profile and the standalone knowledge-based AgenticOps overlay share report mounts, job access and replay retention. |
 
-Each application container uses the shared internal credential and an unprivileged runtime.
+Backend services use the shared internal credential. The static UI runs unprivileged without that credential.
 Kubernetes starts from default-deny. Agent routes allow only M3 to M7/M8/M12 and M7/M12 to M6.
-M5 owns public HTTPS egress. The ingress policy admits only the labelled controller pods in
-`ideaxis-ingress` to M1. Compose provides local development wiring and only publishes M1 on
-loopback. Kubernetes supplies the enforced M5-only egress boundary.
+M5 owns public HTTPS egress. The full-profile ingress admits the labelled controller pods in
+`ideaxis-ingress` to the UI. The UI serves the SPA and proxies `/api/` to the internal M1
+gateway on the same origin, preserving browser cookies and SSE streaming. Full Compose
+publishes only the UI on loopback. Kubernetes supplies the enforced M5-only egress boundary.
+Gateway auth throttling still uses the proxy peer address, so browser clients can share a
+bucket. Per-client forwarding requires a separately trusted ingress configuration.
 
 ## Resource assessment
 
@@ -31,7 +34,7 @@ during updates, and schedule measurement Jobs separately from rollouts.
 | Base fixtures | 2,496 MiB | 800m |
 | Knowledge | 4,160 MiB | 1,250m |
 | Real scoring | 6,848 MiB | 2,350m |
-| Full backend | 7,808 MiB | 2,600m |
+| Full application | 7,904 MiB | 2,625m |
 
 The laptop reported 8,050 MiB physical and approximately 703 MiB available before tests.
 Prior Batch 4A evidence measured Docker startup pressure with about 3.75 GiB assigned to
@@ -49,7 +52,7 @@ available RAM before running it.
 
 ```powershell
 .\.venv\Scripts\python -m pytest -q
-.\.venv\Scripts\python -m scripts.smoke_discover --challenge
+.\.venv\Scripts\python -m scripts.smoke_discover --challenge --startup-timeout 90
 .\.venv\Scripts\python -m scripts.evaluate_agenticops behavior --output delivery-results/agenticops-behavior.json
 docker compose --env-file .env.example --profile app config --quiet
 kubectl kustomize k8s-full
@@ -66,7 +69,7 @@ docker compose --profile app up -d --wait --wait-timeout 180
 docker compose --profile app down
 ```
 
-## Batch verification
+## Original Batch 6B verification
 
 - Full pytest rerun: 768 passed, three skipped, two Pydantic warnings in 268.18 seconds.
   The skips were pgvector, PostgreSQL/Redis and the private analyst snapshot.
@@ -83,7 +86,20 @@ docker compose --profile app down
 - The standalone ten-process smoke, local image builds and scans, and live cluster
   verification remain pending due to available host memory.
 
-## Complete backend on an authorized host
+## Integration verification on the updated base
+
+- Targeted delivery, scoring deployment, migrations, API, Discover/Critic and component tests passed: 140 passed, six Pydantic warnings, 172.84 seconds.
+- Native Discover and Critic smoke passed with a 90-second startup allowance after the
+  default 30-second readiness check expired. SQLite upgraded through `0007`. Discover
+  returned three ranked fixture verdicts. Critic verified review, revised history, duplicate
+  rejection and traces.
+- UI lint, all 19 component tests, type checking and the production bundle passed. Ruff,
+  strict mypy and Actionlint passed. Compose validation confirmed the UI-only loopback port.
+  Strict Kustomize and delivery validation passed for 118 full-profile resources.
+- The hosted workflow is configured to build and scan the pinned non-root UI image. Hosted CI, ingress, Secure-cookie
+  and deployed SSE checks remain pending. Use the configured HTTPS ingress for browser testing.
+
+## Complete application on an authorized host
 
 For full Compose development supply both database URLs and the shared credentials through the
 ignored environment file. Use a fresh pgvector volume or follow the backup/conversion runbook
@@ -98,7 +114,7 @@ $profiles = @('--profile','app','--profile','kb','--profile','scoring','--profil
 docker compose @files @profiles config --quiet
 docker compose --parallel 1 @files @profiles build
 docker compose @files @profiles up -d --wait --wait-timeout 600
-.\.venv\Scripts\python -m scripts.smoke_validate --gateway http://127.0.0.1:8000 --delivery-profile full
+.\.venv\Scripts\python -m scripts.smoke_validate --gateway http://127.0.0.1:8000/api --delivery-profile full
 ```
 
 Supply an approved `IDEAXIS_DELIVERY_SMOKE_IDEA` with known cited KB coverage before a real
@@ -132,7 +148,7 @@ $rendered = Get-Content -Raw delivery-results/rendered.json | ConvertFrom-Json -
 
 On first activation, apply the infrastructure resources from the full overlay, using the
 Batch 4B runbook for the PostgreSQL conversion and scoped RBAC. Apply the rendered snapshot
-check, M2 migration through `0004`, independent M6 migration, snapshot restore and weights
+check, M2 migration through `0007`, independent M6 migration, snapshot restore and weights
 verification in that order. Install the digest-rendered Deployments and the four suspended CronJobs after the prerequisite
 Jobs complete. On a clean bootstrap with the approved private artifacts:
 
@@ -151,7 +167,7 @@ foreach ($key in @($snapshotCheck[0], 'migrate', 'kb-migrate', 'snapshot-restore
 
 
 ```powershell
-$apps = @('profile','verdict','tools','kb','scouts','model','scorers','analyst','ideation','critic','orchestrator','gateway')
+$apps = @('profile','verdict','tools','kb','scouts','model','scorers','analyst','ideation','critic','orchestrator','gateway','ui')
 foreach ($name in $apps) {
     $rendered[$name] | ConvertTo-Json -Depth 100 | kubectl --context=ideaxis -n ideaxis apply -f -
     if ($LASTEXITCODE) { throw "Apply failed for $name" }
@@ -162,11 +178,12 @@ foreach ($name in @('scout-hackernews','scout-github','scout-devto','replay-rete
     $rendered[$name] | ConvertTo-Json -Depth 100 | kubectl --context=ideaxis -n ideaxis apply -f -
     if ($LASTEXITCODE) { throw "Apply failed for $name" }
 }
-kubectl --context=ideaxis -n ideaxis port-forward svc/gateway 18000:8000
+kubectl --context=ideaxis -n ideaxis port-forward svc/ui 18000:8000
 ```
 
-In another terminal run `python -m scripts.smoke_validate --gateway http://127.0.0.1:18000 --delivery-profile full`
-then exercise Discover, approval, challenges, and operator report access with approved users.
+In another terminal run `python -m scripts.smoke_validate --gateway http://127.0.0.1:18000/api --delivery-profile full`
+then use the configured HTTPS hostname to verify browser sign-in, session revocation, Discover,
+approval, challenges, and operator report access with approved users.
 Confirm M7/M12 can reach KB and cannot reach the public internet. Verify HPA metrics, readiness,
 actual CPU and memory, report volume access, and the scout and retention job outputs. Enable
 verified schedules only after approval. Run the standalone retrieval measurement Job on

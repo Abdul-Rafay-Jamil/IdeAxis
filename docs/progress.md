@@ -1,5 +1,10 @@
 # Progress
 
+### 2026-12-07 - Batch 6B upstream and UI integration
+
+- Synchronized with `f44e48b` and added the same-origin UI to the full Compose and Kubernetes profile and image delivery inventory.
+- Native Discover/Critic passed through migration `0007`. All 140 targeted Python and 19 UI component tests passed. Hosted CI and live ingress remain pending.
+
 ## Batch 8 · History, Compare, Settings and AgenticOps · 2026-12-06
 
 - Added the last four workspace pages with owned, persisted evaluation history, versioned comparison, authenticated profile editing and operational data from the merged AgenticOps APIs.

@@ -2,7 +2,30 @@
 services:
   postgres:
     image: ${IDEAXIS_POSTGRES_IMAGE:-pgvector/pgvector:0.8.7-pg17-bookworm@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd}
+  ui:
+    image: ideaxis/ui:${IDEAXIS_IMAGE_TAG:-foundation}
+    profiles: [integration]
+    build:
+      context: .
+      dockerfile: services/ui/Dockerfile
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 96m
+    cpus: 0.25
+    tmpfs: ["/tmp:uid=10001,gid=10001,mode=0700"]
+    ports:
+      - "127.0.0.1:${IDEAXIS_GATEWAY_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/api/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    depends_on:
+      gateway:
+        condition: service_healthy
   gateway:
+    ports: !reset []
     environment:
       IDEAXIS_GATEWAY_PROFILE_URL: http://profile:8000
     depends_on:

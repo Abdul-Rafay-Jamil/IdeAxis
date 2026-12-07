@@ -4,6 +4,7 @@ namespace: ideaxis
 resources:
   - ../k8s-scoring
   - agents.yaml
+  - ui.yaml
   - config.yaml
   - network-policy.yaml
   - gateway-hpa.yaml

@@ -88,7 +88,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [gateway, profile, orchestrator, verdict, tools, scouts, kb, scorers, model, analyst, ideation, critic]
+        service: [gateway, profile, orchestrator, verdict, tools, scouts, kb, scorers, model, analyst, ideation, critic, ui]
     env:
       IMAGE: ideaxis/${{ matrix.service }}:${{ github.sha }}
     steps:
@@ -100,7 +100,17 @@ jobs:
         env:
           SERVICE: ${{ matrix.service }}
         run: |
-          docker run --rm --network none "$IMAGE" python -c "import services.${SERVICE}.main"
+          if [ "$SERVICE" = ui ]; then
+            docker run --rm --network none --add-host gateway:127.0.0.1 --read-only \
+              --tmpfs /tmp:uid=10001,gid=10001,mode=0700 --cap-drop ALL \
+              --entrypoint sh "$IMAGE" -ec '
+                nginx -t -c /etc/nginx/ideaxis.conf
+                nginx -c /etc/nginx/ideaxis.conf
+                wget -q -O /dev/null http://127.0.0.1:8000/
+              '
+          else
+            docker run --rm --network none "$IMAGE" python -c "import services.${SERVICE}.main"
+          fi
           if [ "$SERVICE" = kb ]; then
             # The pinned model must load from the image alone: no runtime download is possible.
             docker run --rm --network none "$IMAGE" python -c "

@@ -37,7 +37,7 @@ metadata:
 rules:
   - apiGroups: ["apps"]
     resources: ["deployments"]
-    resourceNames: ["gateway", "orchestrator", "profile", "verdict", "tools", "scouts", "kb", "scorers", "model", "analyst", "ideation", "critic"]
+    resourceNames: ["gateway", "orchestrator", "profile", "verdict", "tools", "scouts", "kb", "scorers", "model", "analyst", "ideation", "critic", "ui"]
     verbs: ["get", "list", "watch", "patch"]
   - apiGroups: ["apps"]
     resources: ["deployments"]
@@ -75,7 +75,7 @@ rules:
     verbs: ["create", "get"]
   - apiGroups: [""]
     resources: ["services"]
-    resourceNames: ["gateway", "verdict"]
+    resourceNames: ["gateway", "verdict", "ui"]
     verbs: ["get"]
   - apiGroups: [""]
     resources: ["pods"]

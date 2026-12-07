@@ -5,11 +5,13 @@ import hashlib
 import json
 import os
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from time import monotonic, sleep
 from urllib.parse import urlsplit
 
 import httpx2
+from pydantic import ConfigDict
 
 from scripts.golden_set import GoldenCase, GoldenCases
 from services.profile.db import create_db_engine, create_session_factory
@@ -18,11 +20,50 @@ from services.verdict.challenges import apply_challenge
 from services.verdict.rules import VerdictSettings
 from shared.report_files import read_json
 from shared.schemas.api import ProfileInput
+from shared.schemas.common import Contract, VersionTag
 from shared.schemas.ideas import StudentProfile
-from shared.schemas.runs import RunState, Workflow
+from shared.schemas.runs import RunState, TraceRecord, Workflow
 from shared.schemas.verdict import VerdictRequest
 from shared.schemas.verdict_analysis import ChallengeRequest
 from shared.scoring_kind import scoring_kind
+
+
+class CaptureCohort(Contract):
+    model_config = ConfigDict(frozen=True)
+
+    model: VersionTag
+    prompt: VersionTag
+    rubric: VersionTag
+    workflow: VersionTag
+
+
+def observed_cohort(
+    request: VerdictRequest, traces: Sequence[TraceRecord], kind: str
+) -> CaptureCohort:
+    tags = {score.model for score in request.scores}
+    prompts = set()
+    configurations = set()
+    for trace in traces:
+        if trace.operation == "score_dimensions":
+            tags.update(trace.models or ())
+            if trace.model_calls:
+                prompts.add(trace.prompt_version)
+        if trace.operation == "validate_started":
+            configurations.add(trace.config_version)
+    if len(tags) != 1 or any(scoring_kind(tag) != kind for tag in tags):
+        raise ValueError("the run lacks a single verified scorer kind and model revision")
+    if len(prompts) != 1 or None in prompts:
+        raise ValueError("the run lacks a single observed scoring prompt version")
+    if len(configurations) != 1 or None in configurations:
+        raise ValueError("the run lacks a single observed workflow configuration")
+    return CaptureCohort.model_validate(
+        {
+            "model": next(iter(tags)),
+            "prompt": next(iter(prompts)),
+            "rubric": request.rubrics_version,
+            "workflow": next(iter(configurations)),
+        }
+    )
 
 
 def capture(
@@ -32,7 +73,7 @@ def capture(
     kind: str,
     runs: SqlRunRepository,
     ideas: SqlIdeaRepository,
-) -> tuple[VerdictRequest, str]:
+) -> tuple[VerdictRequest, CaptureCohort]:
     record = runs.get(run_id, owner)
     if (
         record is None
@@ -61,19 +102,14 @@ def capture(
         record.idea_version,
     ) or request.profile != record.profile:
         raise ValueError("stored M11 input identity does not match its run")
-    tags = {score.model for score in request.scores}
-    for trace in runs.traces(run_id):
-        if trace.operation == "score_dimensions":
-            tags.update(trace.models or ())
-    if len(tags) != 1 or any(scoring_kind(tag) != kind for tag in tags):
-        raise ValueError("the run lacks a single verified scorer kind and model revision")
+    cohort = observed_cohort(request, runs.traces(run_id), kind)
     if context.accepted:
         applied = apply_challenge(
             ChallengeRequest(baseline=request, accepted_objections=context.accepted),
             VerdictSettings(),
         )
         request = request.model_copy(update={"scores": applied.adjusted.scores})
-    return request, next(iter(tags))
+    return request, cohort
 
 
 def private_path(output: Path) -> Path:
@@ -162,23 +198,29 @@ def export(cases: GoldenCases, mapping: dict[str, str], owner: str, kind: str, o
         raise ValueError("supply unique run IDs for known cases in the frozen set")
     engine = create_db_engine(os.environ["IDEAXIS_PROFILE_DATABASE_URL"])
     lines = []
-    models = set()
+    cohorts: set[CaptureCohort] = set()
     try:
         sessions = create_session_factory(engine)
         runs, ideas = SqlRunRepository(sessions), SqlIdeaRepository(sessions)
         for case_id, run_id in sorted(mapping.items()):
             try:
-                request, model = capture(known[case_id], run_id, owner, kind, runs, ideas)
+                request, cohort = capture(known[case_id], run_id, owner, kind, runs, ideas)
             except ValueError as error:
                 print(f"{case_id}: {error}.", file=sys.stderr)
                 continue
-            models.add(model)
+            cohorts.add(cohort)
             lines.append(
-                json.dumps({"case_id": case_id, "request": request.model_dump(mode="json")})
+                json.dumps(
+                    {
+                        "case_id": case_id,
+                        "request": request.model_dump(mode="json"),
+                        "cohort": cohort.model_dump(mode="json"),
+                    }
+                )
             )
     finally:
         engine.dispose()
-    if not lines or len(models) != 1:
+    if not lines or len(cohorts) != 1:
         raise ValueError("no single consistent scorer cohort was captured")
     descriptor = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(descriptor, "w", encoding="utf-8") as stream:

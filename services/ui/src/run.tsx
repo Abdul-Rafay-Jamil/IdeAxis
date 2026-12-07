@@ -18,6 +18,7 @@ export function RunPanel({ api, runId, back }: { api: Client; runId: string; bac
   const [actionError, setActionError] = useState("");
   const [reload, setReload] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [answer, setAnswer] = useState("");
   const [approval, setApproval] = useState<BudgetApproval | null>();
   const deciding = useRef(false);
   const budgetPause = run?.status === "waiting_for_approval" && run.workflow !== "discover";
@@ -69,6 +70,19 @@ export function RunPanel({ api, runId, back }: { api: Client; runId: string; bac
     catch (cause) { setActionError(errorMessage(cause)); }
     finally { deciding.current = false; setBusy(false); }
   }
+  async function clarify() {
+    if (deciding.current || answer.trim().length < 10) return;
+    deciding.current = true;
+    setBusy(true);
+    setActionError("");
+    try {
+      await api.answerClarification(runId, answer.trim());
+      setAnswer("");
+      setReload((version) => version + 1);
+    } catch (cause) { setActionError(errorMessage(cause)); }
+    finally { deciding.current = false; setBusy(false); }
+  }
+
   const result = `${back}/run/${runId}/result`;
 
   return <div className="evaluation-page analysis-page">
@@ -105,10 +119,14 @@ export function RunPanel({ api, runId, back }: { api: Client; runId: string; bac
             <button className="button secondary" disabled={busy} onClick={() => void approve(false)}>Decline</button>
           </div>
         </> : actionError ? null : approval === undefined ? <Busy>Loading approval…</Busy> : <p>No pending approval is available. Refresh to check for changes.</p>)}
-        {run.status === "waiting_for_answer" && <div>
-          <p>This run is waiting for clarification. The gateway has no answer endpoint for this run.</p>
-          {run.workflow === "validate" && <a className="action-link" href="#/validate">Start a new evaluation with more context</a>}
-        </div>}
+        {run.status === "waiting_for_answer" && (run.clarification_question
+          ? <form onSubmit={(event) => { event.preventDefault(); void clarify(); }}>
+              <label htmlFor="clarification-answer">{run.clarification_question}</label>
+              <textarea id="clarification-answer" value={answer} minLength={10} maxLength={512}
+                required disabled={busy} onChange={(event) => setAnswer(event.target.value)} />
+              <button className="button primary" disabled={busy || answer.trim().length < 10}>Answer and continue</button>
+            </form>
+          : <p>Clarification is unavailable for this run. Start a new evaluation with more context.</p>)}
         {run.status === "failed" && <Alert>{run.error ? new ApiError(503, run.error).message : "The evaluation could not finish."}</Alert>}
         {run.status === "cancelled" && <p>The evaluation was cancelled.</p>}
         {run.status === "succeeded" && <>

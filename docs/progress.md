@@ -1,5 +1,11 @@
 # Progress
 
+### 2026-12-07 - Batch 7 functional completion
+
+- Validate now saves and resumes a material clarification before dispatch. M2 migration `0008` preserves the answer, and the existing Live Analysis view submits it as the owner.
+- AgenticOps shows measured guardrail exclusions, approval decisions, agent latency and scorer cost coverage. Approved operators can read published development summaries and drift reports.
+- Golden inputs were unavailable in both folds. The historical retrieval reference, 11 passing synthetic scenarios and unavailable final evaluation are recorded in [the handoff](handoff/batch-7-functional.md).
+
 ### 2026-12-07 - Batch 6B upstream and UI integration
 
 - Synchronized with `f44e48b` and added the same-origin UI to the full Compose and Kubernetes profile and image delivery inventory.

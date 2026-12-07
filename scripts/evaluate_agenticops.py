@@ -20,8 +20,10 @@ from shared.schemas.drift import (
     EvaluationSummary,
     Metric,
     Observations,
+    RetrievalReference,
     SuiteSummary,
     Threshold,
+    VerdictReference,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -66,12 +68,51 @@ def verify_replays(files: list[Path]) -> SuiteSummary:
     )
 
 
+def verdict_reference(path: Path) -> VerdictReference:
+    data = json.loads(read_json(path))
+    if (
+        data["schema_version"] != 1
+        or data["kind"] != "verdict_calibration"
+        or data["dataset_id"] != "golden-v1"
+        or data["mode"] != "development"
+    ):
+        raise ValueError("incompatible verdict calibration")
+    state = data["state"]
+    tuning, holdout = (data["coverage"][name] for name in ("tuning", "holdout"))
+    if state == "measured" and (tuning != 12 or holdout != 12):
+        raise ValueError("measured calibration requires complete coverage")
+    metrics = data["splits"]["holdout"] if state == "measured" else None
+    return VerdictReference(
+        state=state,
+        tuning_inputs=tuning,
+        holdout_inputs=holdout,
+        baseline_holdout_accuracy=metrics["before"]["accuracy"] if metrics else None,
+        selected_holdout_accuracy=metrics["after"]["accuracy"] if metrics else None,
+    )
+
+
+def retrieval_reference(path: Path) -> RetrievalReference:
+    data = json.loads(read_json(path))
+    if data["baseline_kind"] != "development_regression_baseline":
+        raise ValueError("expected a development retrieval reference")
+    return RetrievalReference(
+        query_fingerprint=data["query_fingerprint"],
+        recall_at_5=data["recall@5"],
+        mrr=data["mrr"],
+        ndcg_at_5=data["ndcg@5"],
+    )
+
+
 def evaluate_all(
     output: Path,
     replays: list[Path],
     drift_paths: list[Path],
     final: bool,
     retrieval_options: list[str] | None,
+    *,
+    verdict: VerdictReference | None = None,
+    retrieval_baseline: RetrievalReference | None = None,
+    publication_dir: Path | None = None,
 ) -> int:
     behavior_path = output.parent / "agenticops-behavior.json"
     behavior_path.unlink(missing_ok=True)
@@ -87,6 +128,7 @@ def evaluate_all(
     drift_paths = list(drift_paths)
     retrieval = SuiteSummary(state="unavailable")
     failures: list[int] = [behavior_code]
+    retrieval_report: DriftReport | None = None
     if retrieval_options is not None:
         retrieval_dir = output.parent / "kb"
         for name in ("retrieval", "corpus"):
@@ -132,18 +174,31 @@ def evaluate_all(
         state = "unavailable" if state == "passed" else state
     elif state == "passed" and any(suite.state == "unavailable" for suite in suites):
         state = "unavailable"
-    publish(
-        output,
-        EvaluationSummary(
-            measured_at=datetime.now(UTC),
-            mode="final" if final else "development",
-            state=state,
-            behavior=behavior,
-            retrieval=retrieval,
-            replay=replay_result,
-            drift=drift,
-        ),
+    summary = EvaluationSummary(
+        measured_at=datetime.now(UTC),
+        mode="final" if final else "development",
+        state=state,
+        behavior=behavior,
+        retrieval=retrieval,
+        replay=replay_result,
+        drift=drift,
+        verdict_reference=verdict,
+        retrieval_reference=retrieval_baseline,
     )
+    publish(output, summary)
+    if publication_dir is not None:
+        reports = drift_reports if retrieval_report is None else [*drift_reports, retrieval_report]
+        latest: dict[str, DriftReport] = {}
+        for report in sorted(reports, key=lambda item: item.measured_at):
+            latest[report.identity.cohort.value] = report
+        for name, report in latest.items():
+            path = publication_dir / f"{name}.json"
+            if path.is_file():
+                previous = DriftReport.model_validate_json(read_json(path))
+                if previous.measured_at >= report.measured_at:
+                    continue
+            publish(path, report)
+        publish(publication_dir / "evaluation.json", summary)
     return 2 if 2 in failures else int(state == "failed" or final)
 
 
@@ -195,6 +250,9 @@ def main() -> int:
     all_modes.add_argument("--drift", action="append", type=Path, default=[])
     all_modes.add_argument("--queries", type=Path)
     all_modes.add_argument("--baselines", type=Path)
+    all_modes.add_argument("--calibration-report", type=Path)
+    all_modes.add_argument("--retrieval-reference", type=Path)
+    all_modes.add_argument("--publish-dir", type=Path, help="protected M2 aggregate report mount")
     args = parser.parse_args()
     try:
         if args.mode == "behavior":
@@ -227,7 +285,20 @@ def main() -> int:
                     str(args.baselines.resolve()),
                 ]
             return evaluate_all(
-                args.output.resolve(), args.bundle, args.drift, args.final, retrieval_options
+                args.output.resolve(),
+                args.bundle,
+                args.drift,
+                args.final,
+                retrieval_options,
+                verdict=verdict_reference(args.calibration_report)
+                if args.calibration_report
+                else None,
+                retrieval_baseline=(
+                    retrieval_reference(args.retrieval_reference)
+                    if args.retrieval_reference
+                    else None
+                ),
+                publication_dir=args.publish_dir,
             )
         baseline = Baseline.model_validate_json(read_json(args.baseline)) if args.baseline else None
         if args.mode == "workflow":

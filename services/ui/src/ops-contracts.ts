@@ -8,6 +8,12 @@ export interface OperationalMetrics {
   cache_misses: number;
   cache_invalid: number;
   fallbacks: Measurement;
+  blocked_injections?: Measurement;
+  approval_decisions?: { approved: number; declined: number };
+  agent_latency_ms?: Record<string, Measurement>;
+  cost_per_verdict_usd?: number | null;
+  costed_verdicts?: number;
+  completed_validate?: number;
   duration_ms: Measurement;
   usage: Usage;
 }
@@ -41,6 +47,9 @@ export interface EvaluationSummary {
   retrieval: Suite;
   replay: Suite;
   drift: Suite;
+  verdict_reference?: { state: string; tuning_inputs: number; holdout_inputs: number;
+    baseline_holdout_accuracy: number | null; selected_holdout_accuracy: number | null } | null;
+  retrieval_reference?: { recall_at_5: number; mrr: number; ndcg_at_5: number } | null;
 }
 export interface OperatorReports {
   evaluation: EvaluationSummary | null;

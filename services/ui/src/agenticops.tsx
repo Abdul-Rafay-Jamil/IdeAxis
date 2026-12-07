@@ -20,6 +20,16 @@ function Metrics({ metrics, label, costLabel }: { metrics: OperationalMetrics; l
       <div><dt>Scoring cache hit rate</dt><dd>{percent(metrics.cache_hit_rate)}</dd>
         <small>{metrics.cache_hits} hit{metrics.cache_hits === 1 ? "" : "s"} · {metrics.cache_misses} {metrics.cache_misses === 1 ? "miss" : "misses"} · {metrics.cache_invalid} invalid</small></div>
       <div><dt>Reported model fallbacks</dt><dd>{measured(metrics.fallbacks)}</dd></div>
+      <div><dt>Scorer evidence exclusions for suspected injection</dt><dd>{metrics.blocked_injections ? measured(metrics.blocked_injections) : "Unavailable"}</dd></div>
+      {metrics.approval_decisions && <div><dt>Recorded approvals and declines</dt>
+        <dd>{metrics.approval_decisions.approved} approved ? {metrics.approval_decisions.declined} declined</dd></div>}
+      {metrics.completed_validate !== undefined && <div><dt>Mean measured scorer cost per Validate verdict</dt>
+        <dd>{metrics.cost_per_verdict_usd == null ? "Unavailable" : '$' + metrics.cost_per_verdict_usd.toFixed(6)}</dd>
+        <small>{metrics.costed_verdicts ?? 0} of {metrics.completed_validate} verdicts measured</small></div>}
+      {Object.entries(metrics.agent_latency_ms ?? {}).map(([agent, latency]) => <div key={agent}>
+        <dt>{humanize(agent)} mean latency</dt>
+        <dd>{latency.total == null || !latency.measured ? "Unavailable" : Math.round(latency.total / latency.measured) + " ms"}</dd>
+        <small>{latency.measured} recorded operations</small></div>)}
     </dl>
   </section>;
 }
@@ -114,6 +124,15 @@ function Reports({ api }: { api: Client }) {
         : <>
           <details className="records-details" open><summary>Evaluation · {reports.evaluation?.state ?? "Unavailable"}</summary>
             {reports.evaluation && <><p>{reports.evaluation.mode} · <ShortDate value={reports.evaluation.measured_at} /></p>
+              {reports.evaluation.verdict_reference && <p>
+                Golden reference ? {reports.evaluation.verdict_reference.state} ? {reports.evaluation.verdict_reference.tuning_inputs}/12 tuning and {reports.evaluation.verdict_reference.holdout_inputs}/12 holdout inputs.
+                {reports.evaluation.verdict_reference.baseline_holdout_accuracy != null && <>
+                  {" "}Holdout agreement {percent(reports.evaluation.verdict_reference.baseline_holdout_accuracy)} to {percent(reports.evaluation.verdict_reference.selected_holdout_accuracy)}.
+                </>}
+              </p>}
+              {reports.evaluation.retrieval_reference && <p>
+                Development retrieval reference ? Recall@5 {percent(reports.evaluation.retrieval_reference.recall_at_5)} ? MRR {percent(reports.evaluation.retrieval_reference.mrr)} ? nDCG@5 {percent(reports.evaluation.retrieval_reference.ndcg_at_5)}
+              </p>}
               <ul>{(["behavior", "retrieval", "replay", "drift"] as const).map((suite) => {
                 const result = reports.evaluation?.[suite];
                 return <li key={suite}>{suite}{suite === "behavior" && " (synthetic)"} · {result?.state} · {result?.passed ?? "—"} passed · {result?.failed ?? "—"} failed</li>;

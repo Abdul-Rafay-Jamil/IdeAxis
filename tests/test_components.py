@@ -79,11 +79,10 @@ def test_illegal_transitions(source: RunState, target: RunState) -> None:
 def test_sources_for_matches_the_table() -> None:
     assert sources_for(RunState.RUNNING) == {
         RunState.QUEUED,
-        RunState.WAITING_FOR_ANSWER,
         RunState.WAITING_FOR_APPROVAL,
     }
     assert RunState.SUCCEEDED not in sources_for(RunState.FAILED)
-    assert sources_for(RunState.QUEUED) == frozenset()
+    assert sources_for(RunState.QUEUED) == frozenset({RunState.WAITING_FOR_ANSWER})
 
 
 # --- security ----------------------------------------------------------------------------------

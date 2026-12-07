@@ -83,6 +83,8 @@ class RunRow(Base):
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     idea_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     idea_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    clarification_question: Mapped[str | None] = mapped_column(String(256))
+    clarification_answer: Mapped[str | None] = mapped_column(String(512))
     discover_request: Mapped[dict[str, Any] | None] = mapped_column(JsonDocument, nullable=True)
     discover_result: Mapped[dict[str, Any] | None] = mapped_column(JsonDocument, nullable=True)
     challenge_request: Mapped[dict[str, Any] | None] = mapped_column(JsonDocument, nullable=True)

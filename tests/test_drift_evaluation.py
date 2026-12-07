@@ -15,7 +15,7 @@ from services.kb.embedding import HashingEmbedder
 from services.kb.main import KbSettings, create_app
 from services.kb.post_eval import PostIngestionEvaluation
 from services.kb.store import MemoryKnowledgeStore
-from services.profile.evaluation import workflow_observations
+from services.profile.evaluation import read_reports, workflow_observations
 from services.profile.models import ReplayRow, RunRow
 from services.profile.replays import purge_replays
 from shared.drift import compare
@@ -196,6 +196,29 @@ def test_unified_development_never_passes_final_on_synthetic_alone(
     assert json.loads(report.read_text())["state"] == "unavailable"
     assert evaluate_agenticops.evaluate_all(report, [], [], True, None) == 1
     assert json.loads(report.read_text())["mode"] == "final"
+
+    current = measured()
+    reference = Baseline(kind="development", observations=current)
+    drift = tmp_path / "current.json"
+    publish(drift, compare(current, reference))
+    mount = tmp_path / "protected"
+    historical = evaluate_agenticops.retrieval_reference(Path("eval/retrieval/baseline.json"))
+    assert (
+        evaluate_agenticops.evaluate_all(
+            report,
+            [],
+            [drift],
+            False,
+            None,
+            retrieval_baseline=historical,
+            publication_dir=mount,
+        )
+        == 0
+    )
+    operator = read_reports(mount)
+    assert operator.retrieval and operator.retrieval.state == "unmeasured"
+    assert operator.evaluation and operator.evaluation.retrieval.state == "unavailable"
+    assert operator.evaluation.retrieval_reference == historical
 
 
 def test_distribution_exposes_only_counts_and_shift() -> None:

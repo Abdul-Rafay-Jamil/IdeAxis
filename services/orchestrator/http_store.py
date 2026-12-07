@@ -12,6 +12,7 @@ from shared.schemas.approvals import (
     UnitsBudget,
 )
 from shared.schemas.challenge import FinishChallenge
+from shared.schemas.clarification import ClarificationQuestion
 from shared.schemas.critic import EvaluationContext
 from shared.schemas.internal import (
     Ack,
@@ -69,6 +70,13 @@ class HttpRunStore:
             ).text
         except NotFound:
             return None
+
+    def request_clarification(self, run_id: str, question: str) -> bool:
+        return self._ack(
+            "POST",
+            f"/internal/runs/{run_id}/clarification",
+            ClarificationQuestion(question=question),
+        )
 
     def transition(self, run_id: str, target: RunState, message: str) -> bool:
         body = Transition(target=target, message=message)

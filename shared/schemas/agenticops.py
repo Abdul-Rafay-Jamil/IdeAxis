@@ -1,5 +1,7 @@
 """Owner-facing AgenticOps projections. Legacy trace text is never serialized here."""
 
+from typing import Literal
+
 from pydantic import AwareDatetime
 
 from shared.schemas.approvals import BudgetRead
@@ -109,6 +111,14 @@ class OperationalMetrics(V1Contract):
     fallbacks: Measurement[Count]
     usage: Consumption
     duration_ms: Measurement[Count]
+    blocked_injections: Measurement[Count] = Measurement[Count](
+        total=None, measured=0, unmeasured=0
+    )
+    approval_decisions: dict[Literal["approved", "declined"], Count] = {}
+    agent_latency_ms: dict[Identifier, Measurement[Count]] = {}
+    cost_per_verdict_usd: NonNegative | None = None
+    costed_verdicts: Count = 0
+    completed_validate: Count = 0
 
 
 class RunMetrics(V1Contract):

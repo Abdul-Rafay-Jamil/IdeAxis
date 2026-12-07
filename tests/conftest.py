@@ -110,6 +110,9 @@ class LocalRunStore:
             return None
         return self._ideas.version_text(run.idea_id, run.idea_version)
 
+    def request_clarification(self, run_id: str, question: str) -> bool:
+        return self._runs.request_clarification(run_id, question)
+
     def transition(self, run_id: str, target: RunState, message: str) -> bool:
         return self._runs.transition(run_id, target, message)
 

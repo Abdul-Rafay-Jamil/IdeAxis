@@ -1,6 +1,6 @@
 """Read projections and aggregation over M2's existing run and trace rows."""
 
-from collections import Counter
+from collections import Counter, defaultdict
 from decimal import Decimal
 
 from services.profile.repositories import RunRepository
@@ -18,7 +18,7 @@ from shared.schemas.agenticops import (
     TraceStep,
 )
 from shared.schemas.internal import RunRecord
-from shared.schemas.runs import TraceCache, TraceKind, TraceOutcome, TraceRecord
+from shared.schemas.runs import RunState, TraceCache, TraceKind, TraceOutcome, TraceRecord, Workflow
 
 _ERROR_CATEGORIES = {
     "budget_exceeded",
@@ -152,6 +152,30 @@ def aggregate(runs: list[RunSummary], records: list[TraceRecord]) -> Operational
         if row.operation == "score_dimensions" or row.cost_usd > 0
     ]
     costs = [row.cost_usd for row in money if row.cost_usd is not None]
+    scoring_by_run: dict[str, list[TraceStep]] = defaultdict(list)
+    agent_latency: dict[str, list[int | None]] = defaultdict(list)
+    for row in operations:
+        if row.operation == "score_dimensions":
+            step = project(row)
+            scoring_by_run[row.run_id].append(step)
+            if step.agent is not None:
+                agent_latency[step.agent].append(step.latency_ms)
+    completed = [
+        run
+        for run in runs
+        if run.workflow == Workflow.VALIDATE and run.status == RunState.SUCCEEDED
+    ]
+    verdict_costs = []
+    for run in completed:
+        measured = scoring_by_run[run.run_id]
+        values = [Decimal(str(step.cost_usd)) for step in measured if step.cost_usd is not None]
+        if (
+            measured
+            and len(values) == len(measured)
+            and not any(step.usage_incomplete for step in measured)
+        ):
+            verdict_costs.append(sum(values, Decimal(0)))
+    decisions = Counter(row.operation for row in operations)
     return OperationalMetrics(
         runs=dict(Counter(run.status for run in runs)),
         operations=counts(operations),
@@ -165,6 +189,23 @@ def aggregate(runs: list[RunSummary], records: list[TraceRecord]) -> Operational
             sum(row.usage_incomplete and row.fallback_count is not None for row in scores),
         ),
         duration_ms=integer([run.elapsed_ms for run in runs]),
+        blocked_injections=integer(
+            [
+                row.blocked_injections
+                for row in operations
+                if row.operation == "scorer_injection_filter"
+            ]
+        ),
+        approval_decisions={
+            "approved": decisions["approval_approved"] + decisions["discovery_approved"],
+            "declined": decisions["approval_declined"] + decisions["discovery_declined"],
+        },
+        agent_latency_ms={agent: integer(values) for agent, values in agent_latency.items()},
+        completed_validate=len(completed),
+        costed_verdicts=len(verdict_costs),
+        cost_per_verdict_usd=float(sum(verdict_costs) / len(verdict_costs))
+        if verdict_costs
+        else None,
         usage=Consumption(
             tokens_in=integer(
                 [row.tokens_in for row in scores],

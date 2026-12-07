@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "kind": "evaluation",
+  "measured_at": "2026-12-07T16:16:34.985136Z",
+  "mode": "development",
+  "state": "unavailable",
+  "behavior": {
+    "state": "passed",
+    "passed": 11,
+    "failed": 0
+  },
+  "retrieval": {
+    "state": "unavailable",
+    "passed": null,
+    "failed": null
+  },
+  "replay": {
+    "state": "unavailable",
+    "passed": null,
+    "failed": null
+  },
+  "drift": {
+    "state": "unavailable",
+    "passed": null,
+    "failed": null
+  },
+  "verdict_reference": {
+    "state": "unavailable",
+    "tuning_inputs": 0,
+    "holdout_inputs": 0,
+    "baseline_holdout_accuracy": null,
+    "selected_holdout_accuracy": null
+  },
+  "retrieval_reference": {
+    "query_fingerprint": "c4453935de0927db39d5a2a1e39b01ee59f6254dd479750e9a9d66c2e389d3b2",
+    "recall_at_5": 0.4866,
+    "mrr": 0.8876,
+    "ndcg_at_5": 0.6106
+  }
+}

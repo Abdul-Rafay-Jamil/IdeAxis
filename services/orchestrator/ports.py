@@ -1,5 +1,6 @@
 """Replaceable interfaces the Validate workflow depends on."""
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
@@ -56,6 +57,7 @@ class RunStore(Protocol):
     def recover_approvals(self) -> list[str]: ...
     def get(self, run_id: str) -> RunRecord | None: ...
     def idea_text(self, run_id: str) -> str | None: ...
+    def request_clarification(self, run_id: str, question: str) -> bool: ...
     def transition(self, run_id: str, target: RunState, message: str) -> bool: ...
     def finish_succeeded(
         self,
@@ -123,7 +125,7 @@ class VerdictClient(Protocol):
 
 
 class ClarificationPolicy(Protocol):
-    """Decides whether the run must pause for the student. The answer endpoint is pending."""
+    """Decides whether the run needs material context from the student."""
 
     def questions(self, idea_text: str, profile: StudentProfile) -> list[str]: ...
 
@@ -154,6 +156,18 @@ class BudgetGuard(Protocol):
     def release(self, run_id: str) -> None:
         """Forget a finished run's counters."""
         ...
+
+
+class MaterialClarification:
+    def questions(self, idea_text: str, profile: StudentProfile) -> list[str]:
+        if re.fullmatch(
+            r"(?:i (?:want|plan) to (?:build|make|create)\s+)?"
+            r"(?:(?:a|an|the)\s+)?(?:(?:ai|web|mobile|software)\s+)?"
+            r"(?:app|application|tool|website|platform|dashboard|bot)[.!?]?",
+            idea_text.strip().lower(),
+        ):
+            return ["Who would use this, and what specific problem would it solve for them?"]
+        return []
 
 
 class NoClarification:

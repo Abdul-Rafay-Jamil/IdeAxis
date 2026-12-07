@@ -126,6 +126,11 @@ def validate_agent_response(
     if response.agent != agent.name or declared != set(dimensions or agent.dimensions):
         raise InvalidScorerOutput("response covers the wrong agent or dimensions")
     known = {item.evidence_id for item in evidence}
+    blocked = set(response.blocked_evidence_ids or ())
+    if blocked - known or any(
+        blocked.intersection(score.evidence_ids) for score in response.scores
+    ):
+        raise InvalidScorerOutput("scorer reported inconsistent evidence exclusions")
     if any(set(score.evidence_ids) - known for score in response.scores):
         raise InvalidScorerOutput("score cites evidence that was not provided")
     return response
@@ -207,6 +212,12 @@ class ValidateWorkflow:
                 raise WorkflowFailure(
                     "evidence_mode_mismatch", "The run and evidence provider modes differ."
                 )
+            if run.status is RunState.WAITING_FOR_ANSWER:
+                # An answer may have arrived between the first read and the atomic claim.
+                refreshed = await asyncio.to_thread(self._runs.get, run_id)
+                if refreshed is None:
+                    raise WorkflowFailure("internal_error", "The run is missing.")
+                run = refreshed
             await self._validate(run, recorder, resumed=claim.approval is not None)
         except WorkflowFailure as failure:
             await self._fail(recorder, run_id, failure.code, failure.message)
@@ -276,6 +287,8 @@ class ValidateWorkflow:
         if not resumed and await self._must_pause(run, recorder, text):
             return
 
+        if run.clarification_answer:
+            text = f"{text}\n\nStudent clarification: {run.clarification_answer}"
         timing = recorder.start()
         try:
             if not isinstance(self._scorer_identity, FixtureScorerIdentity):
@@ -311,6 +324,7 @@ class ValidateWorkflow:
             rubrics_version=self._config.rubrics_version,
             evidence_provider=self._evidence.name,
             scorer=scorer,
+            clarification=run.clarification_answer,
         )
         inputs = await self._cached_inputs(key, recorder)
         if inputs is None:
@@ -337,16 +351,17 @@ class ValidateWorkflow:
             logger.info("run_already_final", extra={"fields": {"run_id": run.id}})
 
     async def _must_pause(self, run: RunRecord, recorder: RunRecorder, text: str) -> bool:
-        questions = self._clarification.questions(text, run.profile)
-        if questions:
-            await recorder.trace(ORCHESTRATOR, TraceKind.DECISION, "clarification_required")
-            await asyncio.to_thread(
-                self._runs.transition,
-                run.id,
-                RunState.WAITING_FOR_ANSWER,
-                f"{len(questions)} clarifying question(s) need an answer.",
-            )
-            return True
+        if not run.clarification_answer and len(text) <= 3500:
+            questions = self._clarification.questions(text, run.profile)
+            if questions:
+                await recorder.trace(ORCHESTRATOR, TraceKind.DECISION, "clarification_required")
+                if not await asyncio.to_thread(
+                    self._runs.request_clarification, run.id, questions[0]
+                ):
+                    raise WorkflowFailure(
+                        "clarification_unavailable", "The clarification could not be saved."
+                    )
+                return True
         managed = any(getattr(agent, "budgeted_generation", False) for agent in self._agents)
         limits = self._budget.limits
         pages = getattr(self._evidence, "page_allowance", 0) * self._config.retry.attempts
@@ -472,6 +487,15 @@ class ValidateWorkflow:
             tool=EVIDENCE,
         )
         responses = await self._score(run, text, evidence, recorder)
+        guard_checks = [response.blocked_evidence_ids for response in responses]
+        if guard_checks and all(check is not None for check in guard_checks):
+            blocked = {key for check in guard_checks for key in check or ()}
+            await recorder.trace(
+                ORCHESTRATOR,
+                TraceKind.DECISION,
+                "scorer_injection_filter",
+                blocked_injections=len(blocked),
+            )
         scores: list[DimensionScore] = [s for r in responses for s in r.scores]
         hours = [r.estimated_build_hours for r in responses if r.estimated_build_hours is not None]
         if not hours:

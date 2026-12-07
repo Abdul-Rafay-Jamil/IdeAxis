@@ -22,6 +22,7 @@ from services.orchestrator.kb_provider import M6EvidenceProvider
 from services.orchestrator.ports import (
     ConfiguredApproval,
     EvidenceProvider,
+    MaterialClarification,
     RunStore,
     ScorerIdentity,
     ScoringCache,
@@ -240,6 +241,7 @@ def build_orchestrator_container(
             approval_max_extra_pages=settings.approval_max_extra_pages,
             approval_ttl_seconds=settings.approval_ttl_seconds,
         ),
+        clarification=MaterialClarification(),
         approvals=ConfiguredApproval(settings.approval_actions),
         budget=StepBudget(
             max_steps=settings.max_run_steps,

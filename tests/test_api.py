@@ -1,6 +1,7 @@
 """Gateway API behaviour: authentication, profiles, ownership, validation and error contracts."""
 
 import json
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
@@ -74,6 +75,44 @@ def test_cookie_auth_onboarding_and_logout(harness: Harness) -> None:
 
 def code(response: object) -> str:
     return response.json()["error"]["code"]  # type: ignore[attr-defined,no-any-return]
+
+
+def test_validate_clarification_is_owned_persisted_and_redacted(harness: Harness) -> None:
+    owner = harness.with_profile()
+    other = harness.register("other@example.com")
+    run_id = harness.submit(owner, "A mobile app")["run_id"]
+    path = f"/runs/{run_id}"
+    for _ in range(100):
+        run = harness.client.get(path, headers=owner).json()
+        if run["status"] == "waiting_for_answer":
+            break
+        time.sleep(0.025)
+    assert run["status"] == "waiting_for_answer"
+    assert "specific problem" in run["clarification_question"]
+    answer = {"answer": "Volunteer tutors need to match study sessions to school timetables."}
+    assert harness.client.post(path + "/clarification", json=answer).status_code == 401
+    assert (
+        harness.client.post(path + "/clarification", headers=other, json=answer).status_code == 404
+    )
+    assert (
+        harness.client.post(
+            path + "/clarification", headers=owner, json={"answer": " "}
+        ).status_code
+        == 422
+    )
+    assert (
+        harness.client.post(path + "/clarification", headers=owner, json=answer).status_code == 204
+    )
+    assert harness.wait(owner, run_id)["status"] == "succeeded"
+    assert (
+        harness.client.post(path + "/clarification", headers=owner, json=answer).status_code == 204
+    )
+    changed = {"answer": "This is a different answer."}
+    assert (
+        harness.client.post(path + "/clarification", headers=owner, json=changed).status_code == 409
+    )
+    assert answer["answer"] not in harness.client.get(path + "/trace", headers=owner).text
+    assert answer["answer"] not in harness.client.get(path, headers=owner).text
 
 
 def test_register_and_login(harness: Harness) -> None:

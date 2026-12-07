@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from scripts.calibrate_verdict import run, select_rules, summarize
 from scripts.evaluate_verdicts import (
     CalibrationCase,
     CalibrationSet,
@@ -55,6 +56,21 @@ def test_calibration_measures_false_go_and_candidate_changes(
         }
     )
     assert measure(no_denominator, rules, "baseline").false_go_rate is None
+    selected = select_rules(dataset, rules)
+    assert selected.weights == rules.weights
+    assert selected.confidence_threshold == rules.confidence_threshold
+    assert measure(dataset, selected, "selected").false_go_count <= before.false_go_count
+    with pytest.raises(ValueError, match="only the tuning split"):
+        select_rules(dataset.model_copy(update={"split": "holdout"}), rules)
+    assert summarize(after)["per_class"]["NO-GO"]["recall"] == 1
+
     config.write_text("{}", encoding="utf-8")
     with pytest.raises(ValueError, match="scoring configuration"):
         load_rules(config)
+
+
+def test_missing_golden_inputs_never_produce_a_calibrated_config(rules: VerdictSettings) -> None:
+    result = run(Path("eval/golden/labels.json"), None, rules)
+    assert result["state"] == "unavailable"
+    assert result["coverage"] == {"tuning": 0, "holdout": 0}
+    assert result["selected_rules"] is None and "splits" not in result

@@ -5,7 +5,15 @@ from typing import Literal, Self
 
 from pydantic import AwareDatetime, model_validator
 
-from shared.schemas.common import Contract, Count, NonNegative, PositiveInt, V1Contract, VersionTag
+from shared.schemas.common import (
+    Contract,
+    Count,
+    NonNegative,
+    PositiveInt,
+    Probability,
+    V1Contract,
+    VersionTag,
+)
 from shared.schemas.replay import Digest
 
 
@@ -135,6 +143,21 @@ class SuiteSummary(Contract):
     failed: Count | None = None
 
 
+class VerdictReference(Contract):
+    state: Literal["measured", "unavailable"]
+    tuning_inputs: Count
+    holdout_inputs: Count
+    baseline_holdout_accuracy: Probability | None = None
+    selected_holdout_accuracy: Probability | None = None
+
+
+class RetrievalReference(Contract):
+    query_fingerprint: Digest
+    recall_at_5: Probability
+    mrr: Probability
+    ndcg_at_5: Probability
+
+
 class EvaluationSummary(V1Contract):
     kind: Literal["evaluation"] = "evaluation"
     measured_at: AwareDatetime
@@ -144,6 +167,8 @@ class EvaluationSummary(V1Contract):
     retrieval: SuiteSummary
     replay: SuiteSummary
     drift: SuiteSummary
+    verdict_reference: VerdictReference | None = None
+    retrieval_reference: RetrievalReference | None = None
 
 
 class OperatorReports(V1Contract):

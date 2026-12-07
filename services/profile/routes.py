@@ -9,7 +9,7 @@ from services.profile.agenticops import AgenticOpsReads
 from services.profile.container import ProfileContainer
 from services.profile.evaluation import read_reports
 from services.profile.repositories import InvalidTraceParent, utc_now
-from shared.errors import ApprovalNotPending, NotFound
+from shared.errors import ApprovalNotPending, ClarificationNotPending, NotFound
 from shared.http import ApiError, ErrorEnvelope
 from shared.internal import require_internal_token
 from shared.run_states import TERMINAL_STATES
@@ -45,6 +45,7 @@ from shared.schemas.approvals import (
     UnitsBudget,
 )
 from shared.schemas.challenge import ChallengeAccepted, ChallengeSubmission, FinishChallenge
+from shared.schemas.clarification import ClarificationAnswer, ClarificationQuestion
 from shared.schemas.common import Identifier
 from shared.schemas.critic import EvaluationContext
 from shared.schemas.discovery import (
@@ -200,6 +201,15 @@ def build_router(container: ProfileContainer) -> APIRouter:
             status=RunState.QUEUED if body.approve else RunState.CANCELLED,
         )
 
+    @router.post("/users/{user_id}/runs/{run_id}/clarification", response_model=Ack)
+    def answer_clarification(
+        user_id: Identifier, run_id: Identifier, body: ClarificationAnswer
+    ) -> Ack:
+        container.reads.authorize_run(user_id, run_id)
+        if not runs.answer_clarification(run_id, user_id, body.answer):
+            raise ClarificationNotPending
+        return Ack(ok=True)
+
     @router.get("/users/{user_id}/runs/{run_id}/traces", response_model=TraceList)
     def traces(user_id: Identifier, run_id: Identifier) -> TraceList:
         container.reads.authorize_run(user_id, run_id)
@@ -336,6 +346,10 @@ def build_router(container: ProfileContainer) -> APIRouter:
         if text is None:
             raise NotFound
         return IdeaText(text=text)
+
+    @router.post("/runs/{run_id}/clarification", response_model=Ack)
+    def request_clarification(run_id: Identifier, body: ClarificationQuestion) -> Ack:
+        return Ack(ok=runs.request_clarification(run_id, body.question))
 
     @router.post("/runs/{run_id}/transition", response_model=Ack)
     def transition(run_id: Identifier, body: Transition) -> Ack:

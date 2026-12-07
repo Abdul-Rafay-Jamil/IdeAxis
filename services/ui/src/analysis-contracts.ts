@@ -51,7 +51,7 @@ export interface TraceStep {
   finished_at: string | null; retries: number; fallback_count: number | null;
   error_category: string | null; kind: string;
 }
-export interface Measurement { total: number | null; unmeasured: number; partial: number }
+export interface Measurement { total: number | null; measured?: number; unmeasured: number; partial: number }
 export interface Usage { tokens_in: Measurement; tokens_out: Measurement; cost_usd: Measurement }
 export type BudgetUnits = Record<"steps" | "calls" | "pages" | "input_tokens" | "completion_tokens" | "model_calls" | "cost_microusd", number>;
 export interface RunBudget { limits: BudgetUnits; reserved: BudgetUnits }

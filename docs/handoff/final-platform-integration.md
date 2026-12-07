@@ -148,7 +148,7 @@ $rendered = Get-Content -Raw delivery-results/rendered.json | ConvertFrom-Json -
 
 On first activation, apply the infrastructure resources from the full overlay, using the
 Batch 4B runbook for the PostgreSQL conversion and scoped RBAC. Apply the rendered snapshot
-check, M2 migration through `0007`, independent M6 migration, snapshot restore and weights
+check, M2 migration through `0008`, independent M6 migration, snapshot restore and weights
 verification in that order. Install the digest-rendered Deployments and the four suspended CronJobs after the prerequisite
 Jobs complete. On a clean bootstrap with the approved private artifacts:
 
@@ -195,6 +195,10 @@ kubectl set image --local -f k8s-agenticops/evaluation-job.yaml "evaluation=$kbI
     kubectl --context=ideaxis -n ideaxis create -f -
 kubectl --context=ideaxis -n ideaxis wait --for=condition=complete job/agenticops-retrieval-evaluation --timeout=240s
 ```
+
+## Batch 7 follow-up
+
+For clarification rollout, migrate M2 through `0008` before starting updated services. See the [functional completion handoff](batch-7-functional.md) for protected evaluation publication and remaining inputs.
 
 ## Jenkins, model handoff and submission
 

@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "kind": "verdict_calibration",
+  "mode": "development",
+  "dataset_id": "golden-v1",
+  "labels_sha256": "a3239aee7390ad78468c32bd3c0ce4c9271516709f17c8c1625b61524e42da13",
+  "measured_at": "2026-12-07T16:16:02.632684+00:00",
+  "scope": "deterministic_engine_provisional_reference",
+  "coverage": {
+    "tuning": 0,
+    "holdout": 0
+  },
+  "expected_per_split": 12,
+  "baseline_rules": {
+    "go_threshold": 70.0,
+    "no_threshold": 50.0,
+    "floor": 1.5,
+    "confidence_threshold": 0.5,
+    "weights": {
+      "startup": {
+        "demand_pain": 25,
+        "competition": 20,
+        "differentiation": 20,
+        "feasibility": 15,
+        "risk": 15,
+        "learning": 5
+      },
+      "portfolio": {
+        "demand_pain": 15,
+        "competition": 15,
+        "differentiation": 15,
+        "feasibility": 25,
+        "risk": 10,
+        "learning": 20
+      },
+      "course_project": {
+        "demand_pain": 10,
+        "competition": 10,
+        "differentiation": 15,
+        "feasibility": 35,
+        "risk": 10,
+        "learning": 20
+      }
+    },
+    "weights_version": "w1"
+  },
+  "state": "unavailable",
+  "selected_rules": null,
+  "reason": "missing_valid_verdict_requests"
+}

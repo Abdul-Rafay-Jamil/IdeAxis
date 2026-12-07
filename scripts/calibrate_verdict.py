@@ -93,14 +93,21 @@ def run(labels_path: Path, inputs_path: Path | None, baseline: VerdictSettings) 
     ):
         raise ValueError("the frozen golden reference requires two disjoint 12-case splits")
     inputs: dict[str, VerdictRequest] = {}
+    input_bytes = inputs_path.read_bytes() if inputs_path is not None else b""
+    goals = {case["case_id"]: case["goal"] for case in labels["cases"]}
     if inputs_path is not None:
-        for line in inputs_path.read_text(encoding="utf-8").splitlines():
+        for line in input_bytes.decode().splitlines():
             if line.strip():
                 row = json.loads(line)
                 key = row["case_id"]
                 if key in inputs or key not in (splits["tuning"] | splits["holdout"]):
                     raise ValueError("unexpected or duplicate frozen case ID")
-                inputs[key] = VerdictRequest.model_validate(row["request"])
+                request = VerdictRequest.model_validate(row["request"])
+                if request.profile.goal != goals[key] or any(
+                    previous.run_id == request.run_id for previous in inputs.values()
+                ):
+                    raise ValueError("frozen case goal mismatch or duplicate captured run")
+                inputs[key] = request
     coverage = {name: len(ids & inputs.keys()) for name, ids in splits.items()}
     result: dict[str, Any] = {
         "schema_version": 1,
@@ -123,9 +130,7 @@ def run(labels_path: Path, inputs_path: Path | None, baseline: VerdictSettings) 
     holdout = to_calibration(labels, inputs, "holdout")
     return result | {
         "state": "measured",
-        "inputs_sha256": hashlib.sha256(inputs_path.read_bytes()).hexdigest()
-        if inputs_path
-        else None,
+        "inputs_sha256": hashlib.sha256(input_bytes).hexdigest(),
         "selected_rules": selected.model_dump(include=RULES, mode="json"),
         "splits": {
             dataset.split: {

@@ -9,6 +9,8 @@ reviewer did not grade count as 0. Metrics per mode:
 * Abstention accuracy: for queries expected to be empty, share answered with no results.
 """
 
+import hashlib
+import json
 import math
 import statistics
 from collections.abc import Callable, Sequence
@@ -59,9 +61,6 @@ def load_benchmark(path: Path) -> list[BenchmarkQuery]:
 
 def queries_fingerprint(queries: Sequence[BenchmarkQuery]) -> str:
     """SHA-256 over the frozen parts of every query (never the judgments)."""
-    import hashlib
-    import json
-
     frozen = [
         [
             q.id,
@@ -73,6 +72,14 @@ def queries_fingerprint(queries: Sequence[BenchmarkQuery]) -> str:
         for q in sorted(queries, key=lambda q: q.id)
     ]
     return hashlib.sha256(json.dumps(frozen, sort_keys=True).encode()).hexdigest()
+
+
+def judgment_fingerprint(queries: Sequence[BenchmarkQuery]) -> str:
+    """Preserve the separate identities of frozen query wording and pool judgments."""
+    rows = [(q.id, q.judgments) for q in sorted(queries, key=lambda query: query.id)]
+    return hashlib.sha256(
+        json.dumps(rows, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
 
 
 def frozen_fingerprint(freeze_file: Path) -> str | None:

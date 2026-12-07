@@ -1,4 +1,5 @@
 {
+  "evaluation_version": 1,
   "baseline_kind": "development_regression_baseline",
   "final_human_evaluation_complete": false,
   "why_not_final": "First-pass grades were AI-assisted; independent human grading is a 10-row cross-review; extra candidates are unjudged. See METHODOLOGY.md.",
@@ -14,6 +15,8 @@
     ],
     "rule": "fail if a gated metric is below baseline minus tolerance"
   },
+  "judgment_fingerprint": "8ad2cb28e131b8044427d984475006d0abdb36ba0c40874a3da2748fe3f2bd02",
+  "ranking_samples": 18,
   "query_fingerprint": "c4453935de0927db39d5a2a1e39b01ee59f6254dd479750e9a9d66c2e389d3b2",
   "dataset": {
     "snapshot_sha256": "f8a13c5ed1c7c2e2ef53a2b8a2518bae924cd947e720702718dc63d9f49953f1",

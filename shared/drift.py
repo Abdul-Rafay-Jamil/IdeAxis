@@ -41,6 +41,8 @@ METRICS = {
 
 
 def compatible(current: Identity, previous: Identity) -> bool:
+    if current.cohort == Cohort.RETRIEVAL and current.retrieval_config is None:
+        return False
     if current.cohort in (Cohort.RETRIEVAL, Cohort.MODEL):
         return bool(current.dataset and current.model and current.snapshot and current == previous)
     if current.cohort == Cohort.CORPUS:

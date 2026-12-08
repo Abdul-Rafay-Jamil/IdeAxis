@@ -27,9 +27,15 @@ from services.profile.models import (
     VerdictRow,
 )
 from services.profile.replays import record_replay
-from shared.errors import ApprovalConflict, ChallengeConflict, ChallengeUnavailable, NotFound
+from shared.errors import (
+    ApprovalConflict,
+    ChallengeConflict,
+    ChallengeUnavailable,
+    IdeaVersionConflict,
+    NotFound,
+)
 from shared.run_states import sources_for
-from shared.schemas.api import OnboardingDraft, ProfileInput
+from shared.schemas.api import OnboardingDraft, ProfileInput, ValidateRequest
 from shared.schemas.approvals import (
     ApprovalDecision,
     ApprovalView,
@@ -138,6 +144,7 @@ class RunRepository(Protocol):
         *,
         discover: DiscoverRequest | None = None,
         challenge: ClaimChallenge | None = None,
+        validation: ValidateRequest | None = None,
     ) -> tuple[RunRecord, bool]: ...
     def get(self, run_id: str, user_id: str | None = None) -> RunRecord | None: ...
     def find_by_key(self, user_id: str, key: str) -> RunRecord | None: ...
@@ -295,50 +302,73 @@ class SqlIdeaRepository:
         self._clock = clock
 
     def create(self, user_id: str, idea_id: str, title: str, text: str) -> tuple[Idea, IdeaVersion]:
-        now = self._clock()
         with self._sessions.begin() as session:
-            session.add(
-                IdeaRow(
-                    id=idea_id,
-                    user_id=user_id,
-                    title=title,
-                    source=IdeaOrigin.OWN.value,
-                    latest_version=1,
-                    created_at=now,
-                )
+            row = self.create_in(session, user_id, idea_id, title, text, self._clock())
+            return Idea(
+                id=idea_id, user_id=user_id, title=title, source=IdeaOrigin.OWN
+            ), _idea_version(row)
+
+    @staticmethod
+    def create_in(
+        session: Session, user_id: str, idea_id: str, title: str, text: str, now: datetime
+    ) -> IdeaVersionRow:
+        session.add(
+            IdeaRow(
+                id=idea_id,
+                user_id=user_id,
+                title=title,
+                source=IdeaOrigin.OWN,
+                latest_version=1,
+                created_at=now,
             )
-            session.flush()
-            session.add(IdeaVersionRow(idea_id=idea_id, version=1, text=text, created_at=now))
-        idea = Idea(id=idea_id, user_id=user_id, title=title, source=IdeaOrigin.OWN)
-        return idea, IdeaVersion(idea_id=idea_id, version=1, text=text, created_at=now)
+        )
+        session.flush()
+        row = IdeaVersionRow(idea_id=idea_id, version=1, text=text, created_at=now)
+        session.add(row)
+        session.flush()
+        return row
 
     def add_version(self, user_id: str, idea_id: str, text: str) -> IdeaVersion | None:
-        """Append a version unless the text equals the latest one (idempotent resubmission).
-
-        The version number comes from an atomic ``UPDATE ... RETURNING`` so concurrent callers
-        always receive distinct, gapless numbers on PostgreSQL and SQLite alike.
-        """
         with self._sessions.begin() as session:
-            idea = session.scalar(
-                select(IdeaRow).where(IdeaRow.id == idea_id, IdeaRow.user_id == user_id)
+            row = self.add_version_in(session, user_id, idea_id, text, self._clock())
+            return _idea_version(row) if row is not None else None
+
+    @staticmethod
+    def add_version_in(
+        session: Session,
+        user_id: str,
+        idea_id: str,
+        text: str,
+        now: datetime,
+        *,
+        base_version: int | None = None,
+    ) -> IdeaVersionRow | None:
+        # Take a write lock before inspecting the latest immutable version.
+        idea = session.scalar(
+            update(IdeaRow)
+            .where(
+                IdeaRow.id == idea_id,
+                IdeaRow.user_id == user_id,
             )
-            if idea is None:
-                return None
-            latest = session.get(IdeaVersionRow, (idea_id, idea.latest_version))
-            if latest is not None and latest.text == text:
-                return _idea_version(latest)
-            number = session.scalar(
-                update(IdeaRow)
-                .where(IdeaRow.id == idea_id, IdeaRow.user_id == user_id)
-                .values(latest_version=IdeaRow.latest_version + 1)
-                .returning(IdeaRow.latest_version)
-            )
-            row = IdeaVersionRow(
-                idea_id=idea_id, version=number, text=text, created_at=self._clock()
-            )
-            session.add(row)
-            session.flush()
-            return _idea_version(row)
+            .values(latest_version=IdeaRow.latest_version)
+            .returning(IdeaRow)
+        )
+        if idea is None:
+            return None
+        if base_version is not None and idea.latest_version != base_version:
+            raise IdeaVersionConflict
+        latest = session.get(IdeaVersionRow, (idea_id, idea.latest_version))
+        if latest is not None and latest.text == text:
+            if base_version is not None:
+                raise IdeaVersionConflict
+            return latest
+        idea.latest_version += 1
+        row = IdeaVersionRow(
+            idea_id=idea_id, version=idea.latest_version, text=text, created_at=now
+        )
+        session.add(row)
+        session.flush()
+        return row
 
     def list_for_user(self, user_id: str) -> list[IdeaListing]:
         with self._sessions() as session:
@@ -442,6 +472,7 @@ class SqlRunRepository:
         *,
         discover: DiscoverRequest | None = None,
         challenge: ClaimChallenge | None = None,
+        validation: ValidateRequest | None = None,
     ) -> tuple[RunRecord, bool]:
         if idempotency_key is not None:
             existing = self.find_by_key(user_id, idempotency_key)
@@ -456,6 +487,45 @@ class SqlRunRepository:
         )
         try:
             with self._sessions.begin() as session:
+                if validation is not None:
+                    assert idea_id is not None
+                    if idempotency_key is not None:
+                        # Serialize same-owner submissions before changing idea history.
+                        session.execute(
+                            update(UserRow)
+                            .where(UserRow.id == user_id)
+                            .values(created_at=UserRow.created_at)
+                        )
+                        existing_row = session.scalar(
+                            select(RunRow).where(
+                                RunRow.user_id == user_id,
+                                RunRow.idempotency_key == idempotency_key,
+                            )
+                        )
+                        if existing_row is not None:
+                            return _run(existing_row), False
+                    if validation.idea_id is None:
+                        version = SqlIdeaRepository.create_in(
+                            session,
+                            user_id,
+                            idea_id,
+                            validation.title or validation.idea_text[:80],
+                            validation.idea_text,
+                            now,
+                        )
+                    else:
+                        found = SqlIdeaRepository.add_version_in(
+                            session,
+                            user_id,
+                            idea_id,
+                            validation.idea_text,
+                            now,
+                            base_version=validation.base_version,
+                        )
+                        if found is None:
+                            raise NotFound
+                        version = found
+                    idea_version = version.version
                 session.add(
                     RunRow(
                         id=run_id,

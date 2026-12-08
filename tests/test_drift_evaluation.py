@@ -11,9 +11,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from scripts import evaluate_agenticops
+from scripts.eval_retrieval import baseline_mismatches
+from services.kb.drift_eval import development_reference
 from services.kb.embedding import HashingEmbedder
+from services.kb.evaluation import judgment_fingerprint, load_benchmark, queries_fingerprint
 from services.kb.main import KbSettings, create_app
 from services.kb.post_eval import PostIngestionEvaluation
+from services.kb.retrieval import RetrievalConfig
 from services.kb.store import MemoryKnowledgeStore
 from services.profile.evaluation import read_reports, workflow_observations
 from services.profile.models import ReplayRow, RunRow
@@ -39,6 +43,7 @@ def measured(value: float | None = 0.8, n: int = 20, dataset: str = "a") -> Obse
         measured_at=NOW,
         identity=Identity(
             cohort=Cohort.RETRIEVAL,
+            retrieval_config="d" * 64,
             backend="memory",
             dataset=dataset * 64,
             snapshot="b" * 64,
@@ -219,6 +224,38 @@ def test_unified_development_never_passes_final_on_synthetic_alone(
     assert operator.retrieval and operator.retrieval.state == "unmeasured"
     assert operator.evaluation and operator.evaluation.retrieval.state == "unavailable"
     assert operator.evaluation.retrieval_reference == historical
+
+
+def test_the_historical_reference_rejects_changed_grades_and_retrieval_configuration() -> None:
+    path = Path("eval/retrieval/baseline.json")
+    base = json.loads(path.read_text())
+    queries = load_benchmark(Path("eval/retrieval/queries.human.yaml"))
+    snapshot, backend = base["dataset"], base["backend"]
+    assert not baseline_mismatches(
+        base,
+        query_fingerprint=queries_fingerprint(queries),
+        judgments=judgment_fingerprint(queries),
+        snapshot=snapshot,
+        backend=backend,
+        config=RetrievalConfig(),
+    )
+    queries[0].judgments["new-graded-card"] = 1
+    assert baseline_mismatches(
+        base,
+        query_fingerprint=queries_fingerprint(queries),
+        judgments=judgment_fingerprint(queries),
+        snapshot=snapshot,
+        backend=backend,
+        config=RetrievalConfig(min_similarity=0.6),
+    ) == ["judged pool", "retrieval configuration"]
+    reference = development_reference(path)
+    observation = reference.observations
+    assert observation.metrics[Metric.RECALL].samples == 18
+    assert Metric.COVERAGE not in observation.metrics
+    changed = observation.model_copy(
+        update={"identity": observation.identity.model_copy(update={"retrieval_config": "a" * 64})}
+    )
+    assert compare(changed, reference).state == "incompatible"
 
 
 def test_distribution_exposes_only_counts_and_shift() -> None:

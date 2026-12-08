@@ -320,6 +320,27 @@ it("answers a saved clarification on the existing run", async () => {
   await waitFor(() => expect(service.answerClarification).toHaveBeenCalledWith("run-1", answer));
 });
 
+it("distinguishes operator development references from unavailable current observations", async () => {
+  const service = api();
+  const unavailable = { state: "unavailable", passed: null, failed: null };
+  vi.mocked(service.metrics).mockRejectedValue(new ApiError(503, "upstream_unavailable"));
+  vi.mocked(service.operatorReports).mockResolvedValue({
+    ingestion_status: null, retrieval: null, corpus: null, workflow: null, model: null,
+    evaluation: {
+      measured_at: "2026-12-07T16:00:00Z", mode: "development", state: "unavailable",
+      behavior: { state: "passed", passed: 11, failed: 0 },
+      retrieval: unavailable, replay: unavailable, drift: unavailable,
+      verdict_reference: { state: "unavailable", tuning_inputs: 0, holdout_inputs: 0,
+        baseline_holdout_accuracy: null, selected_holdout_accuracy: null },
+      retrieval_reference: { recall_at_5: 0.4866, mrr: 0.8876, ndcg_at_5: 0.6106 },
+    },
+  });
+  render(<AgenticOps api={service} />);
+  expect(await screen.findByText(/Development retrieval reference/)).toBeTruthy();
+  expect(screen.getByText(/0\/12 tuning and 0\/12 holdout/)).toBeTruthy();
+  expect(screen.getByText(/Retrieval drift.*Unavailable/)).toBeTruthy();
+});
+
 it("shows recorded zero metrics, unknown usage and server-denied operator reports", async () => {
   const service = api();
   const unknown = { total: null, measured: 0, unmeasured: 1, partial: 0 };

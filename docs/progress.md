@@ -1,5 +1,11 @@
 # Progress
 
+### 2026-12-07 - Batch 8 compliance and functional follow-up
+
+- Published Batch 7 in PR #24 after PR #23 merged. Fixed the hosted decline test to verify the audit record and absence of dispatch.
+- Made revision submissions atomic and tied What-if edits to their base version. Added protected M11 request capture and stricter retrieval baseline compatibility.
+- Native measurement remained blocked by missing private inputs. See the [compliance handoff](handoff/batch-8-compliance.md).
+
 ### 2026-12-07 - Batch 7 functional completion
 
 - Validate now saves and resumes a material clarification before dispatch. M2 migration `0008` preserves the answer, and the existing Live Analysis view submits it as the owner.

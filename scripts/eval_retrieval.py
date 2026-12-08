@@ -24,11 +24,13 @@ from services.kb.evaluation import (
     MODES,
     check_freeze,
     evaluate,
+    judgment_fingerprint,
     load_benchmark,
     queries_fingerprint,
 )
 from services.kb.local import DEFAULT_SNAPSHOT, open_knowledge_base
 from services.kb.model import MANIFEST
+from services.kb.retrieval import RetrievalConfig
 
 ROOT = Path(__file__).resolve().parents[1]
 GATED = ("recall@5", "mrr")
@@ -111,15 +113,53 @@ def report_lines(results: dict[str, Any], queries_by_id: dict[str, Any]) -> list
     return lines
 
 
+def baseline_mismatches(
+    baseline: dict[str, Any],
+    *,
+    query_fingerprint: str,
+    judgments: str,
+    snapshot: dict[str, Any] | None,
+    backend: str,
+    config: RetrievalConfig,
+) -> list[str]:
+    expected = {
+        "query fingerprint": ("query_fingerprint", query_fingerprint),
+        "judged pool": ("judgment_fingerprint", judgments),
+        "backend": ("backend", backend),
+        "evaluation version": ("evaluation_version", 1),
+        "retrieval mode": ("mode", "hybrid_rerank"),
+        "retrieval configuration": ("retrieval_config", asdict(config)),
+        "embedding model": (
+            "embedding_model",
+            {
+                "version": MANIFEST.version,
+                "revision": MANIFEST.revision,
+                "dimension": MANIFEST.dimension,
+            },
+        ),
+    }
+    differences = [label for label, (key, value) in expected.items() if baseline.get(key) != value]
+    if snapshot is None or baseline.get("dataset") != snapshot:
+        differences.append("dataset snapshot")
+    return differences
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--queries", type=Path, default=ROOT / "eval/retrieval/queries.human.yaml")
     parser.add_argument("--baseline", type=Path, default=ROOT / "eval/retrieval/baseline.json")
     parser.add_argument("--report", type=Path)
-    parser.add_argument("--write-baseline", action="store_true")
-    parser.add_argument("--gate", action="store_true")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--write-baseline", action="store_true")
+    action.add_argument("--gate", action="store_true")
     parser.add_argument("--tolerance", type=float, default=0.02)
     args = parser.parse_args()
+    if not 0 <= args.tolerance <= 1:
+        parser.error("tolerance must be between zero and one")
+    baseline = json.loads(args.baseline.read_text(encoding="utf-8")) if args.gate else None
+    if baseline is not None and args.tolerance > baseline["acceptance"]["tolerance"]:
+        print("GATE INVALID: requested tolerance exceeds the baseline policy")
+        return 1
     queries = load_benchmark(args.queries)
     check_freeze(queries, args.queries.with_name("FREEZE.md"))
     judged = [q for q in queries if q.judgments or q.expect_empty]
@@ -130,13 +170,16 @@ def main() -> int:
             file=sys.stderr,
         )
         return 2
-    retriever, _, backend = open_knowledge_base()
+    config = RetrievalConfig()
+    retriever, _, backend = open_knowledge_base(config=config)
     results = evaluate(queries, retriever.search, k=5)
     snapshot = dataset_identity() if backend.startswith("memory") else None
     results["backend"] = backend
     results["dataset"] = snapshot
     results["query_fingerprint"] = queries_fingerprint(queries)
     results["evaluation_version"] = 1
+    results["judgment_fingerprint"] = judgment_fingerprint(queries)
+    results["retrieval_config"] = asdict(config)
     results["measured_at"] = datetime.now(UTC).isoformat()
     results["authors"] = sorted({q.author for q in queries})
     queries_by_id = {q.id: q for q in queries}
@@ -162,8 +205,6 @@ def main() -> int:
     current = {key: results["hybrid_rerank"][key] for key in GATED}
     fingerprint = queries_fingerprint(queries)
     if args.write_baseline:
-        from services.kb.retrieval import RetrievalConfig
-
         if snapshot is None:
             print("A pinned snapshot is required to write this baseline.", file=sys.stderr)
             return 2
@@ -182,6 +223,7 @@ def main() -> int:
                 "rule": "fail if a gated metric is below baseline minus tolerance",
             },  # fmt: skip
             "query_fingerprint": fingerprint,
+            "judgment_fingerprint": results["judgment_fingerprint"],
             "dataset": snapshot,
             "embedding_model": {
                 "version": MANIFEST.version,
@@ -200,17 +242,15 @@ def main() -> int:
         }
         args.baseline.write_text(json.dumps(baseline, indent=2) + "\n", encoding="utf-8")
         print(f"baseline written to {args.baseline} ({baseline['baseline_kind']})")
-    if args.gate:
-        baseline = json.loads(args.baseline.read_text(encoding="utf-8"))
-        drift = []
-        if baseline["query_fingerprint"] != fingerprint:
-            drift.append("query fingerprint")
-        if snapshot is None or baseline["dataset"] != snapshot:
-            drift.append("dataset snapshot")
-        if baseline.get("backend") != backend or baseline.get("evaluation_version", 1) != 1:
-            drift.append("backend or evaluation version")
-        if baseline["embedding_model"]["version"] != MANIFEST.version:
-            drift.append("embedding model")
+    if baseline is not None:
+        drift = baseline_mismatches(
+            baseline,
+            query_fingerprint=fingerprint,
+            judgments=results["judgment_fingerprint"],
+            snapshot=snapshot,
+            backend=backend,
+            config=config,
+        )
         if drift:
             print(f"GATE INVALID: baseline was recorded for a different {', '.join(drift)}")
             return 1

@@ -5,6 +5,7 @@ import json
 import os
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import asdict
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
@@ -13,7 +14,13 @@ from typing import Literal
 from sqlalchemy import create_engine, text
 from sqlalchemy.pool import NullPool
 
-from services.kb.evaluation import check_freeze, evaluate, load_benchmark, queries_fingerprint
+from services.kb.evaluation import (
+    check_freeze,
+    evaluate,
+    judgment_fingerprint,
+    load_benchmark,
+    queries_fingerprint,
+)
 from services.kb.local import DEFAULT_SNAPSHOT, open_knowledge_base
 from services.kb.model import MANIFEST
 from services.kb.retrieval import RetrievalConfig
@@ -39,6 +46,47 @@ Trigger = Literal["ingestion", "scheduled", "manual"]
 
 def identity_digest(*parts: object) -> str:
     return sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
+
+
+def development_reference(path: Path) -> Baseline:
+    """Adapt the measured historical ranking reference without inventing additional metrics."""
+    raw = json.loads(read_json(path))
+    if (
+        raw["baseline_kind"] != "development_regression_baseline"
+        or raw["evaluation_version"] != 1
+        or raw["mode"] != "hybrid_rerank"
+        or raw["backend"] != "memory (BM25 + exact cosine) from snapshot"
+    ):
+        raise ValueError("incompatible historical retrieval reference")
+    model = raw["embedding_model"]
+    return Baseline.model_validate(
+        {
+            "kind": "development",
+            "observations": {
+                "measured_at": raw["measured_at"],
+                "identity": {
+                    "cohort": "retrieval",
+                    "backend": "memory",
+                    "snapshot": raw["dataset"]["snapshot_sha256"],
+                    "dataset": identity_digest(
+                        raw["query_fingerprint"], raw["judgment_fingerprint"]
+                    ),
+                    "model": identity_digest(
+                        model["version"], model["revision"], model["dimension"]
+                    ),
+                    "retrieval_config": identity_digest(
+                        "hybrid_rerank", 5, raw["retrieval_config"]
+                    ),
+                    "embedding_version": model["version"],
+                    "embedding_dimension": model["dimension"],
+                },
+                "metrics": {
+                    metric: {"value": raw[key], "samples": raw["ranking_samples"]}
+                    for metric, key in KEYS.items()
+                },
+            },
+        }
+    )
 
 
 def corpus_observations(coverage: Coverage, identity: Identity, now: datetime) -> Observations:
@@ -100,15 +148,16 @@ def run(
     stale_days: int = 30,
     min_similarity: float = 0.55,
     measure_only: bool = False,
+    *,
+    reference: Baseline | None = None,
 ) -> int:
     url = os.environ.get("IDEAXIS_KB_DATABASE_URL")
     with evaluation_slot(url) as acquired:
         if not acquired:
             return 3
         snapshot = None if url else sha256_file(DEFAULT_SNAPSHOT / CARDS_FILE)
-        retriever, store, _ = open_knowledge_base(
-            config=RetrievalConfig(min_similarity=min_similarity)
-        )
+        config = RetrievalConfig(min_similarity=min_similarity)
+        retriever, store, _ = open_knowledge_base(config=config)
         if snapshot is not None and snapshot != sha256_file(DEFAULT_SNAPSHOT / CARDS_FILE):
             raise ValueError("snapshot changed during evaluation startup")
         backend: Literal["memory", "pgvector"] = "pgvector" if url else "memory"
@@ -159,11 +208,12 @@ def run(
             measured_at=now,
             identity=Identity(
                 cohort=Cohort.RETRIEVAL,
+                retrieval_config=identity_digest("hybrid_rerank", 5, asdict(config)),
                 backend=backend,
                 snapshot=snapshot,
                 dataset=identity_digest(
                     queries_fingerprint(queries),
-                    [(q.id, q.judgments) for q in sorted(queries, key=lambda q: q.id)],
+                    judgment_fingerprint(queries),
                 ),
                 model=model,
                 embedding_version=embedding_version,
@@ -184,9 +234,12 @@ def run(
                 ),
             },
         )
-        reports = [
-            _compare(item, baseline_dir, trigger, thresholds) for item in (corpus, observations)
-        ]
+        retrieval = (
+            compare(observations, reference, thresholds).model_copy(update={"trigger": trigger})
+            if reference is not None
+            else _compare(observations, baseline_dir, trigger, thresholds)
+        )
+        reports = [_compare(corpus, baseline_dir, trigger, thresholds), retrieval]
         for report in reports:
             publish(report_dir / f"{report.identity.cohort}.json", report)
         if any(report.state in ("degraded", "shifted") for report in reports):
@@ -210,6 +263,7 @@ def main() -> int:
     )
     parser.add_argument("--min-similarity", type=float, default=0.55)
     parser.add_argument("--measure-only", action="store_true")
+    parser.add_argument("--development-reference", type=Path)
     args = parser.parse_args()
     try:
         if not 0 <= args.min_similarity <= 1:
@@ -228,6 +282,9 @@ def main() -> int:
             args.stale_days,
             args.min_similarity,
             args.measure_only,
+            reference=development_reference(args.development_reference)
+            if args.development_reference
+            else None,
         )
     except Exception:
         # Do not place SQL connection strings, query text or paths in an evaluation artifact.

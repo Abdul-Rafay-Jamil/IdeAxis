@@ -21,6 +21,7 @@ from services.profile.repositories import (
 from services.profile.security import PasswordHasher, TokenService
 from shared.errors import (
     EmailTaken,
+    IdeaVersionConflict,
     IdempotencyConflict,
     InvalidCredentials,
     NotFound,
@@ -40,7 +41,7 @@ from shared.schemas.api import (
 )
 from shared.schemas.challenge import ClaimChallenge
 from shared.schemas.discovery import DiscoverRequest
-from shared.schemas.ideas import IdeaVersion, StudentProfile
+from shared.schemas.ideas import StudentProfile
 from shared.schemas.internal import RunRecord
 from shared.schemas.runs import ProgressEvent, RunState, RunStatus, Workflow
 from shared.schemas.verdict import Verdict
@@ -171,7 +172,6 @@ class ProfileService:
 @dataclass(frozen=True)
 class Submission:
     run: RunRecord
-    version: IdeaVersion | None
     created: bool
 
 
@@ -181,7 +181,6 @@ class ValidationService:
     def __init__(
         self,
         profiles: ProfileRepository,
-        ideas: IdeaRepository,
         runs: RunRepository,
         evidence_mode: str,
         id_factory: IdFactory = new_id,
@@ -189,7 +188,6 @@ class ValidationService:
         scoring_mode: str = "mock",
     ) -> None:
         self._profiles = profiles
-        self._ideas = ideas
         self._runs = runs
         self._evidence_mode = evidence_mode
         self._scoring_mode = scoring_mode
@@ -198,38 +196,36 @@ class ValidationService:
     def submit(
         self, user_id: str, request: ValidateRequest, idempotency_key: str | None
     ) -> Submission:
-        fingerprint = hashlib.sha256(
-            f"{request.idea_id or ''}{request.idea_text}".encode()
-        ).hexdigest()
+        if request.base_version is not None and request.idea_id is None:
+            raise IdeaVersionConflict
+        material = f"{request.idea_id or ''}\u001f{request.idea_text}"
+        if request.base_version is not None:
+            material += f"\u001fbase-version:{request.base_version}"
+        fingerprint = hashlib.sha256(material.encode()).hexdigest()
         if idempotency_key is not None:
             existing = self._runs.find_by_key(user_id, idempotency_key)
             if existing is not None:
                 if existing.request_fingerprint != fingerprint:
                     raise IdempotencyConflict
-                return Submission(existing, None, False)
+                return Submission(existing, False)
         profile = self._profiles.get(user_id)
         if profile is None:
             raise ProfileRequired
-        if request.idea_id is None:
-            title = request.title or request.idea_text[:80]
-            _, version = self._ideas.create(user_id, self._new_id("idea"), title, request.idea_text)
-        else:
-            added = self._ideas.add_version(user_id, request.idea_id, request.idea_text)
-            if added is None:
-                raise NotFound
-            version = added
         run, created = self._runs.create(
             self._new_id("run"),
             user_id,
-            version.idea_id,
-            version.version,
+            request.idea_id or self._new_id("idea"),
+            None,
             profile,
             self._evidence_mode,
             idempotency_key,
             fingerprint,
             "Run queued. " + notice_for(self._evidence_mode, self._scoring_mode),
+            validation=request,
         )
-        return Submission(run, version, created)
+        if not created and run.request_fingerprint != fingerprint:
+            raise IdempotencyConflict
+        return Submission(run, created)
 
     def discover(
         self, user_id: str, request: DiscoverRequest, idempotency_key: str | None

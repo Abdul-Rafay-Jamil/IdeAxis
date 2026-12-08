@@ -3,6 +3,7 @@
 import json
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
 import httpx2
@@ -17,7 +18,9 @@ from services.orchestrator.verdict_client import HttpVerdictClient
 from services.profile.security import TokenService
 from services.verdict.main import create_app as verdict_app
 from services.verdict.rules import VerdictSettings
+from shared.errors import IdempotencyConflict
 from shared.internal import HEADER
+from shared.schemas.api import ValidateRequest
 from tests.conftest import AUTH_SECRET, INTERNAL_TOKEN, PASSWORD, PROFILE, Harness
 
 Make = Callable[..., Harness]
@@ -113,6 +116,55 @@ def test_validate_clarification_is_owned_persisted_and_redacted(harness: Harness
     )
     assert answer["answer"] not in harness.client.get(path + "/trace", headers=owner).text
     assert answer["answer"] not in harness.client.get(path, headers=owner).text
+
+
+def test_improvement_rejects_a_stale_base_and_preserves_versions(harness: Harness) -> None:
+    owner = harness.with_profile()
+    first = harness.submit(owner, "Campus tutoring scheduling")
+    idea = first["idea_id"]
+    changed = {
+        "idea_id": idea,
+        "base_version": 1,
+        "idea_text": "Campus tutoring for first-year students",
+    }
+    key = {**owner, "Idempotency-Key": "improve-v1"}
+    second = harness.client.post("/validate", headers=key, json=changed)
+    assert second.status_code == 202 and second.json()["idea_version"] == 2
+    retry = harness.client.post("/validate", headers=key, json=changed)
+    assert retry.json()["run_id"] == second.json()["run_id"]
+    changed["idea_text"] = "An edit based on an outdated verdict"
+    assert harness.client.post("/validate", headers=owner, json=changed).status_code == 409
+    assert (
+        code(harness.client.post("/validate", headers=owner, json=changed))
+        == "idea_version_conflict"
+    )
+    versions = harness.client.get(f"/ideas/{idea}/versions", headers=owner).json()["versions"]
+    assert [v["version"]["version"] for v in versions] == [1, 2]
+
+
+def test_concurrent_validate_idempotency_keeps_losing_edits_out_of_history(
+    harness: Harness,
+) -> None:
+    owner = harness.with_profile()
+    user_id = harness.client.get("/profile", headers=owner).json()["user_id"]
+    first = harness.submit(owner, "Campus tutoring scheduling")
+    idea = first["idea_id"]
+
+    def edit(text: str) -> str:
+        try:
+            return harness.profile.validation.submit(
+                user_id, ValidateRequest(idea_id=idea, idea_text=text), "shared-request-key"
+            ).run.id
+        except IdempotencyConflict:
+            return "conflict"
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        outcomes = list(
+            workers.map(edit, ("Revision by first browser", "Revision by second browser"))
+        )
+    assert outcomes.count("conflict") == 1
+    versions = harness.client.get(f"/ideas/{idea}/versions", headers=owner).json()["versions"]
+    assert [v["version"]["version"] for v in versions] == [1, 2]
 
 
 def test_register_and_login(harness: Harness) -> None:

@@ -63,7 +63,7 @@ export interface Run {
   } | null;
 }
 export type Accepted = { run_id: string; status: Status };
-export type ValidateInput = { title: string; idea_text: string; idea_id?: string };
+export type ValidateInput = { title: string; idea_text: string; idea_id?: string; base_version?: number };
 export interface BudgetApproval {
   id: string;
   status: "pending" | "approved" | "declined" | "expired" | "consumed" | "invalidated";
@@ -112,6 +112,7 @@ const errors: Record<string, string> = {
   approval_declined: "The requested action was declined, so this evaluation stopped.",
   approval_expired: "The request expired before it was approved.",
   not_found: "This item is unavailable for your account.",
+  idea_version_conflict: "This idea has changed. Open its latest version before applying improvements.",
   insecure_origin: "Use HTTPS or localhost to sign in.",
   unauthenticated: "Your session has expired. Sign in again to continue.",
 };

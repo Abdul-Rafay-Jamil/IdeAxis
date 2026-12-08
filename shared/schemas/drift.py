@@ -48,6 +48,7 @@ class Identity(Contract):
     dataset: Digest | None = None
     snapshot: Digest | None = None
     model: Digest | None = None
+    retrieval_config: Digest | None = None
     embedding_version: VersionTag | None = None
     embedding_dimension: PositiveInt | None = None
     window_days: PositiveInt | None = None

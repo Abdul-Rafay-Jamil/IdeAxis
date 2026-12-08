@@ -12,6 +12,7 @@ from scripts.evaluate_verdicts import (
     measure,
 )
 from services.verdict.rules import VerdictSettings
+from shared.schemas.ideas import Goal
 from shared.schemas.verdict import Decision, VerdictRequest
 
 
@@ -74,3 +75,40 @@ def test_missing_golden_inputs_never_produce_a_calibrated_config(rules: VerdictS
     assert result["state"] == "unavailable"
     assert result["coverage"] == {"tuning": 0, "holdout": 0}
     assert result["selected_rules"] is None and "splits" not in result
+
+
+def test_calibration_refuses_mixed_recorded_cohorts(
+    request_data: VerdictRequest, rules: VerdictSettings, tmp_path: Path
+) -> None:
+    labels_path = Path("eval/golden/labels.json")
+    cases = json.loads(labels_path.read_bytes())["cases"][:2]
+    model = "m10-pretrained:qwen@revision"
+    rows = []
+    for i, case in enumerate(cases):
+        request = request_data.model_copy(
+            update={
+                "run_id": f"recording-{i}",
+                "profile": request_data.profile.model_copy(update={"goal": Goal(case["goal"])}),
+                "scores": [
+                    score.model_copy(update={"model": model}) for score in request_data.scores
+                ],
+            }
+        )
+        rows.append(
+            json.dumps(
+                {
+                    "case_id": case["case_id"],
+                    "request": request.model_dump(mode="json"),
+                    "cohort": {
+                        "model": model,
+                        "prompt": f"m10-prompt@v{i + 2}",
+                        "rubric": request.rubrics_version,
+                        "workflow": "validate@v1-a",
+                    },
+                }
+            )
+        )
+    inputs = tmp_path / "requests.jsonl"
+    inputs.write_text("\n".join(rows), encoding="utf-8")
+    with pytest.raises(ValueError, match="one scoring cohort"):
+        run(labels_path, inputs, rules)

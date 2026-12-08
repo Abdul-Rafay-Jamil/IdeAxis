@@ -1,14 +1,22 @@
 """Golden recording and export keep private and fixture inputs out of calibration."""
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import httpx2
 import pytest
 
-from scripts.capture_golden_verdicts import capture, private_path, record_at_gateway
+from scripts.capture_golden_verdicts import (
+    capture,
+    observed_cohort,
+    private_path,
+    record_at_gateway,
+)
 from scripts.golden_set import GoldenCases
+from shared.schemas.runs import TraceRecord
+from shared.schemas.verdict import VerdictRequest
 from tests.conftest import Harness
 
 CASES = Path("eval/golden/cases.json")
@@ -74,3 +82,43 @@ def test_recording_submits_all_frozen_inputs_to_the_loopback_api(
     assert len(keys) == len(mapping) == len(saved_profiles) == 24
     assert submitted == [{"idea_text": case.idea_text} for case in cases.cases]
     assert json.loads(path.read_text()) == mapping
+
+
+def test_capture_verifies_prompt_and_workflow_identity(request_data: VerdictRequest) -> None:
+    model = "m10-pretrained:qwen@revision"
+    request = request_data.model_copy(
+        update={
+            "scores": [score.model_copy(update={"model": model}) for score in request_data.scores],
+        }
+    )
+    common = {
+        "run_id": request.run_id,
+        "agent": "worker",
+        "ts": datetime.now(UTC),
+        "step_id": 1,
+        "latency_ms": 0,
+    }
+    started = TraceRecord.model_validate(
+        common
+        | {
+            "kind": "decision",
+            "operation": "validate_started",
+            "config_version": "validate@v1-a",
+        }
+    )
+    scored = TraceRecord.model_validate(
+        common
+        | {
+            "kind": "llm_call",
+            "operation": "score_dimensions",
+            "models": [model],
+            "model_calls": 1,
+            "prompt_version": "m10-prompt@v3",
+        }
+    )
+    cohort = observed_cohort(request, [started, scored], "pretrained")
+    assert cohort.prompt == "m10-prompt@v3" and cohort.model == model
+    assert len({cohort, cohort.model_copy()}) == 1
+    changed = scored.model_copy(update={"prompt_version": "m10-prompt@v2"})
+    with pytest.raises(ValueError, match="single observed scoring prompt"):
+        observed_cohort(request, [started, scored, changed], "pretrained")

@@ -2,20 +2,24 @@
 
 import json
 import subprocess
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Event
 from typing import Any
 
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
 from scripts import evaluate_agenticops
 from scripts.eval_retrieval import baseline_mismatches
+from services.kb import drift_eval
 from services.kb.drift_eval import development_reference
 from services.kb.embedding import HashingEmbedder
 from services.kb.evaluation import judgment_fingerprint, load_benchmark, queries_fingerprint
 from services.kb.main import KbSettings, create_app
+from services.kb.pg_store import PgKnowledgeStore
 from services.kb.post_eval import PostIngestionEvaluation
 from services.kb.retrieval import RetrievalConfig
 from services.kb.store import MemoryKnowledgeStore
@@ -127,6 +131,66 @@ def test_evaluation_timeout_and_concurrent_trigger(
     assert worker.trigger() == "unavailable"
     report = json.loads((tmp_path / "ingestion-status.json").read_text())
     assert report["state"] == "evaluation_failed" and report["error"] == "evaluator_timeout"
+
+
+def test_post_ingestion_measurement_uses_the_ready_loopback_search(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Store(MemoryKnowledgeStore):
+        def dispose(self) -> None:
+            pass
+
+    store = Store()
+    store.set_embedding_meta("embedding@test", 3)
+    calls: list[str] = []
+
+    def unexpected(**_kwargs: Any) -> None:
+        raise AssertionError("runtime mode must reuse the loaded embedder")
+
+    def route(request: httpx2.Request) -> httpx2.Response:
+        assert str(request.url) == "http://127.0.0.1:8000/internal/search"
+        assert request.headers["X-Internal-Token"] == TOKEN
+        body = json.loads(request.content)
+        calls.append(body["mode"])
+        return httpx2.Response(
+            200,
+            json={
+                "schema_version": 1,
+                "query": body["query"],
+                "mode": body["mode"],
+                "filters": body["filters"],
+                "retrieved_at": NOW.isoformat(),
+                "embedding_model": "embedding@test",
+                "items": [],
+                "sources_in_results": 0,
+            },
+        )
+
+    client = httpx2.Client
+    monkeypatch.setattr(drift_eval, "open_knowledge_base", unexpected)
+    monkeypatch.setattr(drift_eval, "evaluation_slot", lambda _url: nullcontext(True))
+    monkeypatch.setattr(PgKnowledgeStore, "from_url", lambda _url: store)
+    monkeypatch.setattr(
+        httpx2, "Client", lambda **kwargs: client(**kwargs, transport=httpx2.MockTransport(route))
+    )
+    monkeypatch.setenv("IDEAXIS_KB_DATABASE_URL", "postgresql+psycopg://fixture")
+    monkeypatch.setenv("IDEAXIS_KB_INTERNAL_TOKEN", TOKEN)
+    assert (
+        drift_eval.run(
+            tmp_path,
+            tmp_path / "baselines",
+            Path("eval/retrieval/queries.human.yaml"),
+            "ingestion",
+            measure_only=True,
+            runtime_search="http://127.0.0.1:8000",
+        )
+        == 0
+    )
+    assert calls == ["hybrid_rerank"] * 20
+    reports = read_reports(tmp_path)
+    assert reports.retrieval and reports.retrieval.state == "missing_baseline"
+    with pytest.raises(ValueError, match="loopback"):
+        drift_eval.runtime_search_url("http://example.test:8000")
 
 
 def test_reports_require_operator_and_fail_closed_with_raw_data(

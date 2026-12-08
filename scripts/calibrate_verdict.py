@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from scripts.capture_golden_verdicts import CaptureCohort
 from scripts.evaluate_verdicts import CalibrationSet, Metrics, load_rules, measure
 from scripts.golden_set import to_calibration
 from services.verdict.rules import VerdictSettings
@@ -93,6 +94,7 @@ def run(labels_path: Path, inputs_path: Path | None, baseline: VerdictSettings) 
     ):
         raise ValueError("the frozen golden reference requires two disjoint 12-case splits")
     inputs: dict[str, VerdictRequest] = {}
+    cohorts: set[CaptureCohort | None] = set()
     input_bytes = inputs_path.read_bytes() if inputs_path is not None else b""
     goals = {case["case_id"]: case["goal"] for case in labels["cases"]}
     if inputs_path is not None:
@@ -107,7 +109,19 @@ def run(labels_path: Path, inputs_path: Path | None, baseline: VerdictSettings) 
                     previous.run_id == request.run_id for previous in inputs.values()
                 ):
                     raise ValueError("frozen case goal mismatch or duplicate captured run")
+                provenance = (
+                    CaptureCohort.model_validate(row["cohort"]) if "cohort" in row else None
+                )
+                if provenance is not None and (
+                    provenance.rubric != request.rubrics_version
+                    or any(score.model != provenance.model for score in request.scores)
+                ):
+                    raise ValueError("capture provenance does not match the verdict request")
+                cohorts.add(provenance)
                 inputs[key] = request
+    if len(cohorts) > 1:
+        raise ValueError("calibration requires one scoring cohort across both frozen folds")
+    cohort = next(iter(cohorts), None)
     coverage = {name: len(ids & inputs.keys()) for name, ids in splits.items()}
     result: dict[str, Any] = {
         "schema_version": 1,
@@ -119,6 +133,7 @@ def run(labels_path: Path, inputs_path: Path | None, baseline: VerdictSettings) 
         "scope": "deterministic_engine_provisional_reference",
         "coverage": coverage,
         "expected_per_split": 12,
+        "recorded_scorer_cohort": cohort.model_dump(mode="json") if cohort else None,
         "baseline_rules": baseline.model_dump(include=RULES, mode="json"),
         "state": "unavailable",
         "selected_rules": None,

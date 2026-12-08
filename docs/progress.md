@@ -1,5 +1,10 @@
 # Progress
 
+### 2026-12-07 - Batch 9 evaluation integration
+
+- Published Batch 8 in PR #25. Batch 9 prevents mixed recorded scorer cohorts and reuses the running KB embedder for post-ingestion evaluation.
+- Genuine calibration and current retrieval remain blocked by private inputs. See the [Batch 9 evaluation handoff](handoff/batch-9-evaluation.md).
+
 ### 2026-12-07 - Batch 8 compliance and functional follow-up
 
 - Published Batch 7 in PR #24 after PR #23 merged. Fixed the hosted decline test to verify the audit record and absence of dispatch.

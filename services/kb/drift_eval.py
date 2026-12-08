@@ -4,13 +4,15 @@ import argparse
 import json
 import os
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import asdict
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
+import httpx2
 from sqlalchemy import create_engine, text
 from sqlalchemy.pool import NullPool
 
@@ -26,6 +28,7 @@ from services.kb.model import MANIFEST
 from services.kb.retrieval import RetrievalConfig
 from services.kb.snapshot import CARDS_FILE, sha256_file
 from shared.drift import compare
+from shared.internal import HEADER
 from shared.report_files import publish, read_json
 from shared.schemas.drift import (
     Baseline,
@@ -139,6 +142,21 @@ def _compare(
     return compare(observed, baseline, thresholds).model_copy(update={"trigger": trigger})
 
 
+def runtime_search_url(value: str) -> str:
+    url = urlsplit(value)
+    if (
+        url.scheme != "http"
+        or url.hostname not in {"127.0.0.1", "::1"}
+        or url.username is not None
+        or url.password is not None
+        or url.path not in {"", "/"}
+        or url.query
+        or url.fragment
+    ):
+        raise ValueError("KB runtime evaluation must use a loopback service origin")
+    return value.rstrip("/")
+
+
 def run(
     report_dir: Path,
     baseline_dir: Path,
@@ -150,14 +168,42 @@ def run(
     measure_only: bool = False,
     *,
     reference: Baseline | None = None,
+    runtime_search: str | None = None,
 ) -> int:
     url = os.environ.get("IDEAXIS_KB_DATABASE_URL")
-    with evaluation_slot(url) as acquired:
+    with evaluation_slot(url) as acquired, ExitStack() as resources:
         if not acquired:
             return 3
         snapshot = None if url else sha256_file(DEFAULT_SNAPSHOT / CARDS_FILE)
         config = RetrievalConfig(min_similarity=min_similarity)
-        retriever, store, _ = open_knowledge_base(config=config)
+        if runtime_search is None:
+            retriever, store, _ = open_knowledge_base(config=config)
+            search_backend = retriever.search
+        else:
+            from services.kb.pg_store import PgKnowledgeStore
+
+            origin = runtime_search_url(runtime_search)
+            token = os.environ.get("IDEAXIS_KB_INTERNAL_TOKEN", "")
+            if not url or len(token) < 32:
+                raise ValueError("runtime evaluation requires the KB database and internal token")
+            store = PgKnowledgeStore.from_url(url)
+            resources.callback(store.dispose)
+            client = resources.enter_context(
+                httpx2.Client(
+                    base_url=origin,
+                    headers={HEADER: token},
+                    timeout=8,
+                    trust_env=False,
+                    follow_redirects=False,
+                )
+            )
+
+            def search_backend(request: SearchRequest) -> SearchResponse:
+                response = client.post(
+                    "/internal/search", json=request.model_dump(mode="json")
+                ).raise_for_status()
+                return SearchResponse.model_validate_json(response.content)
+
         if snapshot is not None and snapshot != sha256_file(DEFAULT_SNAPSHOT / CARDS_FILE):
             raise ValueError("snapshot changed during evaluation startup")
         backend: Literal["memory", "pgvector"] = "pgvector" if url else "memory"
@@ -191,7 +237,7 @@ def run(
         citations: set[str] = set()
 
         def search(request: SearchRequest) -> SearchResponse:
-            response = retriever.search(request)
+            response = search_backend(request)
             citations.update(hit.evidence_id for hit in response.items[:5])
             return response
 
@@ -264,6 +310,7 @@ def main() -> int:
     parser.add_argument("--min-similarity", type=float, default=0.55)
     parser.add_argument("--measure-only", action="store_true")
     parser.add_argument("--development-reference", type=Path)
+    parser.add_argument("--runtime-search", help="authenticated running KB on a loopback origin")
     args = parser.parse_args()
     try:
         if not 0 <= args.min_similarity <= 1:
@@ -285,6 +332,7 @@ def main() -> int:
             reference=development_reference(args.development_reference)
             if args.development_reference
             else None,
+            runtime_search=args.runtime_search,
         )
     except Exception:
         # Do not place SQL connection strings, query text or paths in an evaluation artifact.

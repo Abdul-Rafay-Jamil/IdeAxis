@@ -114,9 +114,15 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
     provider = LlamaCppProvider(client, args.model_id, entry, RUNTIME)
     if not await provider.ready():
         raise SystemExit("llama.cpp is not serving the pinned artifact at " + args.runtime_url)
-    recording = Recording(ScoringService(provider, Limits(generation_timeout_seconds=args.timeout)))
+    recording = Recording(
+        ScoringService(
+            provider,
+            Limits(generation_timeout_seconds=args.timeout),
+            prompt_version=args.prompt_version,
+        )
+    )
     rubrics = load_rubrics(RUBRICS)
-    agents = ScoringAgents(rubrics, recording)
+    agents = ScoringAgents(rubrics, recording, prompt_version=args.prompt_version)
     retriever, _, _ = open_knowledge_base()
     results: list[dict[str, Any]] = []
     for probe in PROBES[: args.probes]:
@@ -160,6 +166,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runtime-url", default="http://127.0.0.1:8080")
     parser.add_argument("--model-id", default="qwen2.5-1.5b-instruct-q4_k_m")
+    parser.add_argument(
+        "--prompt-version", default="m10-prompt@v2", choices=["m10-prompt@v2", "m10-prompt@v3"]
+    )
     parser.add_argument("--probes", type=int, default=3, help=f"first N of {len(PROBES)}")
     parser.add_argument("--evidence", type=int, default=8)
     parser.add_argument("--timeout", type=float, default=300)
@@ -172,7 +181,7 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     path = out / f"smoke-{args.model_id}-{stamp}.json"
-    path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    path.write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
     print(json.dumps(report["summary"], indent=2))
     print(f"raw results: {path}")
 

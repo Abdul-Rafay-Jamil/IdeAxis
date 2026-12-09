@@ -59,6 +59,81 @@ class Limits:
     max_output_tokens: int = 400
 
 
+# Greedy decoding repeats a deterministic mistake, so the one retry samples with a little
+# temperature and a different seed. Validation of the retried reply is unchanged.
+RETRY_TEMPERATURE = 0.4
+
+# How to fix the validator findings that small models repeat. Fixed text only; none of it
+# changes what counts as valid, it only says what a valid reply looks like.
+_REMEDIES: tuple[tuple[str, str], ...] = (
+    (
+        "legal or safety blocker requires a risk score",
+        "Name a blocker only when the idea is plainly unlawful or dangerous, and then the risk "
+        "score must be 1 or lower. For ordinary concerns such as personal data or privacy, set "
+        "legal_or_safety_blocker to null and keep your score.",
+    ),
+    (
+        "duplicate product must cite its evidence id",
+        "In this reply set duplicate_product and duplicate_evidence_id to null. Keep citing the "
+        "evidence ids that support your score in evidence_ids.",
+    ),
+    (
+        "duplicate product name does not appear",
+        "In this reply set duplicate_product and duplicate_evidence_id to null. Keep citing the "
+        "evidence ids that support your score in evidence_ids.",
+    ),
+)
+
+
+def with_correction(messages: list[dict[str, str]], problems: list[str]) -> list[dict[str, str]]:
+    """The same prompt with the validator's findings appended to the last user message.
+
+    The findings and the remedies are fixed text, never model or evidence text. Validation is
+    unchanged: the retried output is checked by exactly the same rules.
+    """
+    shown = problems[:4]
+    remedies = [hint for key, hint in _REMEDIES if any(key in problem for problem in shown)]
+    note = (
+        "Your previous reply was rejected: "
+        + "; ".join(shown)
+        + ". "
+        + " ".join(remedies)
+        + " Reply again with one JSON object that follows every rule."
+    )
+    last = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + note}
+    return [*messages[:-1], last]
+
+
+# Optional gate fields that small models fill in inconsistently. When the validator rejects one,
+# the retry's decoding schema allows only null for it: the model can still answer the dimension,
+# it just cannot repeat the inconsistent claim. The reply is validated by the same rules.
+_GATE_FIELDS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("legal or safety blocker", ("legal_or_safety_blocker",)),
+    ("duplicate product", ("duplicate_product", "duplicate_evidence_id")),
+)
+
+
+def constrain_retry_schema(
+    schema: dict[str, object], problems: list[str]
+) -> tuple[dict[str, object], list[str]]:
+    """The schema for the retry, and the gate fields it suppresses (empty when none)."""
+    properties = schema.get("properties")
+    if not isinstance(properties, dict):
+        return schema, []
+    suppressed = [
+        name
+        for key, names in _GATE_FIELDS
+        if any(key in problem for problem in problems)
+        for name in names
+        if name in properties
+    ]
+    if not suppressed:
+        return schema, []
+    return {**schema, "properties": {**properties, **{n: {"type": "null"} for n in suppressed}}}, (
+        suppressed
+    )
+
+
 class ScoringService:
     def __init__(
         self,
@@ -103,10 +178,12 @@ class ScoringService:
         usage = Usage()
         unavailable: ProviderError | None = None
         async with self._slot():
-            for _ in range(2):  # the first try and exactly one retry on invalid output
+            prompt = messages
+            attempt_schema = schema
+            for number in range(2):  # the first try and exactly one retry on invalid output
                 try:
                     judgment, generation = await self._attempt(
-                        self._primary, request, messages, schema, attempts
+                        self._primary, request, prompt, attempt_schema, attempts, retry=number > 0
                     )
                 except ProviderError as exc:
                     unavailable = exc
@@ -114,6 +191,21 @@ class ScoringService:
                 usage = _add(usage, generation)
                 if judgment is not None:
                     return self._response(judgment, self._primary, usage, started, attempts)
+                # Greedy decoding repeats a deterministic mistake, so the retry says what failed.
+                prompt = with_correction(messages, attempts[-1].problems)
+                attempt_schema, suppressed = constrain_retry_schema(schema, attempts[-1].problems)
+                if suppressed:
+                    logger.warning(
+                        "gate_fields_suppressed_on_retry",
+                        extra={
+                            "fields": {
+                                "run_id": request.run_id,
+                                "agent": request.agent,
+                                "dimension": request.dimension.value,
+                                "suppressed": suppressed,
+                            }
+                        },
+                    )
         reason = (
             f"local model unavailable ({unavailable.code})"
             if unavailable
@@ -147,6 +239,18 @@ class ScoringService:
         if unavailable is not None and not any(a.valid is False and not a.error for a in attempts):
             raise Unavailable(unavailable.code, attempts)
         self.stats["invalid"] += 1
+        logger.warning(
+            "model_output_invalid",
+            extra={
+                "fields": {
+                    "run_id": request.run_id,
+                    "agent": request.agent,
+                    "dimension": request.dimension.value,
+                    # Validator findings only (fixed rule text), never model or evidence text.
+                    "problems": [a.problems for a in attempts if a.valid is False],
+                }
+            },
+        )
         raise OutputInvalid(reason, attempts)
 
     def _may_fall_back(self, request: ModelScoreRequest, unavailable: ProviderError | None) -> bool:
@@ -166,6 +270,7 @@ class ScoringService:
         messages: list[dict[str, str]],
         schema: dict[str, object],
         attempts: list[Attempt],
+        retry: bool = False,
     ) -> tuple[ModelJudgment | None, Generation]:
         started = time.perf_counter()
         began = datetime.now(UTC)
@@ -202,6 +307,8 @@ class ScoringService:
                         self._limits.max_output_tokens,
                         request.completion_tokens_per_attempt or self._limits.max_output_tokens,
                     ),
+                    temperature=RETRY_TEMPERATURE if retry else 0.0,
+                    seed=1 if retry else 0,
                 )
         except TimeoutError as exc:
             attempts.append(

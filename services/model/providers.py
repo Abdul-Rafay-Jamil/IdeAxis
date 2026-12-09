@@ -55,6 +55,9 @@ class Provider(Protocol):
         messages: list[dict[str, str]],
         schema: dict[str, Any],
         max_tokens: int,
+        *,
+        temperature: float = 0.0,
+        seed: int = 0,
     ) -> Generation: ...
 
     async def ready(self) -> bool: ...
@@ -75,6 +78,59 @@ def local_identity(model_id: str, entry: dict[str, Any], runtime: str) -> ModelI
     )
 
 
+def consistent_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """Decoding schema that makes the output's own consistency rules unbreakable.
+
+    A union of objects: either an abstention (no score, no confidence, no citation, no gate
+    claim) or a scored reply that cites evidence (profile-based feasibility may cite none) and,
+    when it names a legal or safety blocker, scores 1 or less. It only narrows what the runtime
+    may emit; every reply is still checked by the application's validators.
+    """
+    props = schema.get("properties")
+    if not isinstance(props, dict) or not {"abstain", "score", "confidence"} <= props.keys():
+        return schema
+    null: dict[str, Any] = {"type": "null"}
+    gates = [
+        k
+        for k in ("legal_or_safety_blocker", "duplicate_product", "duplicate_evidence_id")
+        if k in props
+    ]
+    abstained = {
+        **props,
+        "abstain": {"enum": [True]},
+        "score": null,
+        "confidence": null,
+        "evidence_ids": {**props["evidence_ids"], "maxItems": 0},
+        **{k: null for k in gates},
+    }
+    basis = props.get("basis", {})
+    profile_allowed = "profile" in (basis.get("enum") or []) if isinstance(basis, dict) else False
+    cited = props["evidence_ids"] if profile_allowed else {**props["evidence_ids"], "minItems": 1}
+    number = {k: v for k, v in props["score"].items() if k != "type"}
+    confidence = {k: v for k, v in props["confidence"].items() if k != "type"}
+    scored = {
+        **props,
+        "abstain": {"enum": [False]},
+        "score": {"type": "number", **number},
+        "confidence": {"type": "number", **confidence},
+        "evidence_ids": cited,
+    }
+    variants = [abstained, scored]
+    if "legal_or_safety_blocker" in props:
+        no_blocker = {**scored, "legal_or_safety_blocker": null}
+        named = {
+            **scored,
+            "score": {"type": "number", "minimum": 0, "maximum": 1},
+            "legal_or_safety_blocker": {"type": "string", "minLength": 1, "maxLength": 256},
+        }
+        variants = [abstained, no_blocker, named]
+    return {
+        "anyOf": [
+            {**schema, "properties": variant, "required": list(variant)} for variant in variants
+        ]
+    }
+
+
 class LlamaCppProvider:
     def __init__(
         self, client: httpx2.AsyncClient, model_id: str, entry: dict[str, Any], runtime: str
@@ -90,6 +146,9 @@ class LlamaCppProvider:
         messages: list[dict[str, str]],
         schema: dict[str, Any],
         max_tokens: int,
+        *,
+        temperature: float = 0.0,
+        seed: int = 0,
     ) -> Generation:
         if request.input_tokens_per_attempt is not None:
             return await self._bounded_generate(
@@ -97,15 +156,21 @@ class LlamaCppProvider:
                 schema,
                 request.input_tokens_per_attempt,
                 max_tokens,
+                temperature,
+                seed,
             )
         body: dict[str, Any] = {
             "messages": messages,
-            "temperature": 0,
-            "seed": 0,
+            "temperature": temperature,
+            "seed": seed,
             "max_tokens": max_tokens,
             "response_format": {
                 "type": "json_schema",
-                "json_schema": {"name": "judgment", "strict": True, "schema": schema},
+                "json_schema": {
+                    "name": "judgment",
+                    "strict": True,
+                    "schema": consistent_schema(schema),
+                },
             },
         }
         if self._template_kwargs:
@@ -140,6 +205,8 @@ class LlamaCppProvider:
         schema: dict[str, Any],
         input_limit: int,
         output_limit: int,
+        temperature: float = 0.0,
+        seed: int = 0,
     ) -> Generation:
         async def post(path: str, payload: dict[str, Any]) -> dict[str, Any]:
             try:
@@ -182,9 +249,9 @@ class LlamaCppProvider:
             {
                 "prompt": tokens,
                 "n_predict": output_limit,
-                "json_schema": schema,
-                "temperature": 0,
-                "seed": 0,
+                "json_schema": consistent_schema(schema),
+                "temperature": temperature,
+                "seed": seed,
                 "stream": False,
                 "return_tokens": True,
             },
@@ -242,6 +309,9 @@ class HostedProvider:
         messages: list[dict[str, str]],
         schema: dict[str, Any],
         max_tokens: int,
+        *,
+        temperature: float = 0.0,
+        seed: int = 0,
     ) -> Generation:
         body = HostedInferenceRequest(
             messages=[ChatMessage.model_validate(m) for m in messages],
@@ -319,6 +389,9 @@ class FixtureProvider:
         messages: list[dict[str, str]],
         schema: dict[str, Any],
         max_tokens: int,
+        *,
+        temperature: float = 0.0,
+        seed: int = 0,
     ) -> Generation:
         if self._scripted:
             return Generation(text=self._scripted.pop(0))

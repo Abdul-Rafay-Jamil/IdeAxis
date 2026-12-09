@@ -47,9 +47,15 @@ PROFILE = {
 }  # fmt: skip
 MODEL_ID = "qwen3-1.7b-ft-q4_k_m"
 PROMPT = "m10-prompt@v3"
-DEFAULT_LLAMA = Path("E:/ideaxis-artifacts/m10/llama.cpp-b12973/llama-server.exe")
-DEFAULT_SNAPSHOT = Path("E:/ideaxis-artifacts/data/snapshot")
-DEFAULT_MODELS = Path("E:/ideaxis-artifacts/models")
+DEFAULT_LLAMA = Path(
+    os.environ.get(
+        "IDEAXIS_LLAMA_SERVER", "E:/ideaxis-artifacts/m10/llama.cpp-b12973/llama-server.exe"
+    )
+)
+DEFAULT_SNAPSHOT = Path(
+    os.environ.get("IDEAXIS_SNAPSHOT_DIR", "E:/ideaxis-artifacts/data/snapshot")
+)
+DEFAULT_MODELS = Path(os.environ.get("IDEAXIS_KB_MODELS_DIR", "E:/ideaxis-artifacts/models"))
 
 
 def create_real_kb() -> FastAPI:

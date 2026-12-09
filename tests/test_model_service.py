@@ -24,6 +24,7 @@ from services.model.providers import (
     HostedProvider,
     LlamaCppProvider,
     ProviderError,
+    local_identity,
 )
 from services.model.service import (
     Busy,
@@ -97,8 +98,14 @@ class Scripted:
         self.calls = 0
         self.active = 0
         self.peak = 0
+        self.prompts: list[list[dict[str, str]]] = []
+        self.schemas: list[dict[str, Any]] = []
+        self.sampling: list[dict[str, Any]] = []
 
-    async def generate(self, *_: Any) -> Generation:
+    async def generate(self, *args: Any, **sampling: Any) -> Generation:
+        self.sampling.append(sampling)
+        self.prompts.append(args[1])
+        self.schemas.append(args[2])
         self.calls += 1
         self.active += 1
         self.peak = max(self.peak, self.active)
@@ -238,6 +245,158 @@ def test_invalid_output_is_retried_exactly_once() -> None:
     primary = Scripted("pretrained", ["oops", json.dumps(GOOD)])
     response = run(ScoringService(primary, Limits()).score(request()))
     assert primary.calls == 2 and [a.valid for a in response.attempts] == [False, True]
+
+
+def test_the_retry_tells_the_model_what_the_validator_rejected() -> None:
+    bad = json.dumps({**GOOD, "evidence_ids": ["x#c0"]})
+    primary = Scripted("pretrained", [bad, json.dumps(GOOD)])
+    response = run(ScoringService(primary, Limits()).score(request()))
+    first, second = primary.prompts
+    assert response.judgment.score == 3.5 and [a.valid for a in response.attempts] == [False, True]
+    assert second[:-1] == first[:-1]  # only the last user message gains the note
+    assert second[-1]["content"].startswith(first[-1]["content"])
+    assert "Your previous reply was rejected" in second[-1]["content"]
+    assert response.attempts[0].problems[0][:40] in second[-1]["content"]
+    assert "rejected" not in first[-1]["content"]
+
+
+def test_the_retry_says_how_to_fix_the_failures_small_models_repeat() -> None:
+    from services.model.service import with_correction
+
+    base = [{"role": "system", "content": "rules"}, {"role": "user", "content": "task"}]
+    blocker = with_correction(
+        base, ["a named legal or safety blocker requires a risk score of 1 or less"]
+    )[-1]["content"]
+    assert "set legal_or_safety_blocker to null" in blocker and "1 or lower" in blocker
+    cite = with_correction(
+        base, ["a duplicate product must cite its evidence id among evidence_ids"]
+    )
+    assert "set duplicate_product and duplicate_evidence_id to null" in cite[-1]["content"]
+    name = with_correction(
+        base, ["the duplicate product name does not appear in its cited evidence"]
+    )
+    assert "Keep citing the evidence ids" in name[-1]["content"]
+    other = with_correction(base, ["some other problem"])[-1]["content"]
+    assert "legal_or_safety_blocker" not in other and "duplicate_product" not in other
+    assert base[-1]["content"] == "task"  # the original prompt is not modified
+
+
+def test_the_retry_schema_suppresses_only_the_gate_fields_the_validator_rejected() -> None:
+    from services.model.service import constrain_retry_schema
+
+    schema: dict[str, Any] = {
+        "type": "object",
+        "properties": {
+            "score": {"type": ["number", "null"]},
+            "legal_or_safety_blocker": {"type": ["string", "null"]},
+            "duplicate_product": {"type": ["string", "null"]},
+            "duplicate_evidence_id": {"enum": ["a#c0", None]},
+        },
+    }
+    blocker, names = constrain_retry_schema(
+        schema, ["a named legal or safety blocker requires a risk score of 1 or less"]
+    )
+    assert names == ["legal_or_safety_blocker"]
+    blocked: dict[str, Any] = blocker["properties"]  # type: ignore[assignment]
+    assert blocked["legal_or_safety_blocker"] == {"type": "null"}
+    assert blocked["duplicate_product"] == schema["properties"]["duplicate_product"]
+    duplicate, names = constrain_retry_schema(
+        schema, ["a duplicate product must cite its evidence id among evidence_ids"]
+    )
+    assert names == ["duplicate_product", "duplicate_evidence_id"]
+    dup: dict[str, Any] = duplicate["properties"]  # type: ignore[assignment]
+    assert dup["duplicate_evidence_id"] == {"type": "null"}
+    assert dup["score"] == schema["properties"]["score"]
+    same, names = constrain_retry_schema(schema, ["the score is out of range"])
+    assert names == [] and same is schema
+    assert schema["properties"]["legal_or_safety_blocker"] == {"type": ["string", "null"]}
+
+
+def test_a_rejected_duplicate_claim_is_retried_under_a_schema_without_it() -> None:
+    competition = request(
+        dimension=Dimension.COMPETITION,
+        agent="competition",
+        rubric=RUBRIC.model_copy(update={"dimension": Dimension.COMPETITION}),
+        extras=[Extra.DUPLICATE],
+    )
+    bad = json.dumps({**GOOD, "duplicate_product": "Roofle", "duplicate_evidence_id": None})
+    good = json.dumps({**GOOD, "duplicate_product": None, "duplicate_evidence_id": None})
+    primary = Scripted("pretrained", [bad, good])
+    response = run(ScoringService(primary, Limits()).score(competition))
+    first, second = primary.schemas
+    assert [a.valid for a in response.attempts] == [False, True]
+    assert first["properties"]["duplicate_product"] != {"type": "null"}
+    assert second["properties"]["duplicate_product"] == {"type": "null"}
+    assert second["properties"]["duplicate_evidence_id"] == {"type": "null"}
+    assert second["properties"]["score"] == first["properties"]["score"]  # nothing else changes
+
+
+def test_only_the_retry_samples_so_it_is_not_the_same_greedy_answer() -> None:
+    bad = json.dumps({**GOOD, "evidence_ids": ["x#c0"]})
+    primary = Scripted("pretrained", [bad, json.dumps(GOOD)])
+    run(ScoringService(primary, Limits()).score(request()))
+    first, second = primary.sampling
+    assert first == {"temperature": 0.0, "seed": 0}
+    assert second == {"temperature": 0.4, "seed": 1}
+
+
+def _variants(schema: dict[str, Any]) -> list[dict[str, Any]]:
+    from services.model.providers import consistent_schema
+
+    out = consistent_schema(schema)["anyOf"]
+    assert isinstance(out, list)
+    return out
+
+
+def test_the_decoding_schema_is_abstain_or_a_scored_reply_that_cites() -> None:
+    schema = json_schema(request(extras=[Extra.BLOCKER]))
+    abstain, plain, named = _variants(schema)
+    a = abstain["properties"]
+    assert a["abstain"] == {"enum": [True]} and a["score"] == {"type": "null"}
+    assert a["confidence"] == {"type": "null"} and a["evidence_ids"]["maxItems"] == 0
+    assert a["legal_or_safety_blocker"] == {"type": "null"}
+    for scored in (plain, named):
+        p = scored["properties"]
+        assert p["abstain"] == {"enum": [False]} and p["score"]["type"] == "number"
+        assert p["evidence_ids"]["minItems"] == 1  # a score must cite evidence
+    assert plain["properties"]["legal_or_safety_blocker"] == {"type": "null"}
+    assert named["properties"]["score"]["maximum"] == 1  # a named blocker needs a score <= 1
+    assert named["properties"]["legal_or_safety_blocker"]["type"] == "string"
+    assert all(v["required"] == list(v["properties"]) for v in (abstain, plain, named))
+
+
+def test_profile_based_feasibility_may_still_score_without_a_citation() -> None:
+    from shared.schemas.verdict import Dimension
+
+    feasibility = request(
+        dimension=Dimension.FEASIBILITY,
+        agent="feasibility",
+        rubric=RUBRIC.model_copy(update={"dimension": Dimension.FEASIBILITY}),
+        extras=[Extra.BUILD_HOURS],
+    )
+    schema = json_schema(feasibility, "m10-prompt@v3")
+    _, scored = _variants(schema)
+    assert "profile" in schema["properties"]["basis"]["enum"]
+    assert "minItems" not in scored["properties"]["evidence_ids"]
+
+
+def test_the_decoding_schema_only_narrows_and_leaves_the_original_alone() -> None:
+    from services.model.providers import consistent_schema
+
+    schema = json_schema(request())
+    before = json.dumps(schema, sort_keys=True)
+    consistent_schema(schema)
+    assert json.dumps(schema, sort_keys=True) == before
+    unrelated: dict[str, Any] = {"type": "object", "properties": {"x": {"type": "string"}}}
+    assert consistent_schema(unrelated) is unrelated
+
+
+def test_a_corrected_retry_is_still_validated_by_the_same_rules() -> None:
+    bad = json.dumps({**GOOD, "evidence_ids": ["x#c0"]})
+    primary = Scripted("pretrained", [bad, bad])
+    with pytest.raises(OutputInvalid):
+        run(ScoringService(primary, Limits()).score(request()))
+    assert primary.calls == 2 and "rejected" in primary.prompts[1][-1]["content"]
 
 
 def test_two_invalid_outputs_without_fallback_fail_and_never_invent_a_score() -> None:
@@ -390,12 +549,34 @@ def test_fixture_provider_is_unmistakably_labelled() -> None:
     assert response.judgment.reason == FIXTURE_REASON and "TEST FIXTURE" in FIXTURE_REASON
 
 
-def test_manifest_pins_two_apache_licensed_candidates_with_checksums() -> None:
+def test_manifest_pins_apache_licensed_models_with_checksums() -> None:
     models = json.loads(MANIFEST.read_text(encoding="utf-8"))["models"]
-    assert set(models) == {"qwen2.5-1.5b-instruct-q4_k_m", "qwen3-1.7b-q8_0"}
-    for entry in models.values():
+    assert set(models) == {
+        "qwen2.5-1.5b-instruct-q4_k_m",
+        "qwen3-1.7b-q8_0",
+        "qwen3-1.7b-ft-q4_k_m",
+    }
+    for name, entry in models.items():
         assert entry["license"] == "Apache-2.0" and len(entry["sha256"]) == 64
-        assert len(entry["revision"]) == 40 and entry["kind"] == "pretrained"
+        assert len(entry["base_revision"]) == 40
+        if entry["kind"] == "finetuned":
+            # The revision is the SHA-256 of the LoRA adapter the GGUF was merged from.
+            assert name == "qwen3-1.7b-ft-q4_k_m" and len(entry["revision"]) == 64
+        else:
+            assert entry["kind"] == "pretrained" and len(entry["revision"]) == 40
+
+
+def test_the_finetuned_entry_is_labelled_as_finetuned_on_the_pinned_base() -> None:
+    entry = load_manifest_entry(MANIFEST, "qwen3-1.7b-ft-q4_k_m")
+    base = load_manifest_entry(MANIFEST, "qwen3-1.7b-q8_0")
+    assert entry["kind"] == "finetuned"
+    assert entry["base_model"] == base["base_model"]
+    assert entry["base_revision"] == base["base_revision"]  # same pinned Qwen3-1.7B snapshot
+    assert entry["chat_template_kwargs"] == {"enable_thinking": False}
+    assert entry["artifact"].endswith(".gguf") and entry["bytes"] > 0
+    identity = local_identity("qwen3-1.7b-ft-q4_k_m", entry, "llama.cpp")
+    assert identity.kind == "finetuned"
+    assert identity.tag == "m10-finetuned:qwen3-1.7b-ft-q4_k_m@" + entry["revision"][:12]
 
 
 def test_weights_are_verified_against_the_manifest(tmp_path: Path) -> None:

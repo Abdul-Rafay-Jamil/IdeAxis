@@ -390,7 +390,7 @@ class _AlwaysDown:
 
     identity = _F.identity
 
-    async def generate(self, *_: Any) -> Any:
+    async def generate(self, *_: Any, **__: Any) -> Any:
         from services.model.providers import ProviderError
 
         raise ProviderError("runtime_unavailable")

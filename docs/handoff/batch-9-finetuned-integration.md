@@ -52,6 +52,19 @@ python -m scripts.real_stack --gguf <gguf> --journey E:\ideaxis-artifacts\m10\jo
 
 The first scoring request takes minutes: about 30 s per dimension call on this CPU.
 
+## Environment variables
+
+| Variable | Meaning |
+| --- | --- |
+| `IDEAXIS_MODEL_MODEL_ID` / `IDEAXIS_MODEL_ARTIFACT` / `IDEAXIS_SCORING_PROMPT_VERSION` | `qwen3-1.7b-ft-q4_k_m` / `qwen3-1.7b-ft-q4_k_m.gguf` / `m10-prompt@v3`. Select the tuned model in Compose or the cluster. **Not the default** in this PR. |
+| `IDEAXIS_MODEL_WEIGHTS_DIR` | Private directory holding the verified GGUF (outside Git). |
+| `IDEAXIS_SNAPSHOT_DIR`, `IDEAXIS_KB_MODELS_DIR` | Private knowledge-base snapshot and the pinned BGE ONNX model, used by `scripts.real_stack`. |
+| `IDEAXIS_LLAMA_SERVER` | Path to `llama-server` (release `b12973`) for `scripts.real_stack`. |
+| `IDEAXIS_MODEL_MAX_QUEUE`, `IDEAXIS_SCORERS_MODEL_TIMEOUT_SECONDS`, `IDEAXIS_ORCHESTRATOR_SCORER_TIMEOUT_SECONDS` | Queue depth and waits for several users on one CPU slot. `real_stack` sets 48, 1800 and 1800. |
+
+`scripts.real_stack` generates its own secrets and a throwaway SQLite database at start-up; nothing
+secret is stored or committed.
+
 ## Verified results (actual runs, 2026-12-09)
 
 | Check | Result |
@@ -65,7 +78,7 @@ The first scoring request takes minutes: about 30 s per dimension call on this C
 | Challenge | The critic (M12) examined a counterevidence excerpt and **rejected** it ("citations do not establish this objection"), leaving the verdict unchanged. A rejected challenge is a valid outcome; an accepted challenge on real data was not exercised (it is covered by the fixture smoke). |
 | Website against the real stack (`npm run browser:real`) | Passed: sign-up, onboarding, Validate, the six model-scored dimensions rendered, `models` = the fine-tuned tag only, `evidence_mode` live, persisted after refresh, listed in History. Verdict PIVOT (58.5). |
 | Load: 3 users validating at once, one CPU model slot | After the fixes below: **3 of 3 runs succeeded** (890 s), 0 rejected outputs. Before the fixes the same test lost 1 to 2 runs of 3 every time (`scorer_invalid_output` or `scorer_unavailable`). All three verdicts were `INSUFFICIENT_EVIDENCE` (evidence gate: sources on one platform), which is a retrieval limit and not a model failure. |
-| Backend tests (final code) | 800 passed, 2 skipped, 2 failed. Both failures are environmental on this laptop: a `.git` folder exists at `C:\Users\Momin Shafique\.git`, so `test_golden_capture` and `test_replay` (both assert "outside all Git worktrees") fail. They pass in CI. |
+| Backend tests (final code) | **802 passed, 2 skipped, 0 failed** with `--basetemp` on a fast drive that has no `.git` ancestor (7 min). On the same laptop the default temp folder gives 2 failures (`test_golden_capture`, `test_replay`): both assert the temp directory is "outside all Git worktrees", and the OS temp folder sits under a home directory that is itself a Git repository (a stray `.git` there). A temp folder on the slower second drive gives 2 different failures (`test_discover_records_open_m8_objection_review`, `test_concurrent_runs_all_complete_without_duplicates`: "run did not finish"), because that disk is too slow for their timing; both pass in 19 s on the fast drive. All four failures were reproduced and shown to depend only on where pytest writes its temp files. Hosted CI has **not** run on this branch; earlier PRs containing these tests passed hosted CI. |
 | Frontend | ESLint, `tsc` and 21 Vitest tests pass; fixture browser check passes (use `localhost`). |
 
 ## Reliability findings on the fine-tuned model (measured, not assumed)

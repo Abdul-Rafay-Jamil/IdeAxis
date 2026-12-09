@@ -377,3 +377,10 @@ Next milestone is an offline Validate flow with stored profiles and versioned id
 - Screened 479 accepted teacher drafts and exported a private provisional 278/51/47 split.
   All 376 records passed pinned Qwen tokenizer and loss-mask checks. The dataset size
   and human-review requirements remain open. [Recovery handoff](handoff/batch-5b-recovery.md)
+
+## Batch 9 · Fine-tuned model integration · 2026-12-09
+
+- **Completed (verified by running it):** the verified adapter was merged and quantized, pinned as `qwen3-1.7b-ft-q4_k_m`, and served by M10 on llama.cpp. 18 of 18 real dimension calls were valid on the first attempt; a full journey (profile, Discover, selected idea, Validate, refined v2, challenge) and the website ran on real components with no mocks. [Handoff](handoff/batch-9-finetuned-integration.md).
+- **Found and fixed:** the model over-fills optional gate fields, and the retry repeated the mistake. A decoding schema for field consistency, a sampled and corrective retry, and longer queue waits took a 3-user load test from 1 of 3 runs to 3 of 3. No validator changed.
+- **Open:** accuracy is unmeasured; Discover idea generation and debate remain rule-based because the model is a scorer; cluster deployment, Compose with the new model and CI are unverified; evidence gate limits retrieval to one platform for some ideas.
+

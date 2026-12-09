@@ -1,5 +1,7 @@
 # Requirement traceability
 
+**Batch 9 update, 2026-12-09.** The Qwen3-1.7B LoRA adapter was merged, converted to a verified Q4_K_M GGUF, pinned in `services/model/models.json` and run through the real M10, M9, M6, M11 and web UI natively (18 of 18 real dimension calls valid, a full Discover to challenge journey, and 3 simultaneous users). M10, M10t and G §6.2 stay partial: accuracy is unmeasured (provisional labels, 3 hand checks, no base/tuned/hosted comparison), and the cluster path is unverified. [Integration handoff](../handoff/batch-9-finetuned-integration.md).
+
 **Batch 5B update, 2026-12-06.** Provisional Qwen3-1.7B LoRA training finished. M10, M10t and G §6.2 remain partial pending dataset and review thresholds, independent comparison, artifact merge and tuned deployment. This supersedes earlier training-pending entries. [Training evidence](../handoff/batch-5b-training.md).
 
 **Sources** · Local Project.pdf (P, 6 pages) and Project_Guide.pdf (G, 8 pages). The source PDFs are kept locally. Status is current through Batch 5A (see [Batch 5A evidence](../../evidence/batch-5a.md); Validate can now use **real retrieved evidence scored by a genuine pretrained model** through M9/M10, verified natively, not yet in containers; fine-tuning is pending). See [Batch 1 foundation](../../evidence/batch-1.md), [Batch 2 core application](../../evidence/batch-2.md), and [Batch 3A platform evidence](../../evidence/batch-3a.md). Validate uses **mocked** evidence and scoring. Real data collection and model inference remain pending.

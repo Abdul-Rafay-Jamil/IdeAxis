@@ -25,7 +25,24 @@
       "bytes": 1834426016,
       "parameters": "1.7B",
       "license": "Apache-2.0",
-      "chat_template_kwargs": {"enable_thinking": false}
+      "chat_template_kwargs": {
+        "enable_thinking": false
+      }
+    },
+    "qwen3-1.7b-ft-q4_k_m": {
+      "kind": "finetuned",
+      "base_model": "Qwen/Qwen3-1.7B",
+      "base_revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+      "repository": "private:ideaxis-m10-adapter-d0e5aae93e75 (LoRA r16 merged, converted b12973, Q4_K_M)",
+      "revision": "d0e5aae93e75040bbf29f3c69960e3345646be7c3c595e991925436f48b1f1d3",
+      "artifact": "qwen3-1.7b-ft-q4_k_m.gguf",
+      "sha256": "e6a5fae190d2d4c9c7528a68dfe6c7cf42a636a3d08f0d28c6a4ad8cb309053b",
+      "bytes": 1107408832,
+      "parameters": "1.7B",
+      "license": "Apache-2.0",
+      "chat_template_kwargs": {
+        "enable_thinking": false
+      }
     }
   }
 }

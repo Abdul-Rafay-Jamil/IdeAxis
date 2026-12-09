@@ -140,22 +140,23 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Resolve the pinned linux/amd64 manifest
-        id: llama
+      - name: Build the llama.cpp image with the Ubuntu security fixes
+        run: docker build --platform linux/amd64 --file services/llama/Dockerfile --tag ideaxis-llama:ci services/llama
+      - name: Verify the fixed packages and smoke test the server
         run: |
           set -euo pipefail
-          index=$(python -c 'from scripts.delivery_inventory import LLAMA_INDEX; print(LLAMA_INDEX)')
-          digest=$(docker buildx imagetools inspect --raw "$index" |
-            jq -er '[.manifests[] | select(.platform.os == "linux" and
-              .platform.architecture == "amd64") | .digest] |
-              if length == 1 then .[0] else error("expected one amd64 manifest") end')
-          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
-          echo "ref=${index%@*}@$digest" >> "$GITHUB_OUTPUT"
+          versions=$(docker run --rm --network none --entrypoint dpkg-query ideaxis-llama:ci \
+            -W -f '${Package} ${Version}\n' dbus libdbus-1-3 libc6 libc-bin libc-gconv-modules-extra)
+          echo "$versions"
+          grep -qx 'dbus 1.16.2-2ubuntu4.1' <<<"$versions"
+          grep -qx 'libdbus-1-3 1.16.2-2ubuntu4.1' <<<"$versions"
+          grep -qx 'libc6 2.43-2ubuntu2.8' <<<"$versions"
+          docker run --rm --network none ideaxis-llama:ci --version
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           version: v0.75.0
           scan-type: image
-          image-ref: ${{ steps.llama.outputs.ref }}
+          image-ref: ideaxis-llama:ci
           scanners: vuln
           severity: HIGH,CRITICAL
           ignore-unfixed: true

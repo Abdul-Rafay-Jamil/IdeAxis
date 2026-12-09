@@ -589,3 +589,9 @@ def test_scoring_evidence_requires_passing_sidecar_scan(scan: str) -> None:
     else:
         with pytest.raises(DeliveryError, match="no passing scan evidence"):
             delivery.sidecar_report(llama)
+
+
+def test_patched_llama_image_builds_from_the_pinned_upstream_digest() -> None:
+    path = Path(__file__).resolve().parents[1] / "services" / "llama" / "Dockerfile"
+    lines = path.read_text(encoding="utf-8").splitlines()
+    assert f"FROM {LLAMA_INDEX}" in lines
